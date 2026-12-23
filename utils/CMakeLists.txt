@@ -46,8 +46,6 @@ set(SOURCE_LIST
 add_library(fs_utils ${SOURCE_LIST} ${HEADER_LIST})
 add_library(Freesynd::Utils ALIAS fs_utils)
 
-find_package(CRCpp REQUIRED)
-
 target_link_libraries (fs_utils PRIVATE freesynd_warnings crcpp::crcpp)
 
 # We need this directory, and users of our library will need it too (ie PUBLIC)

@@ -21,7 +21,7 @@ cmake_minimum_required (VERSION 3.28)
 
 project(
   FreeSynd
-  VERSION 0.959
+  VERSION 0.960
   DESCRIPTION "Cross-platform, GPLed reimplementation of the classic Bullfrog game, Syndicate."
   HOMEPAGE_URL "https://freesynd.sourceforge.io/"
   LANGUAGES C CXX)
@@ -39,6 +39,70 @@ if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif ()
 
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+# ------------------------------------------------------------------
+# The following blocks try to find the libraries on the system and
+# fall back to fetching them with CMake's FetchContent if they are
+# not installed.
+# ------------------------------------------------------------------
+include(FetchContent)
+
+# --- libpng -------------------------------------------------------
+find_package(PNG REQUIRED)
+
+# --- CLI11 --------------------------------------------------------
+FetchContent_Declare(
+    cli11
+    GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
+    GIT_TAG        v2.4.2
+)
+FetchContent_MakeAvailable(cli11)
+
+# Expose an imported target CLI11::CLI11 so engine/CMakeLists.txt can link against it.
+if(NOT TARGET CLI11::CLI11)
+    add_library(CLI11::CLI11 INTERFACE IMPORTED)
+    target_include_directories(CLI11::CLI11 INTERFACE "${cli11_SOURCE_DIR}/include")
+endif()
+
+# --- utfcpp (utf8cpp) ---------------------------------------------
+FetchContent_Declare(
+    utf8cpp
+    GIT_REPOSITORY https://github.com/nemtrif/utfcpp.git
+    GIT_TAG        v4.0.8
+)
+FetchContent_MakeAvailable(utf8cpp)
+
+# Expose an imported target utf8cpp so that engine/CMakeLists.txt can link against it.
+if(NOT TARGET utf8cpp)
+    add_library(utf8cpp INTERFACE IMPORTED)
+    target_include_directories(utf8cpp INTERFACE "${utf8cpp_SOURCE_DIR}/source")
+endif()
+
+# --- CRCpp --------------------------------------------------------
+set(BUILD_TEST OFF CACHE BOOL "Disable CRCpp tests" FORCE)
+set(BUILD_DOC OFF CACHE BOOL "Disable CRCpp docs" FORCE)
+FetchContent_Declare(
+    crccpp
+    GIT_REPOSITORY https://github.com/d-bahr/CRCpp.git
+    GIT_TAG        release-1.2.0.0
+)
+FetchContent_MakeAvailable(crccpp)
+
+# Create an imported interface target crcpp::crcpp matching the name used by utils/CMakeLists.txt
+# The upstream CMakeLists.txt builds a target named CRCpp.
+if(NOT TARGET CRCpp)
+    message(FATAL_ERROR "CRCpp target not found after FetchContent_MakeAvailable")
+endif()
+add_library(crcpp::crcpp INTERFACE IMPORTED)
+set_target_properties(crcpp::crcpp PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${crccpp_SOURCE_DIR}/inc"
+    INTERFACE_LINK_LIBRARIES CRCpp
+)
+
+# --- Catch2 (tests only) ------------------------------------------
+if(BUILD_TESTING)
+    find_package(Catch2 3 REQUIRED)
+endif()
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/game/version.h)
 

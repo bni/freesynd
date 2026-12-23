@@ -84,7 +84,6 @@ set(SOURCE_LIST
 
 find_package (PNG REQUIRED)
 find_package (CLI11 REQUIRED)
-find_package (utf8cpp REQUIRED)
 
 # This is the main library for this directory
 add_library(fs_engine ${SOURCE_LIST} ${HEADER_LIST})
