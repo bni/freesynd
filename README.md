@@ -17,16 +17,19 @@ Make it playable with modern controls and high-resolution screens.
 
 All credits to the original FreeSynd authors and Bullfrog.
 
+## Data files
+Only files from the original floppy version works currently.
+
 ## Developer notes
 
 ### Convert data files to lower case
 rename.pl -f 'y/A-Z/a-z/' *
 
-### CMake options on macOS
---preset "ninja-clang-arm64-release" -DCONAN_COMMAND=~/Library/Python/3.14/bin/conan
-
-### Go directly to mission with cheats
-./FreeSynd -m 8 -c "COOPER TEAM"
+### Build on macOS
+```bash
+cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build
+cmake --build build --target all -j 6
+```
 
 ### Start with lots of cash and all weapons and mods unlocked
 ./FreeSynd -m 18 -c "STACKED"
