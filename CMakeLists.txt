@@ -20,7 +20,7 @@
 cmake_minimum_required (VERSION 3.28)
 
 project(
-  FreeSynd
+  Freesynd
   VERSION 0.960
   DESCRIPTION "Cross-platform, GPLed reimplementation of the classic Bullfrog game, Syndicate."
   HOMEPAGE_URL "https://freesynd.sourceforge.io/"

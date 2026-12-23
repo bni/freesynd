@@ -14,7 +14,6 @@ Make it playable with modern controls and high-resolution screens.
 - High framerate. If you have a 144 Hz monitor scrolling is 144 fps (for example).
 - Faster menu transitions.
 - Press key 1-4 to select agent. Double press key 1-4 to center on agent.
-- Build on macOS with Windows x64 (mingw64) cross-compile.
 
 All credits to the original FreeSynd authors and Bullfrog.
 
