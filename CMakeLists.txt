@@ -108,6 +108,16 @@ if(NOT TARGET Tracy::TracyClient)
     message(FATAL_ERROR "Tracy::TracyClient target not found after FetchContent_MakeAvailable")
 endif()
 
+# --- libADLMIDI ---------------------------------------------------
+set(USE_JAVA_EMULATOR OFF CACHE BOOL "Disable the Java OPL3 emulator")
+FetchContent_Declare(
+    libAdl
+    GIT_REPOSITORY https://github.com/Wohlstand/libADLMIDI.git
+    GIT_TAG        v1.6.2.1
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(libAdl)
+
 # --- Catch2 (tests only) ------------------------------------------
 if(BUILD_TESTING)
     find_package(Catch2 3 REQUIRED)

@@ -125,31 +125,22 @@ if (USE_SYSTEM_SDL)
     target_link_libraries(fs_engine PRIVATE Freesynd::Engine::Sdl)
 endif()
 
-# The USE_SDL_MIXER option enables the creation of the fs_engine_sdlmixer
-# library. If not on, there will be the default Audio implementation
-option(USE_SDL_MIXER "Use SDL Mixer library" ON)
+add_library(fs_engine_sdlmixer STATIC
+              "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixeraudio.cpp"
+              "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixersound.cpp"
 
-if (USE_SDL_MIXER)
+              "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixeraudio.h"
+              "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixersound.h"
+            )
+add_library(Freesynd::Engine::SdlMixer ALIAS fs_engine_sdlmixer)
 
-    add_subdirectory(extern)
+target_include_directories(fs_engine_sdlmixer PUBLIC src/sound)
+target_include_directories(fs_engine_sdlmixer PRIVATE include)
+target_link_libraries(fs_engine_sdlmixer PRIVATE Freesynd::Utils SDL3::SDL3 SDL3_mixer::SDL3_mixer ADLMIDI)
 
-    add_library(fs_engine_sdlmixer STATIC
-                  "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixeraudio.cpp"
-                  "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixersound.cpp"
+target_compile_definitions(fs_engine_sdlmixer PUBLIC "HAVE_SDL_MIXER")
 
-                  "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixeraudio.h"
-                  "${Freesynd_SOURCE_DIR}/engine/src/sound/mixer/sdlmixersound.h"
-                )
-    add_library(Freesynd::Engine::SdlMixer ALIAS fs_engine_sdlmixer)
-
-    target_include_directories(fs_engine_sdlmixer PUBLIC src/sound)
-    target_include_directories(fs_engine_sdlmixer PRIVATE include)
-    target_link_libraries(fs_engine_sdlmixer PRIVATE Freesynd::Utils SDL3::SDL3 SDL3_mixer::SDL3_mixer ADLMIDI)
-
-    target_compile_definitions(fs_engine_sdlmixer PUBLIC "HAVE_SDL_MIXER")
-
-    target_link_libraries(fs_engine_sdl PUBLIC Freesynd::Engine::SdlMixer)
-endif()
+target_link_libraries(fs_engine_sdl PUBLIC Freesynd::Engine::SdlMixer)
 
 
 # IDEs should put the headers in a nice place
