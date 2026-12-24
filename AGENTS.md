@@ -3,6 +3,13 @@
 cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build
 ```
 
+Original game data sets live in `data_floppy`, `data_plus` and `data_revolt`
+in the repository root (all gitignored). Pick the one to bundle at configure
+time:
+```bash
+cmake -DFS_ORIGINAL_DATA=data_plus -B build
+```
+
 # Build
 ```bash
 cmake --build build --target all -j 6

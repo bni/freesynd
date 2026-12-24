@@ -20,34 +20,46 @@
 # Note that headers are optional, and do not affect add_library, but they will not
 # show up in IDEs unless they are listed in add_library.
 
+# ------------------------------------------------------------------
+# Stage all runtime data into a single build-tree directory. FreeSynd's
+# own data (cursors/, lang/, ref/) is copied next to the selected original
+# Syndicate data set, which is staged as "data/". Every platform deploys
+# from this directory so the resulting layout is identical everywhere:
+#
+#   ${FS_DATA_STAGE}/cursors
+#   ${FS_DATA_STAGE}/lang
+#   ${FS_DATA_STAGE}/ref
+#   ${FS_DATA_STAGE}/data       <- selected original data
+# ------------------------------------------------------------------
+add_custom_target(freesynd-data ALL
+    COMMAND ${CMAKE_COMMAND}
+            "-DFS_DATA_STAGE=${FS_DATA_STAGE}"
+            "-DFS_SOURCE_DATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DFS_ORIGINAL_DATA_PATH=${FS_ORIGINAL_DATA_PATH}"
+            "-DFS_ORIGINAL_DATA_AVAILABLE=${FS_ORIGINAL_DATA_AVAILABLE}"
+            "-DFS_ORIGINAL_DATA_CRC=${FS_ORIGINAL_DATA_CRC}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_data.cmake"
+    COMMENT "Staging FreeSynd data (original data set: ${FS_ORIGINAL_DATA})"
+    VERBATIM)
+
+if (NOT FS_ORIGINAL_DATA_AVAILABLE)
+    message(WARNING
+        "No original data found at '${FS_ORIGINAL_DATA_PATH}'. "
+        "Building without original data; place the files there and reconfigure.")
+endif ()
+
 # Install data directory
 if (APPLE)
-    # On Mac, the data folder is a part of the app bundle.
-    # Defined here but not used cause I can't move the folders
-    set(MACOS_ASSETS_DATA 
-        "${CMAKE_CURRENT_SOURCE_DIR}/cursors/cursors.png"
-        "${CMAKE_CURRENT_SOURCE_DIR}/lang/english.lng"
-        "${CMAKE_CURRENT_SOURCE_DIR}/lang/french.lng"
-        "${CMAKE_CURRENT_SOURCE_DIR}/lang/german.lng"
-        "${CMAKE_CURRENT_SOURCE_DIR}/lang/italian.lng"
-        "${CMAKE_CURRENT_SOURCE_DIR}/ref/original_data.crc"
-        "${CMAKE_CURRENT_SOURCE_DIR}/ref/research.dat"
-        "${CMAKE_CURRENT_SOURCE_DIR}/ref/weapons.dat"
-        PARENT_SCOPE)
-
-    set_source_files_properties(${MACOS_ASSETS_DATA}
-        PROPERTIES MACOSX_PACKAGE_LOCATION "data")
+    # On Mac the data is part of the app bundle. It is staged into the
+    # bundle's Resources folder by a POST_BUILD command on the freesynd
+    # target (see game/CMakeLists.txt), so nothing to do here.
 elseif(WIN32)
-    install (DIRECTORY . DESTINATION "data"
-    PATTERN "freesynd.ini" EXCLUDE
-    PATTERN "CMakeLists.txt" EXCLUDE)
+    install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "data")
 
     # Put the freesynd file in the same directory as the freesynd.exe
     install (FILES ${CMAKE_CURRENT_SOURCE_DIR}/freesynd.ini DESTINATION ".")
 else ()
-    install (DIRECTORY . DESTINATION "${CMAKE_INSTALL_FULL_DATADIR}/freesynd"
-            PATTERN "freesynd.ini" EXCLUDE
-            PATTERN "CMakeLists.txt" EXCLUDE)
+    install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "${CMAKE_INSTALL_FULL_DATADIR}/freesynd")
 
     install (FILES ${CMAKE_CURRENT_SOURCE_DIR}/freesynd.ini DESTINATION "${FS_ETC_DIR}")
 endif()

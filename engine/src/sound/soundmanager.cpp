@@ -24,6 +24,7 @@
 
 #include "fs-engine/sound/soundmanager.h"
 
+#include <cstring>
 #include <memory>
 
 #include "fs-engine/sound/audio.h"
@@ -32,6 +33,48 @@
 #include "fs-engine/appcontext.h"
 
 namespace fs_eng {
+
+namespace {
+/*!
+ * Returns the length of a VOC sample up to (and including) its terminator byte.
+ * Samples in the data files are padded with leftover bytes after the VOC
+ * terminator, and that padding differs between releases (floppy vs GOG).
+ * SDL_mixer's VOC loader reads past the terminator and can interpret the
+ * padding as another block, overflowing its buffer, so the padding must be
+ * trimmed before the sample is handed over.
+ *
+ * The returned buffer deliberately ends right after the terminator type byte:
+ * a loader that looks for a 3-byte block length before checking for the
+ * terminator then reads past the end and fails cleanly instead of overrunning.
+ *
+ * \param sample Start of the VOC sample.
+ * \param size Size of the sample as given by the TAB file.
+ * \return The trimmed size, or size if the sample is not a VOC file.
+ */
+uint32_t vocLength(const uint8_t *sample, uint32_t size) {
+    if (size < 26 || memcmp(sample, "Creative Voice File", 19) != 0) {
+        return size;
+    }
+
+    uint32_t pos = fs_utl::READ_LE_UINT16(sample + 20);
+    while (pos < size) {
+        if (sample[pos] == 0) {
+            // Terminator block: keep the type byte, drop what follows.
+            return pos + 1;
+        }
+        if (pos + 4 > size) {
+            break;
+        }
+        uint32_t blockLen = sample[pos + 1] | (sample[pos + 2] << 8) | (sample[pos + 3] << 16);
+        // Guard against a bogus length that would overflow the offset.
+        if (blockLen > size - pos - 4) {
+            break;
+        }
+        pos += 4 + blockLen;
+    }
+    return size;
+}
+}  // namespace
 
 SoundManager::SoundManager():tabentry_startoffset_(58), tabentry_offset_(32)
 {
@@ -141,7 +184,7 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
             else if (sounds.size() == 25)
                 sample[0x1e] = 0x38;
 
-            sounds.back()->loadSound(sample, soundsize);
+            sounds.back()->loadSound(sample, vocLength(sample, soundsize));
             LOG(Log::k_FLG_SND, "SoundManager", "loadSounds", ("Sound loaded at offset %d", i))
             delete []sample;
         }

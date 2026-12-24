@@ -18,10 +18,30 @@ Make it playable with modern controls and high-resolution screens.
 All credits to the original FreeSynd authors and Bullfrog.
 
 ## Data files
-Only files from the original DOS floppy version works currently.
+Only DOS versions data is supported.
+
+Put each data set in the repository root and select the one to bundle with `FS_ORIGINAL_DATA`:
+
+```
+data_floppy/    # Syndicate original release floppy version
+data_plus/      # Syndicate Plus version
+data_revolt/    # Syndicate: American Revolt DATADISK content
+```
+
+```
+cmake -DFS_ORIGINAL_DATA=data_plus -B build
+```
+
+Supported data sets:
+- Syndicate (`data_floppy`)
+- Syndicate Plus (`data_plus`)
+
+The Syndicate: American Revolt content is not supported yet.
 
 ### Convert data files to lower case
-rename.pl -f 'y/A-Z/a-z/' *
+ ```bash
+for f in *; do n=$(tr '[:upper:]' '[:lower:]' <<<"$f"); [ "$f" = "$n" ] || mv -- "$f" "$n"; done
+ ```
 
 ## Build dependencies
 

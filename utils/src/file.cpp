@@ -56,6 +56,11 @@
 #include "fs-utils/io/portablefile.h"
 #include "fs-utils/io/formatversion.h"
 
+// Name of the original data set bundled at build time (Floppy, Plus, Revolt).
+#ifndef FS_ORIGINAL_DATA_LABEL
+#define FS_ORIGINAL_DATA_LABEL "unknown"
+#endif
+
 namespace fs_utl {
 
     fs::path File::dataPath_ = "./data/";
@@ -140,7 +145,8 @@ static bool getResourcePath(fs::path& resourcePath) {
             CFRelease(key);
             delete oldDataDirAsStr;
         } else {
-            // Empty string signals setOriginalDataFolder() to use the bundle Resources/data path
+            // Empty string signals setOriginalDataFolder() to use the
+            // "data" subfolder of the FreeSynd data folder
             freesyndIni.add("data_dir", "");
         }
 
@@ -355,17 +361,10 @@ static bool getResourcePath(fs::path& resourcePath) {
         if (path.size() != 0) {
             dataPath_ = path;
         } else {
-
-    #if defined(__APPLE__)
-        // Default: original data lives inside the app bundle at Resources/data
-        if (!getResourcePath(dataPath_)) {
-            FSERR(Log::k_FLG_GFX, "File", "setOriginalDataFolder", ("Unable to locate app bundle resources.\n"));
-        }
-        dataPath_ /= "data";
-    #else
-        // Under Windows/unix it's in the same directory as our data
-        dataPath_ = ourDataPath_;
-    #endif
+            // The original data always lives in a "data" subfolder of the
+            // FreeSynd data folder, on every platform. This mirrors the build
+            // layout produced by data/CMakeLists.txt.
+            dataPath_ = ourDataPath_ / "data";
         }
         LOG(Log::k_FLG_IO, "File", "setOriginalDataPath", ("set data path to %s", dataPath_.string().c_str()));
     }
@@ -492,7 +491,7 @@ static bool getResourcePath(fs::path& resourcePath) {
 
     bool File::testOriginalData() {
 
-        FSINFO(Log::k_FLG_IO, "File", "testOriginalData", ("Testing original Syndicate data..."));
+        FSINFO(Log::k_FLG_IO, "File", "testOriginalData", ("Testing original Syndicate data (%s)...", FS_ORIGINAL_DATA_LABEL));
 
         std::string crcflname = File::getFreesyndDataFullPath("ref/original_data.crc");
         std::ifstream od(crcflname.c_str());

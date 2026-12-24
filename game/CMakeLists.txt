@@ -86,18 +86,15 @@ if (APPLE)
 	set(MACOS_ASSETS "${CMAKE_SOURCE_DIR}/resources/icons/sword.icns")
 	target_sources(freesynd PUBLIC ${MACOS_ASSETS})
 
-	# I use this custom command to copy the data folder under the Resources directy
-	# I can't make it work using MACOSX_PACKAGE_LOCATION source property
+	# Deploy the staged runtime data (FreeSynd data + the selected original
+	# data) into the app bundle. The staging directory is produced by the
+	# "freesynd-data" target (see data/CMakeLists.txt) so the bundle layout
+	# is identical to the other platforms.
+	add_dependencies(freesynd freesynd-data)
 	add_custom_command(TARGET freesynd POST_BUILD
-  						COMMAND ${CMAKE_COMMAND} -E copy_directory
-						"${CMAKE_SOURCE_DIR}/data"
-						"$<TARGET_FILE_DIR:freesynd>/../Resources") 
-
-	# Remove files from what has been copied
-	add_custom_command(TARGET freesynd POST_BUILD
-						COMMAND ${CMAKE_COMMAND} -E rm
-					  "$<TARGET_FILE_DIR:freesynd>/../Resources/CMakeLists.txt"
-					  "$<TARGET_FILE_DIR:freesynd>/../Resources/Freesynd.ini")
+						COMMAND ${CMAKE_COMMAND} -E copy_directory
+						"${FS_DATA_STAGE}"
+						"$<TARGET_FILE_DIR:freesynd>/../Resources")
 
 	find_program(DYLIBBUNDLER_EXE dylibbundler REQUIRED)
 
@@ -131,6 +128,16 @@ elseif (WIN32)
 else ()
     # We use the default installation directory
     install (TARGETS freesynd DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
+endif ()
+
+if (NOT APPLE)
+    # Deploy the staged runtime data next to the executable so a build-tree
+    # run finds it. The layout mirrors the Mac bundle / install tree:
+    #   <exe-dir>/data/{cursors,lang,ref,data}
+    add_dependencies(freesynd freesynd-data)
+    add_custom_command(TARGET freesynd POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${FS_DATA_STAGE}" "$<TARGET_FILE_DIR:freesynd>/data")
 endif ()
 
 

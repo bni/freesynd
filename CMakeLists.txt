@@ -163,6 +163,61 @@ if (NOT FS_DATA_DIR)
     endif()
 endif (NOT FS_DATA_DIR)
 
+# FS_ORIGINAL_DATA selects which original Syndicate data set is bundled.
+# It is either the name of a folder in the repository root (data_floppy,
+# data_plus, data_revolt) or an absolute path to an original "DATA" directory.
+set(FS_ORIGINAL_DATA "data_floppy" CACHE STRING
+    "Original Syndicate data set: data_floppy|data_plus|data_revolt or an absolute path")
+set_property(CACHE FS_ORIGINAL_DATA PROPERTY STRINGS data_floppy data_plus data_revolt)
+
+if (IS_ABSOLUTE "${FS_ORIGINAL_DATA}")
+    set(FS_ORIGINAL_DATA_PATH "${FS_ORIGINAL_DATA}")
+else ()
+    set(FS_ORIGINAL_DATA_PATH "${CMAKE_SOURCE_DIR}/${FS_ORIGINAL_DATA}")
+endif ()
+
+if (EXISTS "${FS_ORIGINAL_DATA_PATH}")
+    set(FS_ORIGINAL_DATA_AVAILABLE TRUE)
+else ()
+    set(FS_ORIGINAL_DATA_AVAILABLE FALSE)
+    message(WARNING
+        "FS_ORIGINAL_DATA='${FS_ORIGINAL_DATA}' not found at '${FS_ORIGINAL_DATA_PATH}'.\n"
+        "Place the original data in '${CMAKE_SOURCE_DIR}/${FS_ORIGINAL_DATA}' (or pass an absolute path) and reconfigure.")
+endif ()
+
+# Human readable name of the selected data set, used in log messages.
+if (FS_ORIGINAL_DATA STREQUAL "data_floppy")
+    set(FS_ORIGINAL_DATA_LABEL "Floppy")
+elseif (FS_ORIGINAL_DATA STREQUAL "data_plus")
+    set(FS_ORIGINAL_DATA_LABEL "Plus")
+elseif (FS_ORIGINAL_DATA STREQUAL "data_revolt")
+    set(FS_ORIGINAL_DATA_LABEL "Revolt")
+else ()
+    set(FS_ORIGINAL_DATA_LABEL "${FS_ORIGINAL_DATA}")
+endif ()
+
+# The CRC file matching the selected data set is staged as ref/original_data.crc.
+set(FS_ORIGINAL_DATA_CRC "" CACHE FILEPATH
+    "CRC list for the selected original data (auto-detected if empty)")
+if (NOT FS_ORIGINAL_DATA_CRC)
+    foreach (_crc_candidate
+            "${FS_ORIGINAL_DATA_PATH}/original_data.crc"
+            "${CMAKE_SOURCE_DIR}/data/ref/${FS_ORIGINAL_DATA}.crc")
+        if (EXISTS "${_crc_candidate}")
+            set(FS_ORIGINAL_DATA_CRC "${_crc_candidate}")
+            break()
+        endif ()
+    endforeach ()
+endif ()
+if (FS_ORIGINAL_DATA_CRC)
+    message(STATUS "Original data: ${FS_ORIGINAL_DATA} (CRC: ${FS_ORIGINAL_DATA_CRC})")
+else ()
+    message(WARNING "No CRC file found for original data '${FS_ORIGINAL_DATA}'; the runtime data test will fail.")
+endif ()
+
+# Single build-tree staging directory for all runtime data.
+set(FS_DATA_STAGE "${CMAKE_BINARY_DIR}/data")
+
 #################################
 # Specify the project's components
 #################################

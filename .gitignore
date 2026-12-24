@@ -3,6 +3,4 @@
 /.idea
 /build*
 /game/version.h
-freesynd.ini
-/data/data*
-/data/synd*
+/data_*
