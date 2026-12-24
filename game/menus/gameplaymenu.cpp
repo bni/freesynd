@@ -26,6 +26,7 @@
 
 #include "gameplaymenu.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <sstream>
@@ -47,9 +48,6 @@
 #include <windows.h>
 #endif
 
-// The number of pixel of a scroll
-const int kScrollStep = 16;
-
 const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 + 2 * 32 + 2};
 const uint32_t GameplayMenu::kDoublePressMs = 400;
 const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
@@ -63,7 +61,6 @@ mission_(nullptr), selection_(), target_(nullptr),
 mm_renderer_(kMiniMapScreenPos), warningTimer_(20000)
 {
     cursorOnShow_ = kGameplayCursor;
-    scroll_ = {0, 0};
     pan_accum_x_ = 0.0f;
     pan_accum_y_ = 0.0f;
     pan_vel_x_ = 0.0f;
@@ -247,33 +244,31 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
     Point2D mousePos;
     g_System.getMousePos(mousePos);
 
-    // Scroll the map
-    if (scroll_.x != 0) {
-        map_renderer_.scrollOnX(scroll_.x);
-        scroll_.x = isMousePositionScrollonX(mousePos) * kScrollStep;
-    }
-
-    if (scroll_.y != 0) {
-        map_renderer_.scrollOnY(scroll_.y);
-        scroll_.y = isMousePositionScrollonY(mousePos) * kScrollStep;
-    }
-
-    // WASD smooth panning: velocity exponentially eases toward the target speed
-    // for smooth acceleration and deceleration.
-    static constexpr float kWASDPanMaxSpeed = 1.0f;  // pixels per millisecond
-    static constexpr float kWASDPanSmooth  = 0.02f;  // smoothing rate per ms (tau ~50ms)
+    // Smooth panning from WASD/arrow keys and from the mouse touching a
+    // screen edge. Velocity exponentially eases toward the target speed for
+    // smooth acceleration and deceleration.
+    static constexpr float kPanMaxSpeed = 1.0f;  // pixels per millisecond
+    static constexpr float kPanSmooth   = 0.02f; // smoothing rate per ms (tau ~50ms)
     {
         float dx = 0.f, dy = 0.f;
-        if (g_System.isKeyDown(fs_eng::kKeyCode_A)) dx -= 1.f;
-        if (g_System.isKeyDown(fs_eng::kKeyCode_D)) dx += 1.f;
-        if (g_System.isKeyDown(fs_eng::kKeyCode_W)) dy -= 1.f;
-        if (g_System.isKeyDown(fs_eng::kKeyCode_S)) dy += 1.f;
+        if (g_System.isKeyDown(fs_eng::kKeyCode_A) || g_System.isKeyDown(fs_eng::kKeyCode_Left))  dx -= 1.f;
+        if (g_System.isKeyDown(fs_eng::kKeyCode_D) || g_System.isKeyDown(fs_eng::kKeyCode_Right)) dx += 1.f;
+        if (g_System.isKeyDown(fs_eng::kKeyCode_W) || g_System.isKeyDown(fs_eng::kKeyCode_Up))    dy -= 1.f;
+        if (g_System.isKeyDown(fs_eng::kKeyCode_S) || g_System.isKeyDown(fs_eng::kKeyCode_Down))  dy += 1.f;
 
-        float targetVx = dx * kWASDPanMaxSpeed;
-        float targetVy = dy * kWASDPanMaxSpeed;
+        // Mouse touching a screen edge pans with the same speed and smoothing.
+        dx += static_cast<float>(isMousePositionScrollonX(mousePos));
+        dy += static_cast<float>(isMousePositionScrollonY(mousePos));
+
+        // Keep the target speed unit-length even if a key and the edge agree.
+        dx = std::clamp(dx, -1.f, 1.f);
+        dy = std::clamp(dy, -1.f, 1.f);
+
+        float targetVx = dx * kPanMaxSpeed;
+        float targetVy = dy * kPanMaxSpeed;
 
         // Exponential lerp: vel approaches target smoothly regardless of frame rate
-        float alpha = 1.f - std::exp(-kWASDPanSmooth * elapsed);
+        float alpha = 1.f - std::exp(-kPanSmooth * elapsed);
         pan_vel_x_ += alpha * (targetVx - pan_vel_x_);
         pan_vel_y_ += alpha * (targetVy - pan_vel_y_);
 
@@ -395,7 +390,6 @@ void GameplayMenu::handleLeave()
     last_animate_tick_ = 0;
     target_ = NULL;
     mission_ = NULL;
-    scroll_ = {0, 0};
     pan_accum_x_ = 0.0f;
     pan_accum_y_ = 0.0f;
     pan_vel_x_ = 0.0f;
@@ -475,9 +469,6 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
         } else
             ipa_chng_.ipa_chng = -1;
     }
-
-    scroll_.x = isMousePositionScrollonX(point) * kScrollStep;
-    scroll_.y = isMousePositionScrollonY(point) * kScrollStep;
 
     updateCursorFromTarget(point);
 
@@ -884,14 +875,6 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
             selectAgent(agentIdx, ctrl);
         }
         
-    } else if (key.keyCode == fs_eng::kKeyCode_Left) { // Scroll the map to the left
-        scroll_.x = -kScrollStep;
-    } else if (key.keyCode == fs_eng::kKeyCode_Right) { // Scroll the map to the right
-        scroll_.x = kScrollStep;
-    } else if (key.keyCode == fs_eng::kKeyCode_Up) { // Scroll the map to the top
-        scroll_.y = -kScrollStep;
-    } else if (key.keyCode == fs_eng::kKeyCode_Down) { // Scroll the map to the bottom
-        scroll_.y = kScrollStep;
     }
 
 #ifdef _DEBUG

@@ -844,6 +844,13 @@ bool SystemSDL::isKeyDown(fs_eng::FS_KeyCode key) const {
         int letter = key - fs_eng::kKeyCode_A;  // 0 = 'a', 25 = 'z'
         return state[SDL_SCANCODE_A + letter];
     }
+    switch (key) {
+        case fs_eng::kKeyCode_Up:    return state[SDL_SCANCODE_UP];
+        case fs_eng::kKeyCode_Down:  return state[SDL_SCANCODE_DOWN];
+        case fs_eng::kKeyCode_Left:  return state[SDL_SCANCODE_LEFT];
+        case fs_eng::kKeyCode_Right: return state[SDL_SCANCODE_RIGHT];
+        default: break;
+    }
     return false;
 }
 

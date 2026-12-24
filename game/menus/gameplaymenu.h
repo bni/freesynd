@@ -167,8 +167,6 @@ protected:
 
     fs_knl::Mission *mission_;
 
-    /*! Holds the amount of scroll on the X & Y axis (arrow keys and screen borders).*/
-    Point2D scroll_;
     /*! Holds the horizontal amount of free panning not yet applied (keyboard and mouse drag).*/
     float pan_accum_x_;
     /*! Holds the vertical amount of free panning not yet applied (keyboard and mouse drag).*/

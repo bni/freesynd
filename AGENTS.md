@@ -8,9 +8,28 @@ cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build
 cmake --build build --target all -j 6
 ```
 
-# Test
+# Tests
 ```bash
 cmake -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build-tests
 cmake --build build-tests -j 6
 cd build-tests && ctest --output-on-failure
+```
+
+# Editor
+The editor is only built in Debug builds:
+```bash
+cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build-debug
+cmake --build build-debug --target fs-editor -j 6
+```
+
+The editor needs the game data:
+```bash
+# run from the repo root; $PWD expands to an absolute path
+defaults write fs-editor freesynd_data_dir "$PWD/build/game/FreeSynd.app/Contents/Resources"
+defaults write fs-editor data_dir      "$PWD/build/game/FreeSynd.app/Contents/Resources/data"
+```
+
+Run it:
+```bash
+./build-debug/editor/fs-editor
 ```
