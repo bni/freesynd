@@ -80,7 +80,7 @@ source_group(Core REGULAR_EXPRESSION core/*)
 # When building for Mac, it will build as a Bundle
 add_executable (freesynd MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 
-target_link_libraries (freesynd PRIVATE freesynd_warnings Freesynd::Utils Freesynd::Engine Freesynd::Kernel)
+target_link_libraries (freesynd PRIVATE Freesynd::Utils Freesynd::Engine Freesynd::Kernel)
 
 target_link_libraries(freesynd PRIVATE Tracy::TracyClient)
 target_compile_definitions(freesynd PRIVATE TRACY_ENABLE)
@@ -89,7 +89,7 @@ target_compile_definitions(freesynd PRIVATE TRACY_ENABLE)
 if (APPLE)
     install (TARGETS freesynd BUNDLE DESTINATION .)
 
-	set(MACOS_ASSETS "${MACOS_ASSETS_ICON}")
+	set(MACOS_ASSETS "${CMAKE_SOURCE_DIR}/resources/icons/sword.icns")
 	target_sources(freesynd PUBLIC ${MACOS_ASSETS})
 
 	# I use this custom command to copy the data folder under the Resources directy

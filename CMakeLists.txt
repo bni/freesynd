@@ -116,20 +116,6 @@ endif()
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/game/version.h)
 
-if (WIN32)
-	# Search the bundled libs directory when using MSVC.
-	set (CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
-		${CMAKE_SOURCE_DIR}/extern/sdl2/lib/${FREESYND_ARCH}
-        ${CMAKE_SOURCE_DIR}/extern/SDL2_mixer/lib/${FREESYND_ARCH}
-        ${CMAKE_SOURCE_DIR}/extern/SDL2_image/lib/${FREESYND_ARCH}
-	)
-	set (CMAKE_INCLUDE_PATH ${CMAKE_INCLUDE_PATH}
-		${CMAKE_SOURCE_DIR}/extern/sdl2/include
-        ${CMAKE_SOURCE_DIR}/extern/SDL2_mixer/include
-        ${CMAKE_SOURCE_DIR}/extern/SDL2_image/include
-	)
-endif ()
-
 #################################
 # Compilation flags management
 #################################
@@ -142,12 +128,6 @@ if (MSVC)
 	set (CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Oi /Ot /GL")
 	set (CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /LTCG")
 endif ()
-
-include(cmake/CompilerWarnings.cmake)
-
-add_library(freesynd_warnings INTERFACE)
-
-set_project_warnings(freesynd_warnings)
 
 #################################
 # Installation management
@@ -178,14 +158,6 @@ endif (NOT FS_DATA_DIR)
 # Specify the project's components
 #################################
 
-# Docs only available if this is the main app
-find_package(Doxygen)
-if(Doxygen_FOUND)
-    add_subdirectory(docs)
-else()
-    message(STATUS "Doxygen not found, not building docs")
-endif()
-
 if(BUILD_TESTING)
     find_package(Catch2 3 REQUIRED)
     if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
@@ -196,7 +168,6 @@ endif()
 
 
 # Build the sources in these subdirectory.
-add_subdirectory (packaging)
 add_subdirectory (data)
 add_subdirectory (utils)
 add_subdirectory (engine)
@@ -206,13 +177,5 @@ add_subdirectory (game)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     # The editor is build only in Development mode
     add_subdirectory (editor)
-endif()
-
-#################################
-# For all packaging instructions
-# Only in Release mode
-#################################
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    include(Packing)
 endif()
 

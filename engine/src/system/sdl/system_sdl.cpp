@@ -187,13 +187,14 @@ bool SystemSDL::clearScreen() {
 }
 
 void SystemSDL::updateScreen() {
-    // Draw cursor into the game texture (in game coordinates)
     if (cursor_visible_) {
         SDL_Rect dst;
+
         dst.x = cursor_x_ - cursor_hs_x_;
         dst.y = cursor_y_ - cursor_hs_y_;
         dst.w = dst.h = kCursorWidth;
-        SDL_RenderCopy(pRenderer_, pCursorTexture_, &cursor_rect_, &dst);
+
+        SDL_RenderCopy( pRenderer_, pCursorTexture_, &cursor_rect_, &dst );
         update_cursor_ = false;
     }
 
@@ -833,10 +834,6 @@ void SystemSDL::usePickupCursor() {
 }
 
 /*!
- * Calls SDL_StartTextInput() will tell SDL2 to send SDL_TEXTINPUT events.
- * This method is called when a textfield widget receives focus.
- */
-/*!
  * Returns true if the given key is currently held down.
  * Uses SDL_GetKeyboardState for polling (not event-based), so it works
  * correctly for keys held across multiple frames (e.g. WASD panning).
@@ -850,6 +847,10 @@ bool SystemSDL::isKeyDown(fs_eng::FS_KeyCode key) const {
     return false;
 }
 
+/*!
+ * Calls SDL_StartTextInput() will tell SDL2 to send SDL_TEXTINPUT events.
+ * This method is called when a textfield widget receives focus.
+ */
 void SystemSDL::startReceiveText() {
     SDL_StartTextInput();
 }

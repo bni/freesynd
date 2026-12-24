@@ -1,4 +1,0 @@
-SDL2-2.30.3
-SDL2_image-2.8.2
-SDL_mixer-2.8.0
-

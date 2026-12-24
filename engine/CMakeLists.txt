@@ -92,7 +92,7 @@ add_library(Freesynd::Engine ALIAS fs_engine)
 # We need this directory, and users of our library will need it too
 target_include_directories(fs_engine PUBLIC include)
 
-target_link_libraries(fs_engine PRIVATE freesynd_warnings Freesynd::Utils PNG::PNG CLI11::CLI11 utf8cpp)
+target_link_libraries(fs_engine PRIVATE Freesynd::Utils PNG::PNG CLI11::CLI11 utf8cpp)
 target_link_libraries(fs_engine INTERFACE CLI11::CLI11 utf8cpp)
 
 target_link_libraries(fs_engine PRIVATE Tracy::TracyClient)
@@ -129,7 +129,7 @@ if (USE_SYSTEM_SDL)
     target_include_directories(fs_engine_sdl PRIVATE include)
 
     target_link_libraries(fs_engine_sdl PUBLIC SDL2::Main SDL2::Image Freesynd::Utils)
-    target_link_libraries(fs_engine_sdl PRIVATE freesynd_warnings utf8cpp)
+    target_link_libraries(fs_engine_sdl PRIVATE utf8cpp)
 
     target_link_libraries(fs_engine PRIVATE Freesynd::Engine::Sdl)
 endif()
@@ -155,7 +155,7 @@ if (USE_SDL_MIXER)
 
     target_include_directories(fs_engine_sdlmixer PUBLIC src/sound)
     target_include_directories(fs_engine_sdlmixer PRIVATE include)
-    target_link_libraries(fs_engine_sdlmixer PRIVATE freesynd_warnings Freesynd::Utils SDL2::Main SDL2::Mixer ADLMIDI)
+    target_link_libraries(fs_engine_sdlmixer PRIVATE Freesynd::Utils SDL2::Main SDL2::Mixer ADLMIDI)
 
     target_compile_definitions(fs_engine_sdl PRIVATE "HAVE_SDL_MIXER")
 

@@ -93,8 +93,6 @@ void GameplayMenu::initRenderers() {
  * Place to do some initializing.
  */
 bool GameplayMenu::handleBeforeShow() {
-    // Gameplay uses the native window aspect ratio so the view shows more of the map:
-    // the game texture is resized to the window divided by the integer scale factor.
     g_System.setNativeAspectRatio(true);
 
     mission_ = g_missionCtrl.mission();
@@ -372,27 +370,6 @@ void GameplayMenu::handleRender() {
     // this is used in combination with keys
 
 #endif
-#ifdef FS_TRACK_FPS
-    std::stringstream fpsText;
-    static uint32_t current_time = 0;
-    static uint32_t last_time = 0;
-    static float fps = 0;
-    static int frame = 0;
-
-    current_time = g_System.getTicks();
-
-    uint32_t elapsed = current_time - last_time;
-    frame++;
-
-    if (elapsed > 1000) {
-        fps = (float) frame / ((float) elapsed / 1000.0f);
-        frame = 0;
-        last_time = current_time;
-    }
-
-    fpsText << "FPS: " << fps;
-    gameFont()->drawText(10, g_System.getGameHeight() - 15, fpsText.str().c_str(), menu_manager_->kMenuColorYellow);
-#endif
 }
 
 void GameplayMenu::handleLeave()
@@ -402,8 +379,8 @@ void GameplayMenu::handleLeave()
         isPanning_ = false;
         g_System.setRelativeMouseMode(false);
         g_System.showCursor();
-        // Don't restore position on leave — the menu is going away anyway
     }
+
     g_MusicMgr.stopCurrentSong();
 
     // Remove handlers to prevent events coming after the end of mission
@@ -697,7 +674,6 @@ void GameplayMenu::handleMouseDownOnMap(Point2D point, int button) {
 
     if (pendingMapClick_.active) {
         if (pendingMapClick_.button != button) {
-            // The other button was pressed within kPanicModeWindowMs: Panic Mode
             pendingMapClick_.active = false;
             selection_.triggerPanicMode();
             return;
