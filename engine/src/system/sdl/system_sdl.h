@@ -24,7 +24,7 @@
 #ifndef SYSTEM_SDL_H
 #define SYSTEM_SDL_H
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include "fs-engine/system/system.h"
 #include "fs-engine/io/keys.h"
@@ -33,7 +33,7 @@ namespace fs_eng {
 
 /*! \brief Implementation of the System interface for SDL.
  *
- * This class implements the System interface based on the SDL2 library.
+ * This class implements the System interface based on the SDL3 library.
  *  - Display
  *    Every object in the game is drawn on a simple uint8 array in the Screen
  *    class. Then in SystemSDL::updateScreen(), we copy this array into a
@@ -128,11 +128,13 @@ public:
 protected:
     //! Creates a SDL window either for fullscreen or not
     SDL_Window * createWindow(bool fullscreen);
+    //! Sets the opaque color used by the drawing primitives
+    void setDrawColor(fs_eng::FSColor color);
     //! Loads the graphic file that contains the cursor sprites.
     bool loadCursorSprites();
 
     //! Sets the key arguments with some key codes
-    void fillKeyEvent(SDL_Keysym sym, FS_Event &evtOut);
+    void fillKeyEvent(SDL_Keycode keyCode, int keyMods, FS_Event &evtOut);
     //! Compute the centered 4:3 integer-scaled destination rect for the game texture
     void calculateGameViewport();
     //! (Re)create the offscreen game texture at 640 x gameHeight_

@@ -251,7 +251,11 @@ void BaseApp::waitForKeyPress() {
 
 void BaseApp::onQuitHandler([[maybe_unused]] QuitEvent *evt) {
     LOG(Log::k_FLG_INFO, "BaseApp", "onQuitHandler", ("Received Quit Evt : quitting"))
-    context_->updateSoundVolume(soundManager_.getVolume());
+    // SoundManager::getVolume() returns 0 when sound has been disabled from the
+    // command line, so saving it here would mute the game for the next runs.
+    if (!soundManager_.isSoundDisabled()) {
+        context_->updateSoundVolume(soundManager_.getVolume());
+    }
     running_ = false;
 }
 

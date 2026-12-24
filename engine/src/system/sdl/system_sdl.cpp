@@ -29,9 +29,10 @@
 
 #endif // HAVE_SDL_MIXER
 
-#include <SDL_image.h>
+#include <SDL3_image/SDL_image.h>
 #include <algorithm>
 #include <format>
+#include <string>
 #include "utf8.h"
 
 #include "fs-engine/appcontext.h"
@@ -42,8 +43,6 @@
 #include "fstexture_sdl.h"
 
 namespace fs_eng {
-
-SDL_Joystick *joy = NULL;
 
 const int SystemSDL::kCursorWidth = 24;
 
@@ -70,9 +69,6 @@ SystemSDL::~SystemSDL() {
         audio_->quit();
     }
 
-    // Destroy SDL_Image Lib
-    IMG_Quit();
-
     if (pGameTexture_) {
         SDL_DestroyTexture(pGameTexture_);
         pGameTexture_ = nullptr;
@@ -94,7 +90,7 @@ SystemSDL::~SystemSDL() {
 void SystemSDL::initialize(bool fullscreen) {
     LOG(Log::k_FLG_INFO, "SystemSDL", "initialize", ("initializing System SDL"))
 
-    if (SDL_Init( SDL_INIT_VIDEO ) < 0) {
+    if (!SDL_Init( SDL_INIT_VIDEO )) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
 
@@ -104,10 +100,11 @@ void SystemSDL::initialize(bool fullscreen) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
 
-    pRenderer_ = SDL_CreateRenderer(pWindow_, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    pRenderer_ = SDL_CreateRenderer(pWindow_, nullptr);
     if (pRenderer_ == nullptr) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
+    SDL_SetRenderVSync(pRenderer_, 1);
 
     // initialize the screen to black
     SDL_SetRenderDrawColor(pRenderer_, 0, 0, 0, 255);
@@ -117,21 +114,16 @@ void SystemSDL::initialize(bool fullscreen) {
     calculateGameViewport();
     recreateGameTexture();
 
-    // Init SDL_Image library
-    int sdlImgFlags = IMG_INIT_PNG;
-    int initted = IMG_Init(sdlImgFlags);
-    if ( (initted & sdlImgFlags) != sdlImgFlags ) {
-        throw InitializationFailedException(std::format("Critical error, SDL_Image could not be initialized! SDL Error :  {}", IMG_GetError()));
+    SDL_SetWindowResizable(pWindow_, false);
+
+    if (!loadCursorSprites()) {
+        FSERR(Log::k_FLG_GFX, "SystemSDL", "initialize", ("Could not load the cursor sprites, using the default SDL cursor"))
     } else {
-        // Load the cursor sprites
-        if (loadCursorSprites()) {
-            // Cursor movement is managed by the application
-            SDL_ShowCursor(SDL_DISABLE);
-        }
-        // At first the cursor is hidden
-        hideCursor();
-        useMenuCursor();
+        SDL_HideCursor();
     }
+    // At first the cursor is hidden
+    hideCursor();
+    useMenuCursor();
 
     // Audio initialization
 #ifdef HAVE_SDL_MIXER
@@ -146,24 +138,19 @@ void SystemSDL::initialize(bool fullscreen) {
 
     // Be sure that we don't receive unusefull text events
     // TextInput are activated when user clicks in a textfield
-    SDL_StopTextInput();
+    SDL_StopTextInput(pWindow_);
 }
 
 SDL_Window * SystemSDL::createWindow(bool fullscreen) {
     SDL_Window *sdlWindow = nullptr;
     if (fullscreen) {
         sdlWindow = SDL_CreateWindow("Freesynd",
-                             SDL_WINDOWPOS_UNDEFINED,
-                             SDL_WINDOWPOS_UNDEFINED,
                              0, 0,
-                             SDL_WINDOW_FULLSCREEN_DESKTOP);
+                             SDL_WINDOW_FULLSCREEN);
     } else {
         sdlWindow = SDL_CreateWindow("Freesynd",
-                          SDL_WINDOWPOS_UNDEFINED,
-                          SDL_WINDOWPOS_UNDEFINED,
                           fs_eng::kScreenWidth * 2, fs_eng::kScreenWidth * 3 / 2,
-                          SDL_WINDOW_SHOWN
-                          );
+                          0);
     }
 
     return sdlWindow;
@@ -188,13 +175,15 @@ bool SystemSDL::clearScreen() {
 
 void SystemSDL::updateScreen() {
     if (cursor_visible_) {
-        SDL_Rect dst;
+        SDL_FRect dst;
 
-        dst.x = cursor_x_ - cursor_hs_x_;
-        dst.y = cursor_y_ - cursor_hs_y_;
-        dst.w = dst.h = kCursorWidth;
+        dst.x = static_cast<float>(cursor_x_ - cursor_hs_x_);
+        dst.y = static_cast<float>(cursor_y_ - cursor_hs_y_);
+        dst.w = dst.h = static_cast<float>(kCursorWidth);
 
-        SDL_RenderCopy( pRenderer_, pCursorTexture_, &cursor_rect_, &dst );
+        SDL_FRect srcRect { static_cast<float>(cursor_rect_.x), static_cast<float>(cursor_rect_.y),
+                            static_cast<float>(cursor_rect_.w), static_cast<float>(cursor_rect_.h) };
+        SDL_RenderTexture( pRenderer_, pCursorTexture_, &srcRect, &dst );
         update_cursor_ = false;
     }
 
@@ -203,7 +192,10 @@ void SystemSDL::updateScreen() {
     SDL_SetRenderTarget(pRenderer_, nullptr);
     SDL_SetRenderDrawColor(pRenderer_, 0, 0, 0, 255);
     SDL_RenderClear(pRenderer_);
-    SDL_RenderCopy(pRenderer_, pGameTexture_, nullptr, &viewportRect_);
+    SDL_FRect viewport {
+        static_cast<float>(viewportRect_.x), static_cast<float>(viewportRect_.y),
+        static_cast<float>(viewportRect_.w), static_cast<float>(viewportRect_.h) };
+    SDL_RenderTexture(pRenderer_, pGameTexture_, nullptr, &viewport);
 
     SDL_RenderPresent(pRenderer_);
 
@@ -214,7 +206,7 @@ void SystemSDL::updateScreen() {
 bool SystemSDL::resetRenderTarget() {
     // Restore to the game texture (not the screen), so all rendering
     // continues into the offscreen buffer
-    if (SDL_SetRenderTarget(pRenderer_, pGameTexture_)) {
+    if (!SDL_SetRenderTarget(pRenderer_, pGameTexture_)) {
         FSERR(Log::k_FLG_GFX, "SystemSDL", "resetRenderTarget", ("Critical error, Could not reset target texture! SDL Error : %s", SDL_GetError()))
         return false;
     }
@@ -232,8 +224,7 @@ void SystemSDL::calculateGameViewport() {
         // gameWidth = winW / N, gameHeight = winH / N (both >= their respective kScreen* minimums).
         int n = g_Ctx.getScaleFactor();
         if (n <= 0) {
-            bool isFullscreen = (SDL_GetWindowFlags(pWindow_) &
-                (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
+            bool isFullscreen = (SDL_GetWindowFlags(pWindow_) & SDL_WINDOW_FULLSCREEN) != 0;
             if (isFullscreen) {
                 // Default to ~2x at 1440p: use 1.5x native resolution as base unit
                 // (960×600), yielding n=1 at 720p/1080p, n=2 at 1440p, n=3 at 4K.
@@ -273,6 +264,7 @@ void SystemSDL::recreateGameTexture() {
     if (pGameTexture_ == nullptr) {
         throw InitializationFailedException(std::format("Critical error, could not create game texture! SDL Error: {}", SDL_GetError()));
     }
+    SDL_SetTextureScaleMode(pGameTexture_, SDL_SCALEMODE_NEAREST);
     SDL_SetRenderTarget(pRenderer_, pGameTexture_);
 }
 
@@ -307,7 +299,7 @@ Point2D SystemSDL::windowToGame(int x, int y) const {
  */
 bool SystemSDL::setViewport(int x, int y, int width, int height) {
     SDL_Rect rect {x, y, width, height};
-    if (SDL_RenderSetViewport(pRenderer_, &rect)) {
+    if (!SDL_SetRenderViewport(pRenderer_, &rect)) {
         FSERR(Log::k_FLG_GFX, "SystemSDL", "setViewport", ("Critical error, Could not set viewport! SDL Error : %s", SDL_GetError()))
         return false;
     }
@@ -320,7 +312,7 @@ bool SystemSDL::setViewport(int x, int y, int width, int height) {
  * @return True if ok
  */
 bool SystemSDL::resetViewport() {
-    if (SDL_RenderSetViewport(pRenderer_, nullptr)) {
+    if (!SDL_SetRenderViewport(pRenderer_, nullptr)) {
         FSERR(Log::k_FLG_GFX, "SystemSDL", "resetViewport", ("Critical error, Could not reset viewport! SDL Error : %s", SDL_GetError()))
         return false;
     }
@@ -329,15 +321,15 @@ bool SystemSDL::resetViewport() {
 }
 
 /*!
- * Using the keysym parameter, verify if the given key is a function key (ie
+ * Using the key code parameter, verify if the given key is a function key (ie
  * a not printable key) returns the corresponding entry in the KeyFunc enumeration.
  * \returns If key code is not a function key, returns KEY_UNKNOWN.
  */
-void SystemSDL::fillKeyEvent(SDL_Keysym keysym, FS_Event &evtOut) {
+void SystemSDL::fillKeyEvent(SDL_Keycode keyCode, int keyMods, FS_Event &evtOut) {
     evtOut.type = EVT_KEY_DOWN;
     FS_Key key;
     key.keyCode = kKeyCode_Unknown;
-    switch(keysym.sym) {
+    switch(keyCode) {
         case SDLK_ESCAPE: key.keyCode = kKeyCode_Escape; break;
         case SDLK_BACKSPACE: key.keyCode = kKeyCode_Backspace;break;
         case SDLK_SPACE: key.keyCode = kKeyCode_Space;break;
@@ -355,18 +347,18 @@ void SystemSDL::fillKeyEvent(SDL_Keysym keysym, FS_Event &evtOut) {
         case SDLK_F1: case SDLK_F2: case SDLK_F3: case SDLK_F4:
         case SDLK_F5: case SDLK_F6: case SDLK_F7: case SDLK_F8:
         case SDLK_F9: case SDLK_F10: case SDLK_F11: case SDLK_F12:
-            key.keyCode = static_cast < FS_KeyCode > (kKeyCode_F1 + (keysym.sym - SDLK_F1));
+            key.keyCode = static_cast < FS_KeyCode > (kKeyCode_F1 + (keyCode - SDLK_F1));
             break;
         case SDLK_0:case SDLK_1:case SDLK_2:case SDLK_3:case SDLK_4:
-            key.keyCode = static_cast < FS_KeyCode > (kKeyCode_0 + (keysym.sym - SDLK_0));
+            key.keyCode = static_cast < FS_KeyCode > (kKeyCode_0 + (keyCode - SDLK_0));
             break;
-        case SDLK_a: case SDLK_b: case SDLK_c: case SDLK_d: case SDLK_e:
-        case SDLK_f: case SDLK_g: case SDLK_h: case SDLK_i: case SDLK_j:
-        case SDLK_k: case SDLK_l: case SDLK_m: case SDLK_n: case SDLK_o:
-        case SDLK_p: case SDLK_q: case SDLK_r: case SDLK_s: case SDLK_t:
-        case SDLK_u: case SDLK_v: case SDLK_w: case SDLK_x: case SDLK_y:
-        case SDLK_z:
-            key.keyCode = static_cast < FS_KeyCode > (kKeyCode_A + (keysym.sym - SDLK_a));
+        case SDLK_A: case SDLK_B: case SDLK_C: case SDLK_D: case SDLK_E:
+        case SDLK_F: case SDLK_G: case SDLK_H: case SDLK_I: case SDLK_J:
+        case SDLK_K: case SDLK_L: case SDLK_M: case SDLK_N: case SDLK_O:
+        case SDLK_P: case SDLK_Q: case SDLK_R: case SDLK_S: case SDLK_T:
+        case SDLK_U: case SDLK_V: case SDLK_W: case SDLK_X: case SDLK_Y:
+        case SDLK_Z:
+            key.keyCode = static_cast < FS_KeyCode > (kKeyCode_A + (keyCode - SDLK_A));
             break;
         case SDLK_TAB: key.keyCode = kKeyCode_Tab; break;
         case SDLK_KP_PLUS: key.keyCode = kKeyCode_Plus; break;
@@ -377,7 +369,7 @@ void SystemSDL::fillKeyEvent(SDL_Keysym keysym, FS_Event &evtOut) {
     }
 
     evtOut.key.key = key;
-    evtOut.key.keyMods = keyModState_;
+    evtOut.key.keyMods = keyMods;
 }
 
 //! Pumps an event from the event queue
@@ -396,24 +388,25 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
 
     if (SDL_PollEvent(&evtIn)) {
         switch (evtIn.type) {
-        case SDL_QUIT:
+        case SDL_EVENT_QUIT:
             evtOut.quit.type = EVT_QUIT;
             break;
-        case SDL_TEXTINPUT:
+        case SDL_EVENT_TEXT_INPUT:
             {
             evtOut.key.type = EVT_KEY_DOWN;
             evtOut.key.key.keyCode = kKeyCode_Text;
-            // ensure we have only one character in the event as SDL_TEXTINPUT can have a long text
+            // ensure we have only one character in the event as SDL_EVENT_TEXT_INPUT can have a long text
             // which should not be the case in our game
-            char* w = evtIn.text.text;
-            evtOut.key.key.codePoint = utf8::next(w, evtIn.text.text + SDL_TEXTINPUTEVENT_TEXT_SIZE);
+            std::string text(evtIn.text.text);
+            char *w = text.data();
+            evtOut.key.key.codePoint = utf8::next(w, text.data() + text.size());
             evtOut.key.keyMods = keyModState_;
             }
             break;
-        case SDL_KEYDOWN:
+        case SDL_EVENT_KEY_DOWN:
             {
             // Check if key pressed is a modifier
-            switch(evtIn.key.keysym.sym) {
+            switch(evtIn.key.key) {
                 case SDLK_RSHIFT:
                     keyModState_ = keyModState_ | KMD_RSHIFT;
                     break;
@@ -436,14 +429,14 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                     // We pass the event only if it's not a allowed modifier key
                     // Plus, the application receives event only when key is pressed
                     // not released.
-                    fillKeyEvent(evtIn.key.keysym, evtOut);
+                    fillKeyEvent(evtIn.key.key, keyModState_, evtOut);
                     break;
                 } // end switch
-            } // end case SDL_KEYDOWN
+            } // end case SDL_EVENT_KEY_DOWN
             break;
-        case SDL_KEYUP:
+        case SDL_EVENT_KEY_UP:
             {
-            switch(evtIn.key.keysym.sym) {
+            switch(evtIn.key.key) {
                 case SDLK_RSHIFT:
                     keyModState_ = keyModState_ & ~KMD_RSHIFT;
                     break;
@@ -473,15 +466,15 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                     keyModState_ = keyModState_ & ~KMD_LALT;
                     break;
                 default:
-                    fillKeyEvent(evtIn.key.keysym, evtOut);
+                    fillKeyEvent(evtIn.key.key, keyModState_, evtOut);
                     evtOut.type = EVT_KEY_UP;
                     break;
             }
             }
             break;
-        case SDL_MOUSEBUTTONUP:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
             {
-            Point2D p = windowToGame(evtIn.button.x, evtIn.button.y);
+            Point2D p = windowToGame(static_cast<int>(evtIn.button.x), static_cast<int>(evtIn.button.y));
             evtOut.button.type = EVT_MSE_UP;
             evtOut.button.x = p.x;
             evtOut.button.y = cursor_y_ = p.y;
@@ -489,9 +482,9 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
             evtOut.button.keyMods = keyModState_;
             }
             break;
-        case SDL_MOUSEBUTTONDOWN:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
             {
-            Point2D p = windowToGame(evtIn.button.x, evtIn.button.y);
+            Point2D p = windowToGame(static_cast<int>(evtIn.button.x), static_cast<int>(evtIn.button.y));
             evtOut.button.type = EVT_MSE_DOWN;
             evtOut.button.x = p.x;
             evtOut.button.y = cursor_y_ = p.y;
@@ -499,13 +492,13 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
             evtOut.button.keyMods = keyModState_;
             }
             break;
-        case SDL_MOUSEMOTION:
+        case SDL_EVENT_MOUSE_MOTION:
             {
             update_cursor_ = true;
             evtOut.motion.type = EVT_MSE_MOTION;
-            evtOut.motion.state = evtIn.motion.state;
+            evtOut.motion.state = static_cast<uint32_t>(evtIn.motion.state);
             evtOut.motion.keyMods = keyModState_;
-            if (SDL_GetRelativeMouseMode()) {
+            if (SDL_GetWindowRelativeMouseMode(pWindow_)) {
                 // In relative mode: report a fake absolute position = centre +
                 // scaled delta.  The game code computes delta as (point -
                 // last_motion_), and last_motion_ is reset to centre after each
@@ -524,7 +517,7 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
             } else {
                 lastRelX_ = 0.0f;
                 lastRelY_ = 0.0f;
-                Point2D p = windowToGame(evtIn.motion.x, evtIn.motion.y);
+                Point2D p = windowToGame(static_cast<int>(evtIn.motion.x), static_cast<int>(evtIn.motion.y));
                 evtOut.motion.x = cursor_x_ = p.x;
                 evtOut.motion.y = cursor_y_ = p.y;
             }
@@ -543,7 +536,7 @@ void SystemSDL::delay(uint32_t msec) {
 }
 
 uint32_t SystemSDL::getTicks() {
-    return SDL_GetTicks();
+    return static_cast<uint32_t>(SDL_GetTicks());
 }
 
 bool like(int a, int b) {
@@ -555,9 +548,22 @@ bool like(int a, int b) {
  * @param position 
  * @param color 
  */
+/*!
+ * Sets the color used by the drawing primitives.
+ * The colors coming from the game palettes have no meaningful alpha value
+ * (it is usually 0), and SDL3 multiplies the draw color by its alpha, so a
+ * primitive drawn with such a color would be invisible on accelerated
+ * renderers. The game primitives are always opaque (SDL2 ignored the alpha
+ * channel), so the alpha is forced here.
+ * @param color The color to use
+ */
+void SystemSDL::setDrawColor(fs_eng::FSColor color) {
+    SDL_SetRenderDrawColor(pRenderer_, color.r, color.g, color.b, 0xFF);
+}
+
 void SystemSDL::drawPoint (Point2D position, fs_eng::FSColor color) {
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
-    SDL_RenderDrawPoint(pRenderer_, position.x, position.y);
+    setDrawColor(color);
+    SDL_RenderPoint(pRenderer_, static_cast<float>(position.x), static_cast<float>(position.y));
 }
 
 /*!
@@ -567,8 +573,9 @@ void SystemSDL::drawPoint (Point2D position, fs_eng::FSColor color) {
  * @param color Color of the line
  */
 void SystemSDL::drawVLine(Point2D start, int length, fs_eng::FSColor color) {
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
-    SDL_RenderDrawLine( pRenderer_, start.x, start.y, start.x, start.y + length );
+    setDrawColor(color);
+    SDL_RenderLine( pRenderer_, static_cast<float>(start.x), static_cast<float>(start.y),
+                    static_cast<float>(start.x), static_cast<float>(start.y + length) );
 }
 
 /*!
@@ -578,8 +585,9 @@ void SystemSDL::drawVLine(Point2D start, int length, fs_eng::FSColor color) {
  * @param color Color of the line
  */
 void SystemSDL::drawHLine(Point2D start, int length, fs_eng::FSColor color) {
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
-    SDL_RenderDrawLine( pRenderer_, start.x, start.y, start.x + length, start.y );
+    setDrawColor(color);
+    SDL_RenderLine( pRenderer_, static_cast<float>(start.x), static_cast<float>(start.y),
+                    static_cast<float>(start.x + length), static_cast<float>(start.y) );
 }
 
 /*!
@@ -596,7 +604,7 @@ void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int d
     dashOffset %= 2 * dashLength;
     Point2D end = start.add(0, length);
 
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
+    setDrawColor(color);
    
     Point2D segmentStart = start;
     Point2D segmentEnd = start;
@@ -607,7 +615,8 @@ void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int d
         segmentStart.y += (dashOffset - dashLength);
         segmentEnd.y = (segmentStart.y + dashLength);
     }
-    SDL_RenderDrawLine(pRenderer_, segmentStart.x, segmentStart.y, segmentEnd.x, segmentEnd.y);
+    SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
+                   static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
     // distance done is the accumulation of draw segment and non drawn segment
     int distanceDone = dashOffset;
 
@@ -618,7 +627,8 @@ void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int d
         }
         segmentStart.y = segmentEnd.y + dashLength;
         segmentEnd.y = (segmentStart.y + dashLength > end.y) ? end.y : segmentStart.y + dashLength;
-        SDL_RenderDrawLine(pRenderer_, segmentStart.x, segmentStart.y, segmentEnd.x, segmentEnd.y);
+        SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
+                       static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
         distanceDone += dashLength + (segmentEnd.y - segmentStart.y);
         i++;
     }
@@ -638,7 +648,7 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
     dashOffset %= 2 * dashLength;
     Point2D end = start.add(length, 0);
 
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
+    setDrawColor(color);
    
     Point2D segmentStart = start;
     Point2D segmentEnd = start;
@@ -649,7 +659,8 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
         segmentStart.x += (dashOffset - dashLength);
         segmentEnd.x = (segmentStart.x + dashLength);
     }
-    SDL_RenderDrawLine(pRenderer_, segmentStart.x, segmentStart.y, segmentEnd.x, segmentEnd.y);
+    SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
+                   static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
     // distance done is the accumulation of draw segment and non drawn segment
     int distanceDone = dashOffset;
 
@@ -660,7 +671,8 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
         }
         segmentStart.x = segmentEnd.x + dashLength;
         segmentEnd.x = (segmentStart.x + dashLength > end.x) ? end.x : segmentStart.x + dashLength;
-        SDL_RenderDrawLine(pRenderer_, segmentStart.x, segmentStart.y, segmentEnd.x, segmentEnd.y);
+        SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
+                       static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
         distanceDone += dashLength + (segmentEnd.x - segmentStart.x);
         i++;
     }
@@ -673,8 +685,9 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
  * @param color 
  */
 void SystemSDL::drawLine(Point2D start, Point2D end, fs_eng::FSColor color) {
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
-    SDL_RenderDrawLine( pRenderer_, start.x, start.y, end.x, end.y );
+    setDrawColor(color);
+    SDL_RenderLine( pRenderer_, static_cast<float>(start.x), static_cast<float>(start.y),
+                    static_cast<float>(end.x), static_cast<float>(end.y) );
 }
 
 /*!
@@ -685,9 +698,10 @@ void SystemSDL::drawLine(Point2D start, Point2D end, fs_eng::FSColor color) {
  * @param color 
  */
 void SystemSDL::drawRect(Point2D pos, int width, int height, fs_eng::FSColor color) {
-    SDL_Rect outlineRect = { pos.x, pos.y, width, height};
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
-    SDL_RenderDrawRect( pRenderer_, &outlineRect );
+    SDL_FRect outlineRect = { static_cast<float>(pos.x), static_cast<float>(pos.y),
+                              static_cast<float>(width), static_cast<float>(height)};
+    setDrawColor(color);
+    SDL_RenderRect( pRenderer_, &outlineRect );
 }
 
 /*!
@@ -698,8 +712,9 @@ void SystemSDL::drawRect(Point2D pos, int width, int height, fs_eng::FSColor col
  * @param color 
  */
 void SystemSDL::drawFillRect(Point2D pos, int width, int height, fs_eng::FSColor color) {
-    SDL_Rect outlineRect = { pos.x, pos.y, width, height};
-    SDL_SetRenderDrawColor( pRenderer_, color.r, color.g, color.b, color.a );
+    SDL_FRect outlineRect = { static_cast<float>(pos.x), static_cast<float>(pos.y),
+                              static_cast<float>(width), static_cast<float>(height)};
+    setDrawColor(color);
     SDL_RenderFillRect( pRenderer_, &outlineRect );
 }
 
@@ -717,19 +732,20 @@ bool SystemSDL::loadCursorSprites() {
     SDL_Surface* pLoadedSurface = IMG_Load(fs_utl::File::getFreesyndDataFullPath("cursors/cursors.png").c_str());
 
     if (!pLoadedSurface) {
-        FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot load cursors image : %s", IMG_GetError()))
+        FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot load cursors image : %s", SDL_GetError()))
         return false;
     }
 
     pCursorTexture_ = SDL_CreateTextureFromSurface( pRenderer_, pLoadedSurface );
 
     //Get rid of old loaded surface
-    SDL_FreeSurface( pLoadedSurface );
+    SDL_DestroySurface( pLoadedSurface );
 
     if( pCursorTexture_ == nullptr ) {
         FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot create cursor texture : %s", SDL_GetError()))
         return false;
     }
+    SDL_SetTextureScaleMode(pCursorTexture_, SDL_SCALEMODE_NEAREST);
 
     return true;
 }
@@ -740,9 +756,9 @@ bool SystemSDL::loadCursorSprites() {
  * \return See SDL_GetMouseState.
  */
 uint32_t SystemSDL::getMousePos(Point2D &point) {
-    int x, y;
+    float x, y;
     uint32_t buttons = SDL_GetMouseState(&x, &y);
-    point = windowToGame(x, y);
+    point = windowToGame(static_cast<int>(x), static_cast<int>(y));
     return buttons;
 }
 
@@ -752,7 +768,7 @@ void SystemSDL::hideCursor() {
     } else {
         // Custom cursor surface doesn't
         // exists so use the default SDL Cursor
-        SDL_ShowCursor(SDL_DISABLE);
+        SDL_HideCursor();
     }
 }
 
@@ -762,21 +778,22 @@ void SystemSDL::showCursor() {
     } else {
         // Custom cursor surface doesn't
         // exists so use the default SDL Cursor
-        SDL_ShowCursor(SDL_ENABLE);
+        SDL_ShowCursor();
     }
 }
 
 void SystemSDL::warpMouseToCenter() {
     int cx = viewportRect_.x + viewportRect_.w / 2;
     int cy = viewportRect_.y + viewportRect_.h / 2;
-    SDL_WarpMouseInWindow(pWindow_, cx, cy);
-    // Discard the synthetic SDL_MOUSEMOTION event that the warp generates
+    SDL_WarpMouseInWindow(pWindow_, static_cast<float>(cx), static_cast<float>(cy));
+    // Discard the synthetic SDL_EVENT_MOUSE_MOTION event that the warp generates
     // so it doesn't corrupt the panning delta on the next frame.
-    SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEMOTION);
+    SDL_FlushEvents(SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION);
 }
 
 void SystemSDL::setRelativeMouseMode(bool enabled) {
-    SDL_SetRelativeMouseMode(enabled ? SDL_TRUE : SDL_FALSE);
+    // SDL3 made the relative mouse mode a per window property
+    SDL_SetWindowRelativeMouseMode(pWindow_, enabled);
 }
 
 void SystemSDL::getLastMouseRelDelta(float &xrel, float &yrel) const {
@@ -788,8 +805,8 @@ void SystemSDL::warpMouseTo(int gameX, int gameY) {
     if (viewportRect_.w == 0 || viewportRect_.h == 0) return;
     int wx = gameX * viewportRect_.w / gameWidth_  + viewportRect_.x;
     int wy = gameY * viewportRect_.h / gameHeight_ + viewportRect_.y;
-    SDL_WarpMouseInWindow(pWindow_, wx, wy);
-    SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEMOTION);
+    SDL_WarpMouseInWindow(pWindow_, static_cast<float>(wx), static_cast<float>(wy));
+    SDL_FlushEvents(SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION);
 }
 
 void SystemSDL::useMenuCursor() {
@@ -839,7 +856,7 @@ void SystemSDL::usePickupCursor() {
  * correctly for keys held across multiple frames (e.g. WASD panning).
  */
 bool SystemSDL::isKeyDown(fs_eng::FS_KeyCode key) const {
-    const Uint8 *state = SDL_GetKeyboardState(nullptr);
+    const bool *state = SDL_GetKeyboardState(nullptr);
     if (key >= fs_eng::kKeyCode_A && key <= fs_eng::kKeyCode_Z) {
         int letter = key - fs_eng::kKeyCode_A;  // 0 = 'a', 25 = 'z'
         return state[SDL_SCANCODE_A + letter];
@@ -855,19 +872,19 @@ bool SystemSDL::isKeyDown(fs_eng::FS_KeyCode key) const {
 }
 
 /*!
- * Calls SDL_StartTextInput() will tell SDL2 to send SDL_TEXTINPUT events.
+ * Calls SDL_StartTextInput() will tell SDL3 to send SDL_EVENT_TEXT_INPUT events.
  * This method is called when a textfield widget receives focus.
  */
 void SystemSDL::startReceiveText() {
-    SDL_StartTextInput();
+    SDL_StartTextInput(pWindow_);
 }
 
 /*!
- * Calls SDL_StartTextInput() will tell SDL2 to stop sendeing SDL_TEXTINPUT events.
+ * Calls SDL_StopTextInput() will tell SDL3 to stop sending SDL_EVENT_TEXT_INPUT events.
  * This method is called when a textfield widget loses focus.
  */
 void SystemSDL::stopReceiveText() {
-    SDL_StopTextInput();
+    SDL_StopTextInput(pWindow_);
 }
 
 std::unique_ptr<FSTexture> SystemSDL::createTexture() {
@@ -881,11 +898,10 @@ std::unique_ptr<FSTexture> SystemSDL::createTexture() {
  */
 fs_eng::FS_Lang SystemSDL::getLanguageFromSystem() {
     fs_eng::FS_Lang resLang = fs_eng::ENGLISH;
-    SDL_Locale * locales = SDL_GetPreferredLocales();
-    if (locales != NULL) {
-        SDL_Locale *pLocale = locales;
-        while (pLocale->language != NULL) {
-            std::string lang(pLocale->language);
+    SDL_Locale **locales = SDL_GetPreferredLocales(nullptr);
+    if (locales != nullptr) {
+        for (SDL_Locale **it = locales; *it != nullptr; it++) {
+            const std::string lang((*it)->language);
             if (lang.compare("en") == 0) {
                 resLang = fs_eng::ENGLISH;
                 break;
@@ -895,15 +911,14 @@ fs_eng::FS_Lang SystemSDL::getLanguageFromSystem() {
             } else if (lang.compare("it") == 0) {
                 resLang = fs_eng::ITALIAN;
                 break;
-            } if (lang.compare("de") == 0) {
+            } else if (lang.compare("de") == 0) {
                 resLang = fs_eng::GERMAN;
                 break;
             }
-            pLocale++;
         }
+        SDL_free(locales);
     }
 
-    SDL_free(locales);
     return resLang;
 }
 

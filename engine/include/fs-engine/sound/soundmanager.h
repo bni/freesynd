@@ -65,8 +65,10 @@ public:
 
     //! Sets the music volume to the given level
     void setVolume(int volume);
-    //! Returns the current volume
+    //! Returns the current volume, or 0 when sound is disabled
     int getVolume();
+    //! Returns true when sound has been disabled from the command line
+    bool isSoundDisabled() const { return disabled_; }
     //! Increase volume with the given percentage (0-100)
     int increaseVolume(int percentage = 10);
     //! Decrease volume with the given percentage (0-100)

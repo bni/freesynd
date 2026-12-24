@@ -44,7 +44,7 @@
 #ifdef _WIN32
 #undef main
 #else
-#include <SDL_main.h>           //This is required on OSX for remapping of main()
+#include <SDL3/SDL_main.h>
 #endif
 #endif
 
@@ -119,7 +119,7 @@ void operator delete(void *p) {
 
 int main(int argc, char *argv[]) {
 
-    printf("Freesynd v%i.%i (nov 2025)\n", FS_VERSION_MAJOR, FS_VERSION_MINOR);
+    printf("Freesynd v%i.%i (dec 2026)\n", FS_VERSION_MAJOR, FS_VERSION_MINOR);
 
 #ifdef CHEAP_LEAK_DETECTION
     initLeakDetection();

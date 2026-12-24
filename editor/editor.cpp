@@ -507,7 +507,7 @@ void Screen::scale2x(int x, int y, int width, int height,
 #ifdef _WIN32
 #undef main
 #else
-#include <SDL_main.h>           //This is required on OSX for remapping of main()
+#include <SDL3/SDL_main.h>     //This is required on OSX for remapping of main()
 #endif
 #endif
 

@@ -25,7 +25,6 @@
 #include "fs-engine/sound/audio.h"
 
 #include <iostream>
-#include <SDL.h>
 
 #include "fs-utils/log/log.h"
 

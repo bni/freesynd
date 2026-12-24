@@ -48,6 +48,12 @@ add_library(Freesynd::Utils ALIAS fs_utils)
 
 target_link_libraries (fs_utils PRIVATE crcpp::crcpp)
 
+# file.cpp uses CoreFoundation directly (bundle resources and preferences),
+# and SDL3 no longer adds the macOS frameworks for us.
+if (APPLE)
+    target_link_libraries (fs_utils PUBLIC "-framework CoreFoundation" "-framework CoreServices")
+endif()
+
 # We need this directory, and users of our library will need it too (ie PUBLIC)
 target_include_directories(fs_utils PUBLIC include)
 

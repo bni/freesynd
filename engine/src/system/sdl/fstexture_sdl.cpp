@@ -20,11 +20,32 @@
 
 #include "fstexture_sdl.h"
 
+#include <cstring>
 #include <format>
 
 #include "fs-utils/log/log.h"
 
 namespace fs_eng {
+
+namespace {
+
+/*!
+ * Copy an integer source rect into a floating point rect (SDL3 render API).
+ */
+SDL_FRect toFRect(int x, int y, int width, int height) {
+    return SDL_FRect{static_cast<float>(x), static_cast<float>(y),
+                     static_cast<float>(width), static_cast<float>(height)};
+}
+
+/*!
+ * The game is made of pixel art: prevent SDL3 from using its default
+ * linear filtering which would blur every sprite.
+ */
+void setNearestScaling(SDL_Texture *pTexture) {
+    SDL_SetTextureScaleMode(pTexture, SDL_SCALEMODE_NEAREST);
+}
+
+}
 
 /*!
  * @brief 
@@ -34,7 +55,7 @@ FSTextureSDL::FSTextureSDL(SDL_Renderer *pRenderer) {
     pRenderer_ = pRenderer;
     pSurface_ = nullptr;
     pTexture_ = nullptr;
-    pFormat_ = nullptr; 
+    pPalette_ = nullptr;
     width_ = 0;
     height_ = 0;
 }
@@ -53,10 +74,15 @@ FSTextureSDL::~FSTextureSDL() {
  */
 void FSTextureSDL::freeSurface() {
     if( pSurface_ != NULL ) {
-        SDL_FreeSurface(pSurface_);
+        SDL_DestroySurface(pSurface_);
         pSurface_ = NULL;
         width_ = 0;
         height_ = 0;
+    }
+
+    if (pPalette_ != nullptr) {
+        SDL_DestroyPalette(pPalette_);
+        pPalette_ = nullptr;
     }
 }
 
@@ -67,11 +93,6 @@ void FSTextureSDL::freeTexture() {
     if( pTexture_ != NULL ) {
         SDL_DestroyTexture( pTexture_ );
         pTexture_ = NULL;
-    }
-
-    if (pFormat_ != nullptr) {
-        SDL_FreeFormat(pFormat_);
-        pFormat_ = nullptr;
     }
 }
 
@@ -84,20 +105,16 @@ void FSTextureSDL::freeTexture() {
  */
 void FSTextureSDL::render(Point2D src, Point2D dst, int width, int height) {
     //Set rendering space and render to screen
-    SDL_Rect renderQuad = { dst.x, dst.y, width, height };
-    SDL_Rect tileQuad = { src.x, src.y, width, height };
-    if (!SDL_RenderCopy( pRenderer_, pTexture_, &tileQuad, &renderQuad )) {
-        //printf("Failed to copy: %s\n", SDL_GetError());
-    }
+    SDL_FRect renderQuad = toFRect(dst.x, dst.y, width, height);
+    SDL_FRect tileQuad = toFRect(src.x, src.y, width, height);
+    SDL_RenderTexture( pRenderer_, pTexture_, &tileQuad, &renderQuad );
 }
 
 void FSTextureSDL::renderStretch(Point2D src, Point2D dst, int width, int height, int ratio) {
     //Set rendering space and render to screen
-    SDL_Rect renderQuad = { dst.x, dst.y, width*ratio, height*ratio };
-    SDL_Rect tileQuad = { src.x, src.y, width, height};
-    if (!SDL_RenderCopy( pRenderer_, pTexture_, &tileQuad, &renderQuad )) {
-        //printf("Failed to copy: %s\n", SDL_GetError());
-    }
+    SDL_FRect renderQuad = toFRect(dst.x, dst.y, width * ratio, height * ratio);
+    SDL_FRect tileQuad = toFRect(src.x, src.y, width, height);
+    SDL_RenderTexture( pRenderer_, pTexture_, &tileQuad, &renderQuad );
 }
 
 /*!
@@ -111,12 +128,10 @@ void FSTextureSDL::renderStretch(Point2D src, Point2D dst, int width, int height
  */
 void FSTextureSDL::renderExtended(Point2D src, Point2D dst, int width, int height, int ratio, bool flipped) {
     //Set rendering space and render to screen
-    SDL_Rect renderQuad = { dst.x, dst.y, width*ratio, height*ratio };
-    SDL_Rect tileQuad = { src.x, src.y, width, height};
-    SDL_RendererFlip flip = flipped ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
-    if (!SDL_RenderCopyEx( pRenderer_, pTexture_, &tileQuad, &renderQuad, 0, NULL, flip )) {
-        //printf("Failed to copy: %s\n", SDL_GetError());
-    }
+    SDL_FRect renderQuad = toFRect(dst.x, dst.y, width * ratio, height * ratio);
+    SDL_FRect tileQuad = toFRect(src.x, src.y, width, height);
+    SDL_FlipMode flip = flipped ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+    SDL_RenderTextureRotated( pRenderer_, pTexture_, &tileQuad, &renderQuad, 0, NULL, flip );
 }
 
 /*!
@@ -126,16 +141,13 @@ void FSTextureSDL::renderExtended(Point2D src, Point2D dst, int width, int heigh
  */
 void FSTextureSDL::renderFullTextureStrech(int destWidth, int destHeight) {
     //Set rendering space and render to screen
-    SDL_Rect renderQuad = { 0, 0, destWidth, destHeight };
-    SDL_Rect tileQuad = { 0, 0, width_, height_};
-    if (!SDL_RenderCopy( pRenderer_, pTexture_, &tileQuad, &renderQuad )) {
-        //printf("Failed to copy: %s\n", SDL_GetError());
-    }
+    SDL_FRect renderQuad = toFRect(0, 0, destWidth, destHeight);
+    SDL_FRect tileQuad = toFRect(0, 0, width_, height_);
+    SDL_RenderTexture( pRenderer_, pTexture_, &tileQuad, &renderQuad );
 }
 
 /*!
  * Create a texture with pixel format of RGBA8888 for a stream access.
- * The resulting format of the texture is kept in pFormat_ member.
  * @param width Width of the new texture
  * @param height Height of the new texture
  * @return true if creation is ok
@@ -146,11 +158,12 @@ bool FSTextureSDL::createStreamingTexture(int width, int height) {
     pTexture_ = SDL_CreateTexture(pRenderer_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, width, height);
     if (pTexture_ == nullptr) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "createStreamingTexture", ("Critical error, Could create texture! SDL Error : %s", SDL_GetError()))
+    } else {
+        setNearestScaling(pTexture_);
     }
 
     width_ = width;
     height_ = height;
-    pFormat_ = SDL_AllocFormat(SDL_PIXELFORMAT_RGBA8888);
 
     return pTexture_ != nullptr;
 }
@@ -164,19 +177,24 @@ bool FSTextureSDL::createStreamingTexture(int width, int height) {
  */
 bool FSTextureSDL::updateStreamingTexture(const uint8_t *pixels, const fs_eng::Palette &colorPalette) {
     int pitch;
-    Uint32 *destPixels;
-    if (SDL_LockTexture(pTexture_, nullptr, (void **)&destPixels, &pitch)) {
+    void *rawPixels;
+    if (!SDL_LockTexture(pTexture_, nullptr, &rawPixels, &pitch)) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "updateStreamingTexture", ("Critical error, Could not lock texture! SDL Error : %s", SDL_GetError()))
         return false;
     }
 
+    Uint32 *destPixels = static_cast<Uint32 *>(rawPixels);
+    const SDL_PixelFormatDetails *pFormat = SDL_GetPixelFormatDetails(SDL_PIXELFORMAT_RGBA8888);
     const uint8_t *srcPixels = pixels;
 
-    for (int i = 0; i < width_ * height_; i++) {
-        uint8_t index = srcPixels[i];
-        fs_eng::FSColor color = colorPalette[index];
-
-        destPixels[i] = SDL_MapRGBA(pFormat_, color.r, color.g, color.b, color.a);
+    // The pitch is expressed in bytes and can be larger than the width
+    const int pixelsPerRow = pitch / static_cast<int>(sizeof(Uint32));
+    for (int y = 0; y < height_; y++) {
+        for (int x = 0; x < width_; x++) {
+            uint8_t index = srcPixels[y * width_ + x];
+            fs_eng::FSColor color = colorPalette[index];
+            destPixels[y * pixelsPerRow + x] = SDL_MapRGBA(pFormat, nullptr, color.r, color.g, color.b, color.a);
+        }
     }
 
     SDL_UnlockTexture(pTexture_);
@@ -197,10 +215,10 @@ void FSTextureSDL::createRenderTargetTexture(int width, int height) {
     if (pTexture_ == nullptr) {
         throw InitializationFailedException(std::format("Critical error, Could not create texture! SDL Error : %s", SDL_GetError()));
     }
+    setNearestScaling(pTexture_);
 
     width_ = width;
     height_ = height;
-    pFormat_ = SDL_AllocFormat(SDL_PIXELFORMAT_RGBA8888);
 }
 
 /*!
@@ -208,7 +226,7 @@ void FSTextureSDL::createRenderTargetTexture(int width, int height) {
  * @return true if operation succeeded
  */
 bool FSTextureSDL::setAsRenderTarget() {
-    if (SDL_SetRenderTarget( pRenderer_, pTexture_ )) {
+    if (!SDL_SetRenderTarget( pRenderer_, pTexture_ )) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setAsRenderTarget", ("Critical error, Could not set target texture! SDL Error : %s", SDL_GetError()))
         return false;
     }
@@ -230,13 +248,23 @@ bool FSTextureSDL::create8bitsSurfaceFromData(const uint8_t *srcPixels, int widt
     bool res = true;
     // Initialize an indexed surface
     freeSurface();
-    pSurface_ = SDL_CreateRGBSurface(0, width, height, 8, 0, 0, 0, 0);
+    pSurface_ = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_INDEX8);
     if (pSurface_ == nullptr) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "importSurface", ("Critical error, Tileset surface could not be created! SDL Error : %s", SDL_GetError()))
         return false;
     }
     width_ = width;
     height_ = height;
+
+    pPalette_ = SDL_CreatePalette(fs_eng::kPaletteMaxColor);
+    if (pPalette_ == nullptr) {
+        FSERR(Log::k_FLG_GFX, "FSTextureSDL", "importSurface", ("Critical error, Could not create palette! SDL Error : %s", SDL_GetError()))
+        return false;
+    }
+    if (!SDL_SetSurfacePalette(pSurface_, pPalette_)) {
+        FSERR(Log::k_FLG_GFX, "FSTextureSDL", "importSurface", ("Critical error, Could not set surface palette! SDL Error : %s", SDL_GetError()))
+        return false;
+    }
 
     if (SDL_MUSTLOCK(pSurface_) && !SDL_LockSurface(pSurface_)) {
         res = false;
@@ -245,8 +273,8 @@ bool FSTextureSDL::create8bitsSurfaceFromData(const uint8_t *srcPixels, int widt
 
     if (res) {
         Uint8 *dstPixels = (Uint8 *) (pSurface_->pixels);
-        for (int i = 0; i < width * height; i++) {
-            dstPixels[i] = srcPixels[i];
+        for (int y = 0; y < height; y++) {
+            memcpy(dstPixels + y * pSurface_->pitch, srcPixels + y * width, width);
         }
 
         if (SDL_MUSTLOCK(pSurface_)) {
@@ -254,7 +282,7 @@ bool FSTextureSDL::create8bitsSurfaceFromData(const uint8_t *srcPixels, int widt
         }
     }
     // Set the color at given index in the palette as a transparent color
-    SDL_SetColorKey(pSurface_, SDL_TRUE, colorKey);
+    SDL_SetSurfaceColorKey(pSurface_, true, colorKey);
     
     return res;
 }
@@ -276,7 +304,13 @@ bool FSTextureSDL::setPalette(const fs_eng::Palette &palette) {
         i++;
     }
 
-    if (SDL_SetPaletteColors(pSurface_->format->palette, sdlPalette, 0, fs_eng::kPaletteMaxColor)) {
+    SDL_Palette *pPalette = pSurface_ != nullptr ? SDL_GetSurfacePalette(pSurface_) : pPalette_;
+    if (pPalette == nullptr) {
+        FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setPalette", ("Critical error, No palette available!"))
+        return false;
+    }
+
+    if (!SDL_SetPaletteColors(pPalette, sdlPalette, 0, fs_eng::kPaletteMaxColor)) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setPalette", ("Could not set palette with %i colors! SDL Error : %s", fs_eng::kPaletteMaxColor, SDL_GetError()))
         return false;
     }
@@ -285,8 +319,13 @@ bool FSTextureSDL::setPalette(const fs_eng::Palette &palette) {
 
 void FSTextureSDL::setColorInPalette(int index, fs_eng::FSColor color) {
     SDL_Color newColor {color.r, color.g, color.b, color.a};
+    SDL_Palette *pPalette = pSurface_ != nullptr ? SDL_GetSurfacePalette(pSurface_) : pPalette_;
+    if (pPalette == nullptr) {
+        FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setPalette", ("Critical error, No palette available!"))
+        return;
+    }
 
-    if (SDL_SetPaletteColors(pSurface_->format->palette, &newColor, index, 1)) {
+    if (!SDL_SetPaletteColors(pPalette, &newColor, index, 1)) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setPalette", ("Could not set color in palette! SDL Error : %s", SDL_GetError()))
     }
 }
@@ -301,6 +340,8 @@ bool FSTextureSDL::loadTextureFromSurface() {
         pTexture_ = SDL_CreateTextureFromSurface(pRenderer_, pSurface_);
         if (pTexture_ == nullptr) {
             FSERR(Log::k_FLG_GFX, "FSTextureSDL", "loadTextureFromSurface", ("Critical error, Could create texture from surface! SDL Error : %s", SDL_GetError()))
+        } else {
+            setNearestScaling(pTexture_);
         }
     }
     return pTexture_ != nullptr;
@@ -313,11 +354,12 @@ bool FSTextureSDL::loadTextureFromSurface() {
  * @return True if color was found
  */
 bool FSTextureSDL::getColorFromPalette(const int index, fs_eng::FSColor& color) {
-    if (index < 0 || index > pSurface_->format->palette->ncolors) {
+    SDL_Palette *pPalette = pSurface_ != nullptr ? SDL_GetSurfacePalette(pSurface_) : pPalette_;
+    if (pPalette == nullptr || index < 0 || index >= pPalette->ncolors) {
         return false;
     }
 
-    SDL_Color sdlColor = pSurface_->format->palette->colors[index];
+    SDL_Color sdlColor = pPalette->colors[index];
     color.r = sdlColor.r;
     color.g = sdlColor.g;
     color.b = sdlColor.b;

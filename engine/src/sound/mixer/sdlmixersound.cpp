@@ -24,14 +24,18 @@
 
 #include "sdlmixersound.h"
 
+#include <algorithm>
+
 #include "fs-utils/log/log.h"
+#include "sdlmixeraudio.h"
 
 namespace fs_eng {
 
 /*!
  * Class constructor. Initialize date with NULL.
  */
-SdlMixerSound::SdlMixerSound():sound_data_(NULL)
+SdlMixerSound::SdlMixerSound(SdlMixerAudio *pMixerAudio)
+    : pMixerAudio_(pMixerAudio), pAudioData_(nullptr), volume_(SdlMixerAudio::kMaxVolume)
 {
 }
 
@@ -41,8 +45,8 @@ SdlMixerSound::SdlMixerSound():sound_data_(NULL)
  */
 SdlMixerSound::~SdlMixerSound()
 {
-    if (sound_data_) {
-        Mix_FreeChunk(sound_data_);
+    if (pAudioData_) {
+        MIX_DestroyAudio(pAudioData_);
     }
 }
 
@@ -56,9 +60,8 @@ SdlMixerSound::~SdlMixerSound()
  */
 void SdlMixerSound::play(int channel, int loops) const
 {
-    int ret = Mix_PlayChannel(channel, sound_data_, loops);
-    if (ret < 0) {
-        FSERR(Log::k_FLG_SND, "SdlMixerSound", "play", ("Failed to play sound on channel %d.", channel));
+    if (pMixerAudio_ != nullptr) {
+        pMixerAudio_->playAudio(pAudioData_, channel, loops, volume_);
     }
 }
 
@@ -68,7 +71,9 @@ void SdlMixerSound::play(int channel, int loops) const
  */
 void SdlMixerSound::stop(int channel) const
 {
-    Mix_HaltChannel(channel);
+    if (pMixerAudio_ != nullptr) {
+        pMixerAudio_->stopSound(channel);
+    }
 }
 
 /*!
@@ -80,12 +85,7 @@ void SdlMixerSound::stop(int channel) const
  */
 bool SdlMixerSound::setVolume(int volume)
 {
-    int ret = Mix_VolumeChunk(sound_data_, volume);
-    if (ret < 0) {
-        FSERR(Log::k_FLG_SND, "SdlMixerSound", "setVolume", ("Failed setting volume on Sound."));
-        return false;
-    }
-
+    volume_ = std::clamp(volume, 0, SdlMixerAudio::kMaxVolume);
     return true;
 }
 
@@ -94,22 +94,23 @@ bool SdlMixerSound::setVolume(int volume)
  * \param soundData Data as loaded from original resource
  * \param size The size of the input data
  */
-bool SdlMixerSound::loadSound(uint8_t * soundData, uint32_t size)
+bool SdlMixerSound::loadSound(uint8_t *soundData, uint32_t size)
 {
-    SDL_RWops *rw = SDL_RWFromMem(soundData, size);
-    if (!rw) {
-        FSERR(Log::k_FLG_SND, "SdlMixerSound", "loadSound", ("Failed creating SDL_RW buffer from memory"));
+    if (pMixerAudio_ == nullptr) {
+        FSERR(Log::k_FLG_SND, "SdlMixerSound", "loadSound", ("The sound system is not available"));
         return false;
     }
-    Mix_Chunk *newsound = Mix_LoadWAV_RW(rw, 1);
 
-    if (!newsound) {
-        FSERR(Log::k_FLG_SND, "SdlMixerSound", "loadSound", ("Failed loading sound from SDL_RW buffer"));
+    MIX_Audio *pNewAudio = pMixerAudio_->loadAudio(soundData, size);
+    if (!pNewAudio) {
+        FSERR(Log::k_FLG_SND, "SdlMixerSound", "loadSound", ("Failed loading sound from memory buffer: %s", SDL_GetError()));
         return false;
     }
-    if (sound_data_ != 0)
-        Mix_FreeChunk(sound_data_);
-    sound_data_ = newsound;
+
+    if (pAudioData_ != nullptr) {
+        MIX_DestroyAudio(pAudioData_);
+    }
+    pAudioData_ = pNewAudio;
     return true;
 }
 }

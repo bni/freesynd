@@ -129,7 +129,7 @@ constexpr float kAutonomyTierCeiling = 3.0f;
 constexpr int kNonAgentAutonomyTier = 0;
 
 //! Factor by which each Heart mod slows the timers of all IPA levels while boosted
-constexpr std::array<float, kModTableSize> kHeartHoldMultipliers = {0.50f, 1.25f, 1.5f, 2.0f};
+constexpr std::array<float, kModTableSize> kHeartHoldMultipliers = {1.0f, 1.25f, 1.5f, 2.0f};
 
 /*!
  * @brief Returns the index of a mod in a table indexed by mod.

@@ -21,12 +21,27 @@
 #ifndef FS_SDLMIXER_AUDIO_H
 #define FS_SDLMIXER_AUDIO_H
 
+#include <array>
+
+#include <SDL3_mixer/SDL_mixer.h>
+
 #include "fs-engine/sound/audio.h"
 
 namespace fs_eng {
 
+/*! \brief Implementation of the Audio interface based on SDL3_mixer.
+ *
+ * The Audio interface of the engine is channel based, while SDL3_mixer plays
+ * audio through "tracks". This class preallocates a fixed set of tracks and
+ * exposes them as the sound channels used by the engine.
+ */
 class SdlMixerAudio : public Audio {
 public:
+    //! The maximum volume. SDL3_mixer uses float gains between 0 and 1.
+    static constexpr int kMaxVolume { 128 };
+    //! Number of sounds that can be played at the same time.
+    static constexpr int kChannelCount { 16 };
+
     SdlMixerAudio();
 
     ~SdlMixerAudio();
@@ -71,13 +86,33 @@ public:
     //! @copydoc Audio::resumeMusic()
     void resumeMusic() override;
 
+    //! Loads an audio sample from a memory buffer. The returned audio must be
+    //! destroyed with MIX_DestroyAudio().
+    MIX_Audio *loadAudio(uint8_t *soundData, uint32_t size);
+
+    //! Plays the given audio on the given channel. If channel is -1, the
+    //! first free channel is used.
+    void playAudio(MIX_Audio *pAudio, int channel, int loops, int volume);
+
 private:
-    void initObtainedAudioFormat();
+    //! Converts a 0..kMaxVolume volume into a 0..1 gain
+    static float toGain(int volume);
+    //! Applies the sample volume and the master volume to the given channel
+    void applyChannelGain(int channel);
 
 private:
     /*! True if the audio system has been initialized with success.*/
     bool initialized_;
-
+    /*! The SDL3_mixer mixer, which plays on the default audio device.*/
+    MIX_Mixer *pMixer_;
+    /*! The tracks, used as the sound channels of the engine.*/
+    std::array<MIX_Track *, kChannelCount> tracks_;
+    /*! Volume of the sample currently played on each channel.*/
+    std::array<int, kChannelCount> channelVolumes_;
+    /*! Master volume for all the samples.*/
+    int soundVolume_;
+    /*! Volume for the music (played by the ADLMIDI player).*/
+    int musicVolume_;
 };
 
 }

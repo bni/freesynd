@@ -21,7 +21,7 @@
 #ifndef ENGINE_FSTEXTURE_SDL_H
 #define ENGINE_FSTEXTURE_SDL_H
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include "fs-engine/gfx/fstexture.h"
 
@@ -78,8 +78,8 @@ private:
     SDL_Surface *pSurface_;
     //! The actual hardware texture. It can be loaded multiple time
     SDL_Texture* pTexture_;
-    //! Store the pixel format for the texture
-    SDL_PixelFormat *pFormat_;
+    //! The palette associated with the 8 bits surface.
+    SDL_Palette *pPalette_;
     //Image dimensions
     int width_;
     int height_;

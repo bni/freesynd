@@ -18,16 +18,30 @@ Make it playable with modern controls and high-resolution screens.
 All credits to the original FreeSynd authors and Bullfrog.
 
 ## Data files
-Only files from the original floppy version works currently.
-
-## Developer notes
+Only files from the original DOS floppy version works currently.
 
 ### Convert data files to lower case
 rename.pl -f 'y/A-Z/a-z/' *
 
 ## Build dependencies
+
+### Must be installed beforehand
 * CMake >= 3.28
-* SDL2
+* SDL3
+* SDL3_image
+* SDL3_mixer
+* libpng
+
+## Optional
+* Catch2
+* dylibbundler
+
+### Downloaded automatically if missing
+* CLI11
+* utfcpp
+* CRCpp
+* Tracy
+* libADLMIDI
 
 ```bash
 cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build

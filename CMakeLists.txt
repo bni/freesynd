@@ -21,7 +21,7 @@ cmake_minimum_required (VERSION 3.28)
 
 project(
   Freesynd
-  VERSION 0.960
+  VERSION 0.961
   DESCRIPTION "Cross-platform, GPLed reimplementation of the classic Bullfrog game, Syndicate."
   HOMEPAGE_URL "https://freesynd.sourceforge.io/"
   LANGUAGES C CXX)
@@ -38,12 +38,11 @@ if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "RelWithDebInfo")
 endif ()
 
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-
 # ------------------------------------------------------------------
-# The following blocks try to find the libraries on the system and
-# fall back to fetching them with CMake's FetchContent if they are
-# not installed.
+# System libraries (libpng, SDL3*, Catch2) are looked up with
+# find_package(). The other dependencies (CLI11, utfcpp, CRCpp, Tracy,
+# libADLMIDI) have no system lookup and are always downloaded with
+# CMake's FetchContent.
 # ------------------------------------------------------------------
 include(FetchContent)
 

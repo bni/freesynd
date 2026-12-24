@@ -21,12 +21,14 @@
 #ifndef SDLMIXERSOUND_H_
 #define SDLMIXERSOUND_H_
 
-#include <SDL_mixer.h>
+#include <SDL3_mixer/SDL_mixer.h>
 
 #include "fs-utils/common.h"
 #include "fs-engine/sound/sound.h"
 
 namespace fs_eng {
+
+class SdlMixerAudio;
 
 //! Sound implementation using Sdl_Mixer.
 /*!
@@ -36,7 +38,7 @@ namespace fs_eng {
 class SdlMixerSound : public Sound {
 public:
     //! Class constructor
-    SdlMixerSound();
+    explicit SdlMixerSound(SdlMixerAudio *pMixerAudio);
     //! Class destructor
     ~SdlMixerSound();
 
@@ -50,8 +52,12 @@ public:
     bool loadSound(uint8_t *soundData, uint32_t size) override;
 
 protected:
-    /*! The sdl structure that stores sound data.*/
-    Mix_Chunk *sound_data_;
+    /*! The audio system that owns the tracks used to play this sound.*/
+    SdlMixerAudio *pMixerAudio_;
+    /*! The SDL3_mixer structure that stores sound data.*/
+    MIX_Audio *pAudioData_;
+    /*! Volume of this sample (between 0 and SdlMixerAudio::kMaxVolume).*/
+    int volume_;
 };
 
 }
