@@ -22,6 +22,7 @@
 #include "fs-kernel/model/ipastim.h"
 
 #include <assert.h>
+#include <cmath>
 
 #ifdef _DEBUG
 #include <stdio.h>
@@ -34,53 +35,11 @@ const char * IPAStim::IPANames[3] = {
 #endif
 
 IPAStim::IPAStim(IPAType ipa_type, uint8_t amount, uint8_t dependency)
-:ipa_type_(ipa_type), effect_(50), effect_timer_(1000), dependency_timer_(4500)
+:ipa_type_(ipa_type), effect_(50), effect_timer_(kEffectPeriod), dependency_timer_(kDependencyPeriod),
+holdMultiplier_(1.0f)
 {
     assert(ipa_type_ <= 3);
     setLevels(amount, dependency);
-}
-
-int IPAStim::getMagnitude() const
-{
-    return dependency_ < amount_ ? amount_ - dependency_: dependency_ - amount_;
-}
-
-
-float IPAStim::getMultiplier() const
-{
-    // With an agent with no mods and his adrenaline dependency in the
-    // center: his speed will be halved or doubled with the adrenaline
-    // bar at the respective extreme.
-
-    // An agent with no adrenaline, no mods and no weaponry walks at
-    // the same speed as a civilian.
-
-    // This function has been implemented to assume that FULL adrenaline
-    // would give a 2x increase in speed and the worst case would leave
-    // you walking at a half speed. With neutral adrenaline it has no
-    // effect and therefore returns 1.
-
-    // Thus, the algortithm used here goes from 0.5 to 1 for 'negative'
-    // adrenaline and 1 to 2 on the positive side.
-    int magnitude = getMagnitude();
-
-    if(direction() == kIPADirBoost) {
-        // return value is 1 to 2 for values
-        // of 'magnitude' from 0 to 100
-        // If you fiddle with this equation beware of
-        // values for effective which are close to 0
-        float mult = part_of_two(magnitude);
-        assert(mult >= 1 && mult <= 2);
-        //printf("%s boost: m:%d->%fx\n", getName(), magnitude_, mult);
-        return mult;
-    } else {
-        // < 0
-        // range: 0.5 up towards 1
-        float mult = 1.0/part_of_two(magnitude);
-        assert(mult >= 0.5 && mult <= 1.0);
-        //printf("%s reduce: m:%d->%fx\n", getName(), magnitude_, mult);
-        return mult;
-    }
 }
 
 void IPAStim::setLevels(uint8_t amount, uint8_t dependency, uint8_t effect)
@@ -93,6 +52,16 @@ void IPAStim::setLevels(uint8_t amount, uint8_t dependency, uint8_t effect)
     //printf("%s: A: %d, D: %d, E: %d\n", getName(), amount, dependency, effect_);
 }
 
+uint32_t IPAStim::holdPeriod(uint32_t basePeriod) const
+{
+    // Holding only slows down a boost: recovery keeps the base period
+    if (amount_ > dependency_) {
+        // Hold multipliers are small positive factors, so the period fits in 32 bits
+        return static_cast<uint32_t>(std::lround(static_cast<float>(basePeriod) * holdMultiplier_));
+    }
+    return basePeriod;
+}
+
 void IPAStim::processTicks(uint32_t elapsed)
 {
     // From observation of the original Syndicate:
@@ -103,6 +72,7 @@ void IPAStim::processTicks(uint32_t elapsed)
     // * there appear to be 50 'positions' on the bar so it looks
     //   like the levels move in notches, 1% at a time.
 
+    effect_timer_.setMax(holdPeriod(kEffectPeriod));
     if(effect_timer_.update(elapsed))
     {
         if(effect_ > amount_)
@@ -131,6 +101,7 @@ void IPAStim::processTicks(uint32_t elapsed)
     }
 
     // The dependency indicator always creaps towards amount
+    dependency_timer_.setMax(holdPeriod(kDependencyPeriod));
     if(dependency_timer_.update(elapsed))
     {
         if (dependency_ > amount_) {

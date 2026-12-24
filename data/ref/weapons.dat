@@ -1,4 +1,6 @@
 # List of all weapons
+# handling: handling class of a shooting weapon (light, medium, heavy).
+# It lengthens the aiming delay and is unrelated to the weight.
 
 # Pistol
 weapon.1.name=WEAPON_PISTOL
@@ -11,8 +13,7 @@ weapon.1.range=1280
 weapon.1.rank=1
 weapon.1.anim=368
 weapon.1.ammopershot=1
-weapon.1.timeforshot=200
-weapon.1.timereload=600
+weapon.1.reloadtime=600
 weapon.1.damagerange=0
 weapon.1.shotangle=5.0
 weapon.1.shotaccuracy=0.9
@@ -20,6 +21,7 @@ weapon.1.shotspeed=0
 weapon.1.dmg_per_shot=2
 weapon.1.ammo.impactNb=1
 weapon.1.weight=1
+weapon.1.handling=light
 
 # Gauss Gun
 weapon.2.name=WEAPON_GAUSS_GUN
@@ -32,8 +34,7 @@ weapon.2.range=5120
 weapon.2.rank=0
 weapon.2.anim=369
 weapon.2.ammopershot=1
-weapon.2.timeforshot=350
-weapon.2.timereload=1500
+weapon.2.reloadtime=1500
 weapon.2.damagerange=512
 weapon.2.shotangle=5.0
 weapon.2.shotaccuracy=0.99
@@ -41,6 +42,7 @@ weapon.2.shotspeed=6000
 weapon.2.dmg_per_shot=64
 weapon.2.ammo.impactNb=10
 weapon.2.weight=1
+weapon.2.handling=heavy
 
 # Shotgun
 weapon.3.name=WEAPON_SHOTGUN
@@ -53,8 +55,7 @@ weapon.3.range=1024
 weapon.3.rank=2
 weapon.3.anim=370
 weapon.3.ammopershot=1
-weapon.3.timeforshot=250
-weapon.3.timereload=200
+weapon.3.reloadtime=200
 weapon.3.damagerange=0
 weapon.3.shotangle=45.0
 weapon.3.shotaccuracy=0.7
@@ -62,6 +63,7 @@ weapon.3.shotspeed=0
 weapon.3.dmg_per_shot=2
 weapon.3.ammo.impactNb=6
 weapon.3.weight=2
+weapon.3.handling=medium
 
 # Uzi
 weapon.4.name=WEAPON_UZI
@@ -74,8 +76,7 @@ weapon.4.range=1792
 weapon.4.rank=5
 weapon.4.anim=371
 weapon.4.ammopershot=1
-weapon.4.timeforshot=150
-weapon.4.timereload=100
+weapon.4.reloadtime=100
 weapon.4.damagerange=0
 weapon.4.shotangle=20.0
 weapon.4.shotaccuracy=0.85
@@ -83,6 +84,7 @@ weapon.4.shotspeed=0
 weapon.4.dmg_per_shot=2
 weapon.4.ammo.impactNb=1
 weapon.4.weight=3
+weapon.4.handling=light
 weapon.4.auto.fire_rate=250
 
 # MiniGun
@@ -96,8 +98,7 @@ weapon.5.range=2304
 weapon.5.rank=6
 weapon.5.anim=372
 weapon.5.ammopershot=5
-weapon.5.timeforshot=100
-weapon.5.timereload=75
+weapon.5.reloadtime=75
 weapon.5.damagerange=0
 weapon.5.shotangle=30.0
 weapon.5.shotaccuracy=0.8
@@ -105,6 +106,7 @@ weapon.5.shotspeed=0
 weapon.5.dmg_per_shot=2
 weapon.5.ammo.impactNb=1
 weapon.5.weight=25
+weapon.5.handling=heavy
 weapon.5.auto.fire_rate=250
 
 # Laser
@@ -118,8 +120,7 @@ weapon.6.range=4096
 weapon.6.rank=7
 weapon.6.anim=373
 weapon.6.ammopershot=1
-weapon.6.timeforshot=300
-weapon.6.timereload=200
+weapon.6.reloadtime=200
 weapon.6.damagerange=512
 weapon.6.shotangle=5.0
 weapon.6.shotaccuracy=0.99
@@ -127,6 +128,7 @@ weapon.6.shotspeed=0
 weapon.6.dmg_per_shot=32
 weapon.6.ammo.impactNb=1
 weapon.6.weight=10
+weapon.6.handling=heavy
 
 # Flamer
 weapon.7.name=WEAPON_FLAMER
@@ -140,8 +142,7 @@ weapon.7.range=1152
 weapon.7.rank=4
 weapon.7.anim=374
 weapon.7.ammopershot=10
-weapon.7.timeforshot=70
-weapon.7.timereload=50
+weapon.7.reloadtime=50
 weapon.7.damagerange=0
 weapon.7.shotangle=2.0
 weapon.7.shotaccuracy=0.9
@@ -149,6 +150,7 @@ weapon.7.shotspeed=1000
 weapon.7.dmg_per_shot=8
 weapon.7.ammo.impactNb=1
 weapon.7.weight=15
+weapon.7.handling=medium
 weapon.7.auto.fire_rate=150
 
 # Long Range
@@ -162,8 +164,7 @@ weapon.8.range=6144
 weapon.8.rank=3
 weapon.8.anim=375
 weapon.8.ammopershot=1
-weapon.8.timeforshot=900
-weapon.8.timereload=400
+weapon.8.reloadtime=400
 weapon.8.damagerange=0
 weapon.8.shotangle=1.0
 weapon.8.shotaccuracy=1.0
@@ -171,6 +172,7 @@ weapon.8.shotspeed=0
 weapon.8.dmg_per_shot=2
 weapon.8.ammo.impactNb=1
 weapon.8.weight=5
+weapon.8.handling=medium
 
 # Scanner
 weapon.9.name=WEAPON_SCANNER
@@ -193,8 +195,7 @@ weapon.10.ammo.price=1
 weapon.10.range=256
 weapon.10.anim=377
 weapon.10.ammopershot=1
-weapon.10.timeforshot=1
-weapon.10.timereload=1
+weapon.10.reloadtime=1
 weapon.10.weight=1
 
 # TimeBomb
@@ -206,10 +207,9 @@ weapon.11.cost=25000
 weapon.11.ammo.price=7500
 weapon.11.range=1000
 weapon.11.anim=378
-# This is the time before the bomb explodes
-weapon.11.timeforshot=15000
+weapon.11.bomb.explosiondelay=15000
 # for bomb, this field is used to delay the tick sound effect
-weapon.11.timereload=800
+weapon.11.reloadtime=800
 weapon.11.damagerange=512
 weapon.11.dmg_per_shot=64
 weapon.11.weight=5
@@ -221,8 +221,7 @@ weapon.12.icon.big=76
 weapon.12.cost=1000
 weapon.12.range=256
 weapon.12.anim=379
-weapon.12.timeforshot=1
-weapon.12.timereload=1
+weapon.12.reloadtime=1
 weapon.12.weight=1
 
 # Energy shield
@@ -235,7 +234,7 @@ weapon.13.ammo.price=15
 weapon.13.range=768
 weapon.13.anim=381
 weapon.13.ammopershot=1
-weapon.13.timeforshot=75
+weapon.13.auto.fire_rate=75
 weapon.13.ammo.impactNb=1
 weapon.13.weight=8
 
@@ -247,6 +246,5 @@ weapon.14.cost=5000
 # in real game it's 256
 weapon.14.range=100
 weapon.14.anim=367
-weapon.14.timeforshot=150
-weapon.14.timereload=25
+weapon.14.reloadtime=25
 weapon.14.weight=1

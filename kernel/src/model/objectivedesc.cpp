@@ -21,6 +21,7 @@
 
 #include "fs-kernel/model/objectivedesc.h"
 
+#include "fs-utils/log/log.h"
 #include "fs-engine/appcontext.h"
 #include "fs-engine/events/event.h"
 #include "fs-kernel/model/ped.h"
@@ -30,6 +31,11 @@
 
 namespace fs_knl {
 
+void ObjectiveDesc::start() {
+    LOG(Log::k_FLG_GAME, "ObjectiveDesc","start", ("Objective has started"))
+    status = kStarted;
+    handleStart();
+}
 /*!
  * Evaluate the objective. By default, only started objectives can
  * be evaluated. Moreover, this method checks that not all squad is dead.
@@ -39,6 +45,7 @@ namespace fs_knl {
 void ObjectiveDesc::evaluate(Mission *pMission) {
     if ( status == kStarted) {
         if (pMission->getSquad()->isAllDead()) {
+            LOG(Log::k_FLG_GAME, "ObjectiveDesc","evaluate", ("Mission failed cause all agents are dead"))
             endObjective(false);
         } else {
             doEvaluate(pMission);
@@ -94,12 +101,12 @@ ObjAssassinate::ObjAssassinate(MapObject * pMapObject) : TargetObjective(pMapObj
  * \param evt
  * \param pMission
  */
-void ObjAssassinate::doEvaluate([[maybe_unused]] Mission *pMission) {
+void ObjAssassinate::doEvaluate(Mission *pMission) {
     PedInstance *p = static_cast<PedInstance *>(p_target_);
     if (p->isDead()) {
         // Target is dead -> objective is completed
         endObjective(true);
-    } else if (p->hasEscaped()) {
+    } else if (pMission->hasEscaped(p)) {
         endObjective(false);
     }
 }
@@ -199,19 +206,14 @@ void ObjTakeWeapon::doEvaluate([[maybe_unused]] Mission *pMission) {
     }
 }
 
-ObjEliminate::ObjEliminate(PedInstance::objGroupDefMasks subtype) :
-        ObjectiveDesc() {
-    if (subtype == PedInstance::og_dmAgent) {
+ObjEliminate::ObjEliminate(PedInstance::PedType pedType) :
+        ObjectiveDesc(), pedType_(pedType), groupId_(0) {
+    if (pedType == PedInstance::kPedTypeAgent) {
         msg = g_Ctx.getMessage("GOAL_ELIMINATE_AGENTS");
-        groupDefMask_ = subtype;
-        indx_grpid.grpid = 2;
-    } else if (subtype == PedInstance::og_dmPolice) {
+        groupId_ = PedInstance::kEnemyAgentGroupId;
+    } else if (pedType == PedInstance::kPedTypePolice) {
         msg = g_Ctx.getMessage("GOAL_ELIMINATE_POLICE");
-        groupDefMask_ = subtype;
-        indx_grpid.grpid = 4;
-    } else {
-        groupDefMask_ = PedInstance::og_dmUndefined;
-        indx_grpid.grpid = 0;
+        groupId_ = PedInstance::kPoliceGroupId;
     }
 }
 
@@ -223,10 +225,10 @@ void ObjEliminate::doEvaluate(Mission *pMission) {
     for (size_t i = pMission->getSquad()->size(); i< pMission->numPeds(); i++) {
         PedInstance *pPed = pMission->ped(i);
 
-        if(pPed->objGroupDef() == groupDefMask_
+        if(pPed->type() == pedType_
             // we can persuade them, will be
             // counted as eliminating for now
-            && pPed->objGroupID() == indx_grpid.grpid
+            && pPed->objGroupID() == groupId_
             && pPed->isAlive())
         {
             return;

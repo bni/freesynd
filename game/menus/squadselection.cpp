@@ -1,7 +1,7 @@
 /*
  *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
  *
- *   Copyright (C) 2012, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2012, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -281,30 +281,19 @@ void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addActi
  * \param addAction True to add the action at the end of the list of action,
  * false to set as the only action.
  */
-void SquadSelection::moveTo(fs_knl::TilePoint &mapPt, bool addAction) {
+void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt, bool addAction) {
     size_t i=0;
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it, i++)
-    {
+    for (SquadSelection::Iterator it = begin(); it != end(); ++it, i++) {
         fs_knl::PedInstance *pAgent = *it;
         fs_knl::Vehicle *pVehicle = pAgent->inVehicle();
         if (pVehicle) {
             if (pVehicle->isCar()) {
-                // Agent is in drivable vehicle
+                // Agent must be the driver of the car
                 fs_knl::GenericCar *pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
-                if (pCar->isDriver(pAgent))
-                {
-                    int stx = mapPt.tx;
-                    int sty = mapPt.ty;
-                    //int sox = ox;
-                    //int soy = oy;
-                    stx = mapPt.tx * 256 + mapPt.ox + 128 * (pVehicle->tileZ() - 1);
-                    //sox = stx % 256;
-                    stx = stx / 256;
-                    sty = mapPt.ty * 256 + mapPt.oy + 128 * (pVehicle->tileZ() - 1);
-                    //soy = sty % 256;
-                    sty = sty / 256;
-                    fs_knl::TilePoint posT = fs_knl::TilePoint(stx, sty, 0, 128, 128);
-                    pAgent->addActionDriveVehicle(pCar, posT, addAction);
+                fs_knl::TilePoint finalDest = mapPt;
+                
+                if (pCar->isDriver(pAgent) && pAgent->map()->adjustClickOnRoad(finalDest)) {
+                    pAgent->addActionDriveVehicle(pCar, finalDest, addAction);
                 }
             }
         } else {
@@ -332,44 +321,14 @@ void SquadSelection::shootAt(const fs_knl::WorldPoint &aimedLocW) {
 }
 
 /*!
- * Aggressive move: agents walk to destination while shooting at target.
- * Agents start shooting and then walk — shooting continues during movement.
- * \param mapPt Destination to walk to
- * \param aimedLocW Where to shoot
+ * Applies Panic Mode to every selected agent: all their IPA amounts
+ * are pushed to the maximum.
  */
-void SquadSelection::moveAndShoot(fs_knl::TilePoint &mapPt,
-                                   const fs_knl::WorldPoint &aimedLocW) {
-    size_t i = 0;
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it, i++) {
-        fs_knl::PedInstance *pAgent = *it;
-
-        // Start shooting first (weapon action runs in parallel with movement)
-        pAgent->addActionShootAt(aimedLocW);
-
-        // Then move to destination (movement doesn't cancel shooting)
-        fs_knl::Vehicle *pVehicle = pAgent->inVehicle();
-        if (pVehicle) {
-            if (pVehicle->isCar()) {
-                fs_knl::GenericCar *pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
-                if (pCar->isDriver(pAgent)) {
-                    int stx = mapPt.tx * 256 + mapPt.ox + 128 * (pVehicle->tileZ() - 1);
-                    stx = stx / 256;
-                    int sty = mapPt.ty * 256 + mapPt.oy + 128 * (pVehicle->tileZ() - 1);
-                    sty = sty / 256;
-                    fs_knl::TilePoint posT = fs_knl::TilePoint(stx, sty, 0, 128, 128);
-                    pAgent->addActionDriveVehicle(pCar, posT, false);
-                }
-            }
-        } else {
-            fs_knl::TilePoint tmpPosT = mapPt;
-            if (size() > 1) {
-                pSquad_->getPositionInSquadFormation(i, &tmpPosT);
-            }
-            pAgent->addActionWalk(tmpPosT, false);
-        }
+void SquadSelection::triggerPanicMode() {
+    for (SquadSelection::Iterator it = begin(); it != end(); ++it) {
+        (*it)->triggerPanicMode();
     }
 }
-
 
 /**
  * Return true if the given object is in the line of fire of at least
@@ -382,10 +341,13 @@ bool SquadSelection::isTargetInRange(fs_knl::Mission *pMission, fs_knl::Shootabl
     for (SquadSelection::Iterator it = begin(); it != end(); ++it) {
         if ((*it)->isArmed()) {
             fs_knl::WorldPoint shooterPosW((*it)->position());
+            shooterPosW.z += (*it)->sizeZ() >> 1;
             fs_knl::WeaponInstance *pWeapon = (*it)->selectedWeapon();
 
-            uint8 blockRes = pMission->checkIfBlockersInShootingLine(
-                shooterPosW, &pTarget, NULL, false, false, pWeapon->range(), NULL, (*it));
+            fs_knl::Mission::BlockerCriteria crits;
+            crits.maxr = pWeapon->range();
+            crits.pOrigin = (*it);
+            uint8_t blockRes = pMission->checkIfBlockersInShootingLine(shooterPosW, crits, &pTarget);
 
             if (blockRes == 1) {
                 return true;

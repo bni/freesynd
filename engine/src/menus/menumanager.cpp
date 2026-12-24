@@ -5,7 +5,7 @@
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
- *   Copyright (C) 2010, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2010, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -25,6 +25,8 @@
 #include "fs-engine/menus/menumanager.h"
 
 #include <cassert>
+
+#include "tracy/Tracy.hpp"
 
 #include "fs-utils/io/configfile.h"
 #include "fs-utils/io/file.h"
@@ -192,7 +194,7 @@ void MenuManager::loadMenuPalette() {
 
     LOG(Log::k_FLG_GFX, "MenuManager", "loadMenuPalette", ("Loading menu palette"))
 
-    uint8 *paletteData = fs_utl::File::loadOriginalFile("mselect.pal", size);
+    uint8_t *paletteData = fs_utl::File::loadOriginalFile("mselect.pal", size);
 
     if (!paletteData) {
         throw InitializationFailedException("Could not read mselect.pal");
@@ -268,6 +270,7 @@ FliMenu *MenuManager::getFliTransitionMenu() {
 }
 
 void MenuManager::handleTick(uint32_t elapsed) {
+    ZoneScoped;
     if (current_) {
         if (!current_->handleTick(elapsed)) {
             g_System.showError(fs_utl::Error::getError().c_str());
@@ -421,6 +424,7 @@ void MenuManager::copyFromBackground(Point2D pos, int width, int height) {
  * and if it needs to be refreshed.
  */
 void MenuManager::renderMenu() {
+    ZoneScoped;
     if (current_) {
         if (current_->doNeedBackground()) {
            pBackgroundTexture_->renderFullTextureStrech(fs_eng::kScreenWidth, fs_eng::kScreenHeight);

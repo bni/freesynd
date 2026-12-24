@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2013, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -75,6 +75,9 @@ public:
     //! Return the object's id
     uint16_t id() const { return id_; }
 
+    //! Return the map that this object is on
+    Map * map() const { return pMap_; }
+
     //!Sets the current map
     void setMap(Map *pMap) {
         pMap_ = pMap;
@@ -110,7 +113,8 @@ public:
                     pos.y % 256, pos.z % 128 );
     }
 
-    void offzOnStairs(uint8_t twd);
+    //! Correction Z coord if object is currently on a slope
+    void adjustPositionForSlope();
 
     int tileX() const { return pos_.tx; }
     int tileY() const { return pos_.ty; }
@@ -231,26 +235,15 @@ public:
      * @name Path management
      */
     ///@{
-    struct FreeWay {
-        // 0 - can go; 1 - wait; 2 - stop
-        char wayFree;
-        int tilex;
-        int tiley;
-        int tilez;
-        //! create range by x, should be 0 if not used
-        int xadj;
-        //! create range by y, should be 0 if not used
-        int yadj;
-        MapObject * pathBlocker;
-    };
-
-    virtual bool isPathBlocker() {
-        return false;
-    }
+    //! Return true if static should not be included in the search for blockers
+    void deactivateBlocking() { isBlocking_ = false; }
+    //! Set whether to include static in search for blockers
+    void activateBlocking() { isBlocking_ = true; }
+    //! Return true if this object can be considered as a blocker
+    bool canBlock() { return isBlocking_; }
+    //! Return true if the object is blocking the ray between start and end points.
+    bool isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt, double * inc_xyz);
     ///@}
-
-    bool isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
-        double * inc_xyz);
 
     /**
      * @name Animation
@@ -341,6 +334,10 @@ protected:
 private:
     //! Object should be drawn only if visible
     bool isDrawable_;
+    /*! This flag is used to activate/deactivate the ability for the Object
+     * to block or not.
+     */
+     bool isBlocking_;
 };
 
 /*!
@@ -465,6 +462,9 @@ public:
         speed_ = 0;
     }
 
+    //! Returns true if object currently has a destination point (ie it's arrived)
+    bool hasDestination() { return !dest_path_.empty(); }
+
 
     /**
      * Compute a path from the object current position to given destination using given speed.
@@ -479,20 +479,50 @@ public:
      * Update position of the object using the current path and speed.
      * Subclasses must implement this method.
      * \param elapsed int
-     * \param m Mission* Mission data
      * \return True if the position has been updated.
      *
      */
-    virtual bool doMove(uint32_t elapsed, Mission *m) = 0;
+    virtual bool doMove(uint32_t elapsed) = 0;
 
-    //! Return true if the ped is moving
+    //! Return true if object is moving
     bool isMoving() { return speed_ != 0; }
-    //! Returns true if object currently has a destination point (ie it's arrived)
-    bool hasDestination() { return !dest_path_.empty(); }
 
-    FreeWay hold_on_;
+    //! Blocks temporaly this object by a blocker
+    void blockPathWith(MapObject *blocker, bool terminatePath = false,
+                   int tilex = 0, int tiley = 0, int tilez = 0,
+                   int xadj = 0, int yadj = 0);
+    //! Return true if this object is blocked by the given object
+    bool isBlockedBy(const MapObject *pObject);
+    //! Unblock the object
+    void unblockPath();
 
 protected:
+    
+    /*!
+     * A structure that hold the object that is blocking
+     * the path of the object.
+     * If pathBlocker is not null then object is blocked.
+     * 
+     */
+    struct Blocker {
+        //! Non null when object is blocking
+        MapObject * pathBlocker;
+        /*!
+         * When true and pathBlocker is non null, then object is blocked forever
+         * and his destination path can be canceled
+         */
+        bool terminatePath;
+        int tilex;
+        int tiley;
+        int tilez;
+        //! create range by x, should be 0 if not used
+        int xadj;
+        //! create range by y, should be 0 if not used
+        int yadj;
+    };
+
+    //! This attribute stores whatever is blocking the object on his path
+    Blocker hold_on_;
     bool addOffsetToPosition(int nOffX, int nOffY);
 
     /*!
@@ -500,6 +530,9 @@ protected:
      * @return By default return unmodified speed
      */
     virtual int applySpeedModifier(int speed) { return speed; }
+
+    //! Sets the maximum speed of the object.
+    void setMaxSpeed(int newMaxSpeed) { maxSpeed_ = newMaxSpeed; }
 
 protected:
     //! on reaching this distance object should stop

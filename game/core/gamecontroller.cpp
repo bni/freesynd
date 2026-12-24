@@ -116,13 +116,13 @@ void GameController::setCheatCode(const char *name) {
         // $100 000 000 in funds, select any mission
         cheatFunds();
         cheatAnyMission();
+        cheatWeaponsAndMods();
     }
     else if (!strcmp(name, "COOPER TEAM")) {
         // $100 000 000 in funds, select any mission, all weapons and mods
         cheatFemaleRecruits();
         cheatFunds();
         cheatAnyMission();
-        cheatWeaponsAndMods();
         cheatEquipAllMods();
         cheatEquipFancyWeapons();
     }
@@ -241,7 +241,7 @@ void GameController::transferAgentToCryoChamber(fs_knl::Mission *pMission) {
     if (pMission->stats()->nbAgentCaptured() > 0 && pMission->completed()) {
         for (size_t i = pMission->getSquad()->size(); i < pMission->numPeds(); i++) {
             fs_knl::PedInstance *pPed = pMission->ped(i);
-            if (pPed->objGroupDef() == fs_knl::PedInstance::og_dmAgent) {
+            if (pPed->type() == fs_knl::PedInstance::kPedTypeAgent) {
                 fs_knl::Agent *pAg = agents().createAgent(false);
                 if (pAg) {
                     pPed->transferWeapons(*pAg);

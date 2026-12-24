@@ -28,6 +28,9 @@
 
 #include <cassert>
 #include <cmath>
+#include <sstream>
+
+#include "tracy/Tracy.hpp"
 
 #include "fs-engine/gfx/animationmanager.h"
 #include "fs-engine/sound/musicmanager.h"
@@ -45,181 +48,44 @@
 #endif
 
 // The number of pixel of a scroll
-const int SCROLL_STEP = 16;
+const int kScrollStep = 16;
 
 const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 + 2 * 32 + 2};
-
-//#define ANIM_PLUS_FRAME_VIEW
+const uint32_t GameplayMenu::kDoublePressMs = 400;
+const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
 
 GameplayMenu::GameplayMenu(fs_eng::MenuManager *m) :
 Menu(m, fs_game_menus::kMenuIdGameplay, fs_game_menus::kMenuIdDebrief),
 tick_count_(0), last_animate_tick_(0),
-last_motion_x_(320), last_motion_y_(240), drawHintYellowRect_(false),
+drawHintYellowRect_(false),
 hintTimer_(1200, false), hintColorTimer_(200, false), hintSpaceTimer_(500, false),
 mission_(nullptr), selection_(), target_(nullptr),
 mm_renderer_(kMiniMapScreenPos), warningTimer_(20000)
 {
     cursorOnShow_ = kGameplayCursor;
-    displayOriginPt_.x = 0;
-    displayOriginPt_.y = 0;
-    scroll_x_ = 0;
-    scroll_y_ = 0;
+    scroll_ = {0, 0};
+    pan_accum_x_ = 0.0f;
+    pan_accum_y_ = 0.0f;
+    pan_vel_x_ = 0.0f;
+    pan_vel_y_ = 0.0f;
     isPanning_ = false;
     tabHeld_ = false;
-    wasd_pan_accum_x_ = 0.f;
-    wasd_pan_accum_y_ = 0.f;
-    pan_vel_x_ = 0.f;
-    pan_vel_y_ = 0.f;
+    last_motion_x_ = 0;
+    last_motion_y_ = 0;
     ipa_chng_.ipa_chng = -1;
+    pendingMapClick_.active = false;
     canPlayPoliceWarnSound_ = true;
-    lastAgentKeyTime_ = 0;
-    lastAgentKeyIndex_ = -1;
-}
-
-/*!
- * Scroll the map horizontally.
- * Panning is allowed freely past the map border into the black area.
- * Only stops when the viewport has completely left the map's horizontal extent.
- * \return True if a scroll was made
- */
-bool GameplayMenu::scrollOnX() {
-    int newOriginX = displayOriginPt_.x + scroll_x_;
-
-    // Compute the map's horizontal screen-pixel extent from corner tiles.
-    // Formula from Map::tileToScreenPoint:
-    //   screen_x = (map.maxX() + 1) * 32 + (tx - ty) * 32
-    // NE corner (rightmost x): tx=maxX, ty=minY
-    // SW corner (leftmost x):  tx=minX, ty=maxY
-    auto *pMap = mission_->get_map();
-    const int kHalfTileW = 32;  // kTileWidth / 2
-    int xOff = (pMap->maxX() + 1) * kHalfTileW;
-    int screen_x_ne = xOff + (mission_->maxX() - mission_->minY()) * kHalfTileW;
-    int screen_x_sw = xOff + (mission_->minX() - mission_->maxY()) * kHalfTileW;
-
-    int screenW = g_System.getGameWidth() - MapRenderer::kGameplayPanelWidth;
-
-    // Stop only when the viewport has zero horizontal overlap with the map
-    // (one tile-width buffer so the edge tile is fully off screen).
-    if (newOriginX > screen_x_ne + kHalfTileW * 2 ||
-        newOriginX + screenW < screen_x_sw - kHalfTileW * 2) {
-        return false;
-    }
-
-    displayOriginPt_.x = newOriginX;
-    return true;
-}
-
-/*!
- * Scroll the map vertically.
- * Panning is allowed freely past the map border into the black area.
- * Only stops when the viewport has completely left the map's vertical extent.
- * \return True if a scroll was made
- */
-bool GameplayMenu::scrollOnY() {
-    int newWorldY = displayOriginPt_.y + scroll_y_;
-
-    // Compute the map's vertical screen-pixel extent from corner tiles.
-    // Formula from Map::tileToScreenPoint:
-    //   screen_y = (map.maxZ() + 1) * 16 + (tx + ty) * 16
-    // SE corner (bottommost y): tx=maxX, ty=maxY
-    // NW corner (topmost y):    tx=minX, ty=minY
-    auto *pMap = mission_->get_map();
-    const int kThirdTileH = 16;  // kTileHeight / 3
-    int yOff = (pMap->maxZ() + 1) * kThirdTileH;
-    int screen_y_se = yOff + (mission_->maxX() + mission_->maxY()) * kThirdTileH;
-    int screen_y_nw = yOff + (mission_->minX() + mission_->minY()) * kThirdTileH;
-
-    int screenH = g_System.getGameHeight();
-
-    // Stop only when the viewport has zero vertical overlap with the map
-    // (one tile-height buffer so the edge tile is fully off screen).
-    if (newWorldY > screen_y_se + kThirdTileH * 3 ||
-        newWorldY + screenH < screen_y_nw - kThirdTileH * 3) {
-        return false;
-    }
-
-    displayOriginPt_.y = newWorldY;
-    return true;
+    lastSelectionTick_ = 0;
 }
 
 /*!
  * Initialize the screen position centered on the squad leader.
  */
-void GameplayMenu::initWorldCoords()
-{
-    // get the leader position on the map
-    fs_knl::PedInstance *p_leader = selection_.leader();
-    fs_knl::TilePoint leaderPos(p_leader->tileX(),
-                                p_leader->tileY(),
-                                mission_->mmax_z_ + 1,
-                                0, 0);
-    Point2D start;
-    mission_->get_map()->tileToScreenPoint(leaderPos, &start);
-    start.x -= (g_System.getGameWidth() - MapRenderer::kGameplayPanelWidth) / 2;
-    start.y -= g_System.getGameHeight() / 2;
-
-    if (start.x < 0)
-        start.x = 0;
-
-    if (start.y < 0)
-        start.y = 0;
-
-    // Check if the position is within map borders
-    fs_knl::TilePoint mpt = mission_->get_map()->screenToTilePoint(start.x, start.y);
-
-    if (mpt.tx < mission_->minX())
-        mpt.tx = mission_->minX();
-
-    if (mpt.ty < mission_->minY())
-        mpt.ty = mission_->minY();
-
-    if (mpt.tx > mission_->maxX())
-        mpt.tx = mission_->maxX();
-
-    if (mpt.ty > mission_->maxY())
-        mpt.ty = mission_->maxY();
-
-    // recalculating new screen coords
-    fs_knl::TilePoint newPoint(mpt.tx,
-                                mpt.ty,
-                                mission_->mmax_z_ + 1, 
-                                0, 0);
-    Point2D msp;
-    mission_->get_map()->tileToScreenPoint(newPoint, &msp);
-    displayOriginPt_.x = msp.x;
-    displayOriginPt_.y = msp.y;
-}
-
-/*!
- * Centers the map view on the given squad agent slot.
- * Uses the same clamping logic as initWorldCoords().
- */
-void GameplayMenu::centerViewOnAgent(size_t agentNo) {
-    fs_knl::PedInstance *pAgent = mission_->getSquad()->member(agentNo);
-    if (!pAgent || !pAgent->isAlive())
-        return;
-
-    fs_knl::TilePoint agentPos(pAgent->tileX(), pAgent->tileY(),
-                               mission_->mmax_z_ + 1, 0, 0);
-    Point2D start;
-    mission_->get_map()->tileToScreenPoint(agentPos, &start);
-    start.x -= (g_System.getGameWidth() - MapRenderer::kGameplayPanelWidth) / 2;
-    start.y -= g_System.getGameHeight() / 2;
-
-    if (start.x < 0) start.x = 0;
-    if (start.y < 0) start.y = 0;
-
-    fs_knl::TilePoint mpt = mission_->get_map()->screenToTilePoint(start.x, start.y);
-    if (mpt.tx < mission_->minX()) mpt.tx = mission_->minX();
-    if (mpt.ty < mission_->minY()) mpt.ty = mission_->minY();
-    if (mpt.tx > mission_->maxX()) mpt.tx = mission_->maxX();
-    if (mpt.ty > mission_->maxY()) mpt.ty = mission_->maxY();
-
-    fs_knl::TilePoint newPoint(mpt.tx, mpt.ty, mission_->mmax_z_ + 1, 0, 0);
-    Point2D msp;
-    mission_->get_map()->tileToScreenPoint(newPoint, &msp);
-    displayOriginPt_.x = msp.x;
-    displayOriginPt_.y = msp.y;
+void GameplayMenu::initRenderers() {
+    // Init renderers
+    map_renderer_.init(mission_, &selection_);
+    mm_renderer_.init(mission_, mission_->getSquad()->hasScanner(), missionPalette_);
+    centerMinimapOnLeader();
 }
 
 /*!
@@ -227,7 +93,10 @@ void GameplayMenu::centerViewOnAgent(size_t agentNo) {
  * Place to do some initializing.
  */
 bool GameplayMenu::handleBeforeShow() {
+    // Gameplay uses the native window aspect ratio so the view shows more of the map:
+    // the game texture is resized to the window divided by the integer scale factor.
     g_System.setNativeAspectRatio(true);
+
     mission_ = g_missionCtrl.mission();
     mission_->start(g_gameCtrl.weaponManager());
     // init selection to the first selectable agent
@@ -235,21 +104,18 @@ bool GameplayMenu::handleBeforeShow() {
 
     // init menu internal state
     isButtonSelectAllPressed_ = false;
-    initWorldCoords();
 
     // set graphic palette
-    missionPalette_ = mission_->get_map()->getTileManager()->getPalette();
+    missionPalette_ = mission_->map()->getTileManager()->getPalette();
     g_SpriteMgr.setPalette(missionPalette_);
 
     highlightLeaderMarker();
     updateMarkersPosition();
 
-    // Init renderers
-    map_renderer_.init(mission_, &selection_);
-    mm_renderer_.init(mission_, mission_->getSquad()->hasScanner(), missionPalette_);
-    centerMinimapOnLeader();
+    initRenderers();
+
     isPlayerShooting_ = false;
-    isLeftButtonDown_ = false;
+    isPanning_ = false;
     tabHeld_ = false;
 
     // Register event handlers
@@ -266,15 +132,107 @@ bool GameplayMenu::handleBeforeShow() {
     return true;
 }
 
-#ifdef ANIM_PLUS_FRAME_VIEW
-int qanim = 1959, qframe = 0;
-#endif
+int GameplayMenu::isMousePositionScrollonX(Point2D point) {
+    if (point.x < 5) {
+        return -1;
+    } else if (point.x > g_System.getGameWidth() - 5) {
+        return 1;
+    }
+
+    return 0;
+}
+
+int GameplayMenu::isMousePositionScrollonY(Point2D point) {
+    if (point.y < 5) {
+        return -1;
+    } else if (point.y > g_System.getGameHeight() - 5) {
+        return 1;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief 
+ * @param point 
+ */
+void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
+    bool inrange = false;
+    target_ = nullptr;
+
+    if (point.x > 128) {
+        for (size_t i = mission_->getSquad()->size(); mission_ && i < mission_->numPeds(); ++i) {
+            fs_knl::PedInstance *p = mission_->ped(i);
+            if (p->isAlive() && p->isDrawable()) {
+                Point2D topLeftPt = { 10,
+                    (1 + p->tileZ()) * fs_eng::Tile::kTileHeight/3 - 
+                    (p->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+
+                if (map_renderer_.isMouseHovering(point, *p, topLeftPt, {21, 34})) {
+                    // mouse pointer is on the object, so it's the new target
+                    target_ = p;
+                    inrange = selection_.isTargetInRange(mission_, target_);
+                    break;
+                }
+            }
+        }
+
+        if (target_ == nullptr) {
+            for (size_t i = 0; mission_ && i < mission_->numVehicles(); ++i) {
+                fs_knl::Vehicle *v = mission_->vehicle(i);
+                // TrainHead cannot be selected to prevent player from putting agents in it
+                if (v->isAlive() && v->getType() != fs_knl::Vehicle::kVehicleTypeTrainHead) {
+                    Point2D topLeftPt = { 20, 10 + v->tileZ() * fs_eng::Tile::kTileHeight/3};
+                
+                    if (map_renderer_.isMouseHovering(point, *v, topLeftPt, {40, 32})) {
+                        target_ = v;
+                        inrange = selection_.isTargetInRange(mission_, target_);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (target_ == nullptr) {
+            for (size_t i = 0; mission_ && i < mission_->numWeaponsOnGround(); ++i) {
+                fs_knl::WeaponInstance *w = mission_->weaponOnGround(i);
+
+                if (w->isDrawable()) {
+                    Point2D topLeftPt = { 10, -4 + w->tileZ() * fs_eng::Tile::kTileHeight/3
+                            + (w->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+                
+                    if (map_renderer_.isMouseHovering(point, *w, topLeftPt, {20, 15})) {
+                        target_ = w;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if (target_) {
+        if (target_->is(fs_knl::MapObject::kNaturePed) ||
+            target_->is(fs_knl::MapObject::kNatureVehicle)) {
+            if (inrange)
+                g_System.useTargetRedCursor();
+            else
+                g_System.useTargetCursor();
+        } else if (target_->is(fs_knl::MapObject::kNatureWeapon)) {
+            g_System.usePickupCursor();
+        }
+    } else if (point.x > 128) {
+            g_System.usePointerCursor();
+    } else {
+            g_System.usePointerYellowCursor();
+    }
+}
 
 bool GameplayMenu::handleTick(uint32_t elapsed)
 {
+    ZoneScoped;
     if (paused_)
         return true;
-    bool change = false;
+
     tick_count_ += elapsed;
 
     if (mission_->isRunning()) {
@@ -286,6 +244,20 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
     if (!canPlayPoliceWarnSound_ && warningTimer_.update(elapsed)) {
         // wait an amount of time before allowing another warning
         canPlayPoliceWarnSound_ = true;
+    }
+
+    Point2D mousePos;
+    g_System.getMousePos(mousePos);
+
+    // Scroll the map
+    if (scroll_.x != 0) {
+        map_renderer_.scrollOnX(scroll_.x);
+        scroll_.x = isMousePositionScrollonX(mousePos) * kScrollStep;
+    }
+
+    if (scroll_.y != 0) {
+        map_renderer_.scrollOnY(scroll_.y);
+        scroll_.y = isMousePositionScrollonY(mousePos) * kScrollStep;
     }
 
     // WASD smooth panning: velocity exponentially eases toward the target speed
@@ -308,24 +280,19 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
         pan_vel_y_ += alpha * (targetVy - pan_vel_y_);
 
         if (std::fabs(pan_vel_x_) > 0.001f || std::fabs(pan_vel_y_) > 0.001f) {
-            wasd_pan_accum_x_ += pan_vel_x_ * elapsed;
-            wasd_pan_accum_y_ += pan_vel_y_ * elapsed;
-            int ipx = static_cast<int>(wasd_pan_accum_x_);
-            int ipy = static_cast<int>(wasd_pan_accum_y_);
-            if (ipx != 0) { scroll_x_ += ipx; wasd_pan_accum_x_ -= ipx; }
-            if (ipy != 0) { scroll_y_ += ipy; wasd_pan_accum_y_ -= ipy; }
+            pan_accum_x_ += pan_vel_x_ * elapsed;
+            pan_accum_y_ += pan_vel_y_ * elapsed;
+            int ipx = static_cast<int>(pan_accum_x_);
+            int ipy = static_cast<int>(pan_accum_y_);
+            if (ipx != 0) { pan_accum_x_ -= ipx; }
+            if (ipy != 0) { pan_accum_y_ -= ipy; }
+            if (ipx != 0 || ipy != 0) {
+                if (!map_renderer_.panBy(ipx, ipy)) {
+                    pan_vel_x_ = 0.f;
+                    pan_vel_y_ = 0.f;
+                }
+            }
         }
-    }
-
-    // Scroll the map
-    if (scroll_x_ != 0) {
-        change = scrollOnX();
-        scroll_x_ = 0;
-    }
-
-    if (scroll_y_ != 0) {
-        change = scrollOnY();
-        scroll_y_ = 0;
     }
 
     if (tick_count_ - last_animate_tick_ > 33) {
@@ -337,14 +304,19 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
         updateMarkersPosition();
     }
 
+    if (pendingMapClick_.active) {
+        pendingMapClick_.elapsed += elapsed;
+        if (pendingMapClick_.elapsed >= kPanicModeWindowMs) {
+            flushPendingMapClick();
+        }
+    }
+
     mm_renderer_.handleTick(elapsed);
 
     updateIPALevelMeters(elapsed);
 
-    if (change) {
-        // force target to update
-        handleMouseMotion({last_motion_x_, last_motion_y_}, 0);
-    }
+    // If scrolling has happen, then update cursor
+    updateCursorFromTarget(mousePos);
 
     updateMissionHint(elapsed);
 
@@ -352,10 +324,10 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
 }
 
 void GameplayMenu::handleRender() {
-    map_renderer_.render(displayOriginPt_);
+    map_renderer_.render();
     // Only fill the column black where UI elements actually live.
     // Below the minimap the map is visible through the panel column.
-    const int kPanelHeight = kMiniMapScreenPos.y + GamePlayMinimapRenderer::kMiniMapSizePx;
+    const int kPanelHeight = kMiniMapScreenPos.y + MinimapRenderer::kMiniMapSizePx;
     g_System.drawFillRect({0,0}, MapRenderer::kGameplayPanelWidth, kPanelHeight, menu_manager_->kMenuColorBlack);
     agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_);
     drawSelectAllButton();
@@ -398,11 +370,8 @@ void GameplayMenu::handleRender() {
     }
 #endif
     // this is used in combination with keys
-#ifdef ANIM_PLUS_FRAME_VIEW
-    g_SpriteMgr.drawFrame(qanim, qframe, 320, 200);
-#endif
-#endif
 
+#endif
 #ifdef FS_TRACK_FPS
     std::stringstream fpsText;
     static uint32_t current_time = 0;
@@ -421,18 +390,9 @@ void GameplayMenu::handleRender() {
         last_time = current_time;
     }
 
-    fpsText << "FPS: " << fps; 
+    fpsText << "FPS: " << fps;
     gameFont()->drawText(10, g_System.getGameHeight() - 15, fpsText.str().c_str(), menu_manager_->kMenuColorYellow);
 #endif
-}
-
-void GameplayMenu::stopPanning() {
-    isPanning_ = false;
-    mouse_pan_accum_x_ = 0.0f;
-    mouse_pan_accum_y_ = 0.0f;
-    g_System.setRelativeMouseMode(false);
-    g_System.showCursor();
-    g_System.warpMouseTo(panStartPos_.x, panStartPos_.y);
 }
 
 void GameplayMenu::handleLeave()
@@ -456,16 +416,18 @@ void GameplayMenu::handleLeave()
 
     tick_count_ = 0;
     last_animate_tick_ = 0;
-    last_motion_x_ = 320;
-    last_motion_y_ = 240;
-    displayOriginPt_.x = 0;
-    displayOriginPt_.y = 0;
     target_ = NULL;
     mission_ = NULL;
-    scroll_x_ = 0;
-    scroll_y_ = 0;
+    scroll_ = {0, 0};
+    pan_accum_x_ = 0.0f;
+    pan_accum_y_ = 0.0f;
+    pan_vel_x_ = 0.0f;
+    pan_vel_y_ = 0.0f;
+    isPanning_ = false;
+    tabHeld_ = false;
     paused_ = false;
     ipa_chng_.ipa_chng = -1;
+    pendingMapClick_.active = false;
 }
 
 void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t state) {
@@ -476,8 +438,8 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
     if (shouldPan && !isPanning_) {
         panStartPos_ = {last_motion_x_, last_motion_y_};
         isPanning_ = true;
-        mouse_pan_accum_x_ = 0.0f;
-        mouse_pan_accum_y_ = 0.0f;
+        pan_accum_x_ = 0.0f;
+        pan_accum_y_ = 0.0f;
         g_System.hideCursor();
         // Relative mouse mode locks the OS cursor in place and delivers raw
         // deltas, bypassing screen-edge clamping and macOS Dock friction that
@@ -501,23 +463,16 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
         constexpr float kMousePanSpeed = 3.0f;
         float rawX, rawY;
         g_System.getLastMouseRelDelta(rawX, rawY);
-        mouse_pan_accum_x_ += rawX * kMousePanSpeed;
-        mouse_pan_accum_y_ += rawY * kMousePanSpeed;
+        pan_accum_x_ += rawX * kMousePanSpeed;
+        pan_accum_y_ += rawY * kMousePanSpeed;
 
-        scroll_x_ = static_cast<int>(mouse_pan_accum_x_);
-        scroll_y_ = static_cast<int>(mouse_pan_accum_y_);
-        mouse_pan_accum_x_ -= scroll_x_;
-        mouse_pan_accum_y_ -= scroll_y_;
+        int ipx = static_cast<int>(pan_accum_x_);
+        int ipy = static_cast<int>(pan_accum_y_);
+        pan_accum_x_ -= ipx;
+        pan_accum_y_ -= ipy;
 
-        // Scroll the map
-        if (scroll_x_ != 0) {
-            scrollOnX();
-            scroll_x_ = 0;
-        }
-
-        if (scroll_y_ != 0) {
-            scrollOnY();
-            scroll_y_ = 0;
+        if (ipx != 0 || ipy != 0) {
+            map_renderer_.panBy(ipx, ipy);
         }
 
         // Reset to centre so the next event's delta is computed correctly
@@ -529,6 +484,7 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
 
     last_motion_x_ = point.x;
     last_motion_y_ = point.y;
+
     // locking mouse motion on ipa change until mouseup is recieved
     if (ipa_chng_.ipa_chng != -1 && menu_manager_->isMouseDragged()) {
         fs_knl::PedInstance *p = mission_->ped(ipa_chng_.agent_used);
@@ -536,132 +492,27 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
             uint8_t percent = agt_sel_renderer_.getPercentageAnyX(
                 ipa_chng_.agent_used, point.x);
 
-            // if agent is in selected group we will update all groups IPA
-            if (selection_.isAgentSelected(ipa_chng_.agent_used)) {
-                for (uint8_t i = 0; i < fs_knl::Squad::kMaxSlot; ++i) {
-                    if (selection_.isAgentSelected(i)) {
-                        setIPAForAgent(i, (IPAStim::IPAType)ipa_chng_.ipa_chng,
-                            percent);
-                    }
-                }
-            } else {
-                setIPAForAgent(ipa_chng_.agent_used,
-                    (IPAStim::IPAType)ipa_chng_.ipa_chng, percent);
-            }
+            applyIPAFromBar(ipa_chng_.agent_used,
+                static_cast<IPAStim::IPAType>(ipa_chng_.ipa_chng), percent);
             return;
         } else
             ipa_chng_.ipa_chng = -1;
     }
 
-    bool inrange = false;
-    target_ = NULL;
+    scroll_.x = isMousePositionScrollonX(point) * kScrollStep;
+    scroll_.y = isMousePositionScrollonY(point) * kScrollStep;
 
-    if (point.x > 128) {
-        for (size_t i = mission_->getSquad()->size(); mission_ && i < mission_->numPeds(); ++i) {
-            fs_knl::PedInstance *p = mission_->ped(i);
-            if (p->isAlive() && p->isDrawable()) {
-                Point2D scPt;
-                mission_->get_map()->tileToScreenPoint(p->position(), &scPt);
-                int px = scPt.x - 10;
-                int py = scPt.y - (1 + p->tileZ()) * fs_eng::Tile::kTileHeight/3
-                    - (p->offZ() * fs_eng::Tile::kTileHeight/3) / 128;
+    updateCursorFromTarget(point);
 
-                if (point.x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x >= px && point.y + displayOriginPt_.y >= py &&
-                    point.x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x < px + 21 && point.y + displayOriginPt_.y < py + 34)
-                {
-                    // mouse pointer is on the object, so it's the new target
-                    target_ = p;
-                    inrange = selection_.isTargetInRange(mission_, target_);
-                    break;
-                }
-            }
-        }
-
-        for (size_t i = 0; mission_ && i < mission_->numVehicles(); ++i) {
-            fs_knl::Vehicle *v = mission_->vehicle(i);
-            // TrainHead cannot be selected to prevent player from putting agents in it
-            if (v->isAlive() && v->getType() != fs_knl::Vehicle::kVehicleTypeTrainHead) {
-                Point2D scPt;
-                mission_->get_map()->tileToScreenPoint(v->position(), &scPt);
-                int px = scPt.x - 20;
-                int py = scPt.y - 10 - v->tileZ() * fs_eng::Tile::kTileHeight/3;
-
-                if (point.x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x >= px && point.y + displayOriginPt_.y >= py &&
-                    point.x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x < px + 40 && point.y + displayOriginPt_.y < py + 32)
-                {
-                    target_ = v;
-                    inrange = selection_.isTargetInRange(mission_, target_);
-                    break;
-                }
-            }
-        }
-
-        for (size_t i = 0; mission_ && i < mission_->numWeaponsOnGround(); ++i) {
-            fs_knl::WeaponInstance *w = mission_->weaponOnGround(i);
-
-            if (w->isDrawable()) {
-                Point2D scPt;
-                mission_->get_map()->tileToScreenPoint(w->position(), &scPt);
-                int px = scPt.x - 10;
-                int py = scPt.y + 4 - w->tileZ() * fs_eng::Tile::kTileHeight/3
-                    - (w->offZ() * fs_eng::Tile::kTileHeight/3) / 128;
-
-                if (point.x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x >= px && point.y + displayOriginPt_.y >= py &&
-                    point.x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x < px + 20 && point.y + displayOriginPt_.y < py + 15)
-                {
-                    target_ = w;
-                    break;
-                }
-            }
-        }
-#if 0
-#ifdef _DEBUG
-        for (int i = 0; mission_ && i < mission_->numStatics(); ++i) {
-            Static *s = mission_->statics(i);
-
-            if (s->map() != -1) {
-                Point2D scPt;
-                mission_->get_map()->tileToScreenPoint(w->position(), &scPt);
-                int px = scPt.x - 10;
-                int py = scPt.y + 4 - s->tileZ() * Tile::kTileHeight/3
-                    - (s->offZ() * Tile::kTileHeight/3) / 128;
-
-                if (x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x >= px && y + displayOriginPt_.y >= py &&
-                    x - MapRenderer::kGameplayPanelWidth + displayOriginPt_.x < px + 20 && y + displayOriginPt_.y < py + 15)
-                {
-                    target_ = s;
-                    break;
-                }
-            }
-        }
-#endif
-#endif
-    }
-
-    if (target_) {
-        if (target_->is(fs_knl::MapObject::kNaturePed) ||
-            target_->is(fs_knl::MapObject::kNatureVehicle)) {
-            if (inrange)
-                g_System.useTargetRedCursor();
-            else
-                g_System.useTargetCursor();
-        } else if (target_->is(fs_knl::MapObject::kNatureWeapon)) {
-            g_System.usePickupCursor();
-        }
-    } else if (point.x > 128) {
-            g_System.usePointerCursor();
-    } else {
-            g_System.usePointerYellowCursor();
-    }
-
-    if (point.x < MapRenderer::kGameplayPanelWidth && isPlayerShooting_) {
+    if (point.x < 129 && isPlayerShooting_) {
         stopShootingEvent();
     }
 
     if (isPlayerShooting_) {
         // update direction for each shooting player
-        fs_knl::WorldPoint aimedAtLocW;
-        if (getAimedAt(point.x, point.y, &aimedAtLocW)) {
+        fs_knl::TilePoint mapPt = map_renderer_.getTilePointFromMouse(point);
+        if (getAimedAt(mapPt, target_)) {
+            fs_knl::WorldPoint aimedAtLocW(mapPt);
             for (SquadSelection::Iterator it = selection_.begin(); it != selection_.end(); ++it) {
                 fs_knl::PedInstance *pAgent = *it;
                 if (pAgent->isUsingWeapon()) {
@@ -676,22 +527,10 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
 
 bool GameplayMenu::handleMouseDown(Point2D point, int button)
 {
-    if (button == kMouseMiddleButton) {
-        panStartPos_ = {last_motion_x_, last_motion_y_};
-        isPanning_ = true;
-        mouse_pan_accum_x_ = 0.0f;
-        mouse_pan_accum_y_ = 0.0f;
-        g_System.hideCursor();
-        g_System.setRelativeMouseMode(true);
-        last_motion_x_ = g_System.getGameWidth() / 2;
-        last_motion_y_ = g_System.getGameHeight() / 2;
-        return true;
-    }
-
     if (paused_)
         return true;
 
-    if (point.x < MapRenderer::kGameplayPanelWidth) {
+    if (point.x < 129) {
         // Is control button pressed
         bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
 
@@ -708,7 +547,7 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
             case SelectorEvent::kSelectIpa:
                 ipa_chng_.ipa_chng = selEvt.IpaType;
                 ipa_chng_.agent_used = selEvt.agentSlot;
-                setIPAForAgent(selEvt.agentSlot, selEvt.IpaType, selEvt.percentage);
+                applyIPAFromBar(selEvt.agentSlot, selEvt.IpaType, selEvt.percentage);
                 break;
             case SelectorEvent::kNone:
                 break;
@@ -726,32 +565,8 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
             handleClickOnMinimap(point);
         }
     } else {
-        // Track left button state for dual-button panic detection
-        if (button == kMouseLeftButton)
-            isLeftButtonDown_ = true;
-
-        // Both mouse buttons held simultaneously triggers aggressive move
-        if ((button == kMouseRightButton && isLeftButtonDown_) ||
-            (button == kMouseLeftButton && isPlayerShooting_)) {
-            stopShootingEvent();
-            activatePanicMode();
-
-            // Aggressive move: move toward click point while shooting
-            fs_knl::WorldPoint aimedAtLocW;
-            if (getAimedAt(point.x, point.y, &aimedAtLocW)) {
-                fs_knl::TilePoint mapPt = mission_->get_map()->screenToTilePoint(
-                    displayOriginPt_.x + point.x - MapRenderer::kGameplayPanelWidth,
-                    displayOriginPt_.y + point.y);
-                if (mission_->getWalkable(mapPt)) {
-                    isPlayerShooting_ = true;
-                    selection_.moveAndShoot(mapPt, aimedAtLocW);
-                }
-            }
-            return true;
-        }
-
         // User clicked on the map
-        handleClickOnMap(point, button);
+        handleMouseDownOnMap(point, button);
     }
 
     return true;
@@ -788,6 +603,26 @@ void GameplayMenu::setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_
     ped->setIPAAmount(ipa_type, percentage);
 }
 
+/*!
+ * @brief Applies the amount chosen on an agent's IPA bar. If the agent is
+ * selected, every selected agent gets the amount, otherwise only that agent.
+ * Dead agents are ignored.
+ * @param slot The slot of the agent whose bar was used
+ * @param ipa_type The IPA level to change
+ * @param percentage The new amount
+ */
+void GameplayMenu::applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage) {
+    if (selection_.isAgentSelected(slot)) {
+        for (size_t i = 0; i < fs_knl::Squad::kMaxSlot; ++i) {
+            if (selection_.isAgentSelected(i)) {
+                setIPAForAgent(i, ipa_type, percentage);
+            }
+        }
+    } else {
+        setIPAForAgent(slot, ipa_type, percentage);
+    }
+}
+
 void GameplayMenu::updateIPALevelMeters(uint32_t elapsed) {
     for (auto it = mission_->getSquad()->alive_begin(); it != mission_->getSquad()->alive_end(); ++it) {
         (*it)->updateAllIPA(elapsed);
@@ -796,53 +631,98 @@ void GameplayMenu::updateIPALevelMeters(uint32_t elapsed) {
 
 /*!
  * React to a click on the map
- * @param point Where the player clicked in screen coordinates
+ * @param mapPt Where the player clicked on the map
+ * @param pTarget The object under the cursor when he clicked (may be null)
  * @param button The mouse button he clicked
+ * @param ctrl True if control key was pressed when he clicked
  */
-void GameplayMenu::handleClickOnMap(Point2D point, int button) {
-    fs_knl::TilePoint mapPt = mission_->get_map()->screenToTilePoint(displayOriginPt_.x + point.x - MapRenderer::kGameplayPanelWidth,
-                    displayOriginPt_.y + point.y);
+void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget,
+        int button, bool ctrl) {
+
 #ifdef _DEBUG
     if (g_System.isKeyModStatePressed(fs_eng::KMD_ALT)) {
         printf("Tile x:%d, y:%d, z:%d, ox:%d, oy:%d\n",
             mapPt.tx, mapPt.ty, mapPt.tz, mapPt.ox, mapPt.oy);
 
-        if (target_) {
+        if (pTarget) {
             printf("   > target(%i) : %s\n",
-                target_->id(), target_->natureName());
+                pTarget->id(), pTarget->natureName());
+            printf("   >   Tile : %d, %d, %d\n", pTarget->tileX(), pTarget->tileY(), pTarget->tileZ());
         }
 
-        int tileid = mission_->get_map()->tileAt(mapPt.tx, mapPt.ty, mapPt.tz);
+        int tileid = mission_->map()->getTileIdAt(mapPt.tx, mapPt.ty, mapPt.tz);
         printf("Tile id %d\n", tileid);
         return;
     }
 #endif //_DEBUG
 
-    bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
     if (button == kMouseLeftButton) {
-        if (target_) {
-            switch (target_->nature()) {
+        if (pTarget) {
+            switch (pTarget->nature()) {
             case fs_knl::MapObject::kNatureWeapon:
-                selection_.pickupWeapon(dynamic_cast<fs_knl::WeaponInstance *>(target_), ctrl);
+                selection_.pickupWeapon(dynamic_cast<fs_knl::WeaponInstance *>(pTarget), ctrl);
                 break;
             case fs_knl::MapObject::kNaturePed:
-                selection_.followPed(dynamic_cast<fs_knl::PedInstance *>(target_));
+                selection_.followPed(dynamic_cast<fs_knl::PedInstance *>(pTarget));
                 break;
             case fs_knl::MapObject::kNatureVehicle:
-                selection_.enterOrLeaveVehicle(dynamic_cast<fs_knl::Vehicle *>(target_), ctrl);
+                selection_.enterOrLeaveVehicle(dynamic_cast<fs_knl::Vehicle *>(pTarget), ctrl);
                 break;
             default:
                 break;
             }
-        } else if (mission_->getWalkable(mapPt)) {
+        } else if (mission_->findReachableTileFromBase(mapPt)) {
             selection_.moveTo(mapPt, ctrl);
         }
     } else if (button == kMouseRightButton) {
-        fs_knl::WorldPoint aimedAtLocW;
-        if (getAimedAt(point.x, point.y, &aimedAtLocW)) {
+        if (getAimedAt(mapPt, pTarget)) {
             isPlayerShooting_ = true;
+            fs_knl::WorldPoint aimedAtLocW(mapPt);
             selection_.shootAt(aimedAtLocW);
         }
+    }
+}
+
+/*!
+ * A mouse button was pressed on the map. The click is not executed at once:
+ * if the other button among left and right is pressed within kPanicModeWindowMs,
+ * Panic Mode is triggered instead and neither click is executed.
+ * @param point Where the player clicked in screen coordinates
+ * @param button The mouse button he pressed
+ */
+void GameplayMenu::handleMouseDownOnMap(Point2D point, int button) {
+    if (button != kMouseLeftButton && button != kMouseRightButton) {
+        return;
+    }
+
+    if (pendingMapClick_.active) {
+        if (pendingMapClick_.button != button) {
+            // The other button was pressed within kPanicModeWindowMs: Panic Mode
+            pendingMapClick_.active = false;
+            selection_.triggerPanicMode();
+            return;
+        }
+        flushPendingMapClick();
+    }
+
+    // Keep what the player clicked on, as the map may scroll and
+    // the cursor move before the click is executed
+    pendingMapClick_.active = true;
+    pendingMapClick_.mapPt = map_renderer_.getTilePointFromMouse(point);
+    pendingMapClick_.pTarget = target_;
+    pendingMapClick_.button = button;
+    pendingMapClick_.ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
+    pendingMapClick_.elapsed = 0;
+}
+
+/*!
+ * Executes the map click that was held back waiting for a possible Panic Mode.
+ */
+void GameplayMenu::flushPendingMapClick() {
+    if (pendingMapClick_.active) {
+        pendingMapClick_.active = false;
+        handleClickOnMap(pendingMapClick_.mapPt, pendingMapClick_.pTarget,
+            pendingMapClick_.button, pendingMapClick_.ctrl);
     }
 }
 
@@ -868,28 +748,25 @@ void GameplayMenu::handleClickOnMinimap(Point2D point) {
  * Set the point on the map the player is aiming at.
  * It depends on whether the player has clicked on a shootable target
  * or a point on the ground.
- * \param x mouse X coord on screen
- * \param y mouse Y coord on screen
- * \param pLocWToSet Finale location
- * \return True if location has been set.
+ * @param basePt base tilepoint corresponding to the click on the map.
+ *  basePt will be updated with the final position.
+ * @param pTarget The object the player is aiming at (may be null)
+ * @return True if location has been set.
  */
-bool GameplayMenu::getAimedAt(int x, int y, fs_knl::WorldPoint *pLocWToSet) {
+bool GameplayMenu::getAimedAt(fs_knl::TilePoint &basePt, fs_knl::ShootableMapObject *pTarget) {
     bool locationSet = false;
 
-    if (target_) {
+    if (pTarget) {
         //  Player has aimed an object
-        pLocWToSet->convertFromTilePoint(target_->position());
+        basePt = pTarget->position();
         // z is set to half the size of the object
-        pLocWToSet->z += target_->sizeZ() >> 1;
+        // TODO : check that the line below is correct as size may not be expressed as Tilepoint coords
+        basePt.oz += pTarget->sizeZ() >> 1;
         locationSet = true;
     } else {
         // Player is shooting on the ground
-        fs_knl::TilePoint mapLocT = mission_->get_map()->screenToTilePoint(displayOriginPt_.x + x - MapRenderer::kGameplayPanelWidth,
-                    displayOriginPt_.y + y);
-        mapLocT.tz = 0;
-        if (mission_->getShootableTile(&mapLocT)) {
+        if (mission_->findShootableTileFromBase(basePt)) {
             locationSet = true;
-            pLocWToSet->convertFromTilePoint(mapLocT);
         }
     }
 
@@ -914,9 +791,6 @@ void GameplayMenu::handleMouseUp([[maybe_unused]] Point2D point, int button)
 {
     ipa_chng_.ipa_chng = -1;
 
-    if (button == kMouseLeftButton)
-        isLeftButtonDown_ = false;
-
     if (button == kMouseMiddleButton) {
         if (isPanning_ && !tabHeld_) {
             stopPanning();
@@ -924,10 +798,30 @@ void GameplayMenu::handleMouseUp([[maybe_unused]] Point2D point, int button)
         return;
     }
 
+    // A short click is released before the Panic Mode window ends
+    if (pendingMapClick_.active && pendingMapClick_.button == button) {
+        flushPendingMapClick();
+    }
+
     if (button == kMouseRightButton && isPlayerShooting_) {
         stopShootingEvent();
     }
 
+}
+
+/*!
+ * Stops the panning in progress: leaves relative mouse mode, shows the cursor
+ * again and puts it back where the panning started.
+ */
+void GameplayMenu::stopPanning() {
+    isPanning_ = false;
+    pan_accum_x_ = 0.0f;
+    pan_accum_y_ = 0.0f;
+    pan_vel_x_ = 0.0f;
+    pan_vel_y_ = 0.0f;
+    g_System.setRelativeMouseMode(false);
+    g_System.showCursor();
+    g_System.warpMouseTo(panStartPos_.x, panStartPos_.y);
 }
 
 void GameplayMenu::handleKeyUp(const fs_eng::FS_Key key) {
@@ -946,6 +840,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     if (key.keyCode == fs_eng::kKeyCode_P) {
         paused_ = !paused_;
         if (paused_) {
+            pendingMapClick_.active = false;
             stopShootingEvent();
             g_MusicMgr.pause();
         } else {
@@ -954,6 +849,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         return true;
     }
 
+    // Tab is held down to pan the map with the mouse
     if (key.keyCode == fs_eng::kKeyCode_Tab) {
         tabHeld_ = true;
         return true;
@@ -990,33 +886,36 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
 
     // Handle agent selection by numeric keys. Key 0 cycles between one agent
     // selection and all 4 agents.
-    // Individual keys select the specified agent unless ctrl is pressed -
-    // then they add/remove agent from current selection.
-    // Double-pressing a key (1-4) within 400ms centers the map view on that agent.
-    static constexpr uint32_t kDoublePressMs = 400;
     if (key.keyCode == fs_eng::kKeyCode_0) {
         // This code is exactly the same as for clicking on "group-button"
         // as you can see above.
         selectAllAgents();
     }
+    // Individual keys select the specified agent unless ctrl is pressed -
+    // then they add/remove agent from current selection.
     else if (key.keyCode >= fs_eng::kKeyCode_1 && key.keyCode <= fs_eng::kKeyCode_4) {
-        int agentIdx = key.keyCode - fs_eng::kKeyCode_1;
-        if (lastAgentKeyIndex_ == agentIdx && tick_count_ - lastAgentKeyTime_ < kDoublePressMs) {
-            centerViewOnAgent(static_cast<size_t>(agentIdx));
-            lastAgentKeyIndex_ = -1;  // consume the double-press
+        size_t agentIdx = static_cast<size_t>(key.keyCode - fs_eng::kKeyCode_1);
+        // Double press on the same key make the screen centers on the selection
+        if ((tick_count_ - lastSelectionTick_) < kDoublePressMs) {
+            if (selection_.getLeaderSlot() == agentIdx) {
+                map_renderer_.centerMapOnPed(selection_.leader());
+            }
         } else {
-            selectAgent(static_cast<size_t>(agentIdx), ctrl);
-            lastAgentKeyTime_ = tick_count_;
-            lastAgentKeyIndex_ = agentIdx;
+            lastSelectionTick_ = tick_count_;
         }
+        
+        if (selection_.getLeaderSlot() != agentIdx) {
+            selectAgent(agentIdx, ctrl);
+        }
+        
     } else if (key.keyCode == fs_eng::kKeyCode_Left) { // Scroll the map to the left
-        scroll_x_ = -SCROLL_STEP;
+        scroll_.x = -kScrollStep;
     } else if (key.keyCode == fs_eng::kKeyCode_Right) { // Scroll the map to the right
-        scroll_x_ = SCROLL_STEP;
+        scroll_.x = kScrollStep;
     } else if (key.keyCode == fs_eng::kKeyCode_Up) { // Scroll the map to the top
-        scroll_y_ = -SCROLL_STEP;
+        scroll_.y = -kScrollStep;
     } else if (key.keyCode == fs_eng::kKeyCode_Down) { // Scroll the map to the bottom
-        scroll_y_ = SCROLL_STEP;
+        scroll_.y = kScrollStep;
     }
 
 #ifdef _DEBUG
@@ -1030,7 +929,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
 #endif
     else if (key.keyCode >= fs_eng::kKeyCode_F1 && key.keyCode <= fs_eng::kKeyCode_F8) {
         // Those keys are direct access to inventory
-        uint8_t weapon_idx = (uint8_t) key.keyCode - (uint8_t) fs_eng::kKeyCode_F5;
+        uint8_t weapon_idx = (uint8_t) key.keyCode - (uint8_t) fs_eng::kKeyCode_F1;
         handleWeaponSelection(weapon_idx, ctrl);
         return true;
     } else if ((key.keyCode == fs_eng::kKeyCode_D) && ctrl && mission_->isRunning()) { // selected agents are killed with 'd'
@@ -1107,48 +1006,6 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         mission_->ped(0)->tileZ());
 #endif
 
-#ifdef ANIM_PLUS_FRAME_VIEW
-    // used to see animations by number + frame
-    if (key.unicode == 'a') {
-        qanim--;
-        if (qanim < 0)
-            qanim = 0;
-    }
-
-    if (key.unicode == 's') {
-        qanim++;
-        if (qanim > 1969)
-            qanim = 1969;
-    }
-
-    if (key.unicode == 'q') {
-        qanim -= 8;
-        if (qanim < 0)
-            qanim = 0;
-    }
-
-    if (key.unicode == 'w') {
-        qanim += 8;
-        if (qanim > 1969)
-            qanim = 1969;
-    }
-
-    if (key.unicode == 'x') {
-        qframe++;
-        if (qframe > 30)
-            qframe = 0;
-    }
-
-    if (key.unicode == 'z') {
-        qframe--;
-        if (qframe < 0)
-            qframe = 0;
-    }
-
-    if (key.unicode == ' ')
-        printf("qanim %i qframe %i\n", qanim, qframe);
-#endif
-
 #if 0
     // when directional pathfinding will be implemented this will be used
     // for tests
@@ -1167,7 +1024,6 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
 
     return consumed;
 }
-
 
 void GameplayMenu::drawSelectAllButton() {
     // 64x10
@@ -1200,10 +1056,10 @@ void GameplayMenu::updateMissionHint(uint32_t elapsed) {
         } else {
             hint_ = getMessage("HINT_OBSERVING");
         }
-        if (pLeader->wePickupWeapon()) {
+        if (pLeader->isState(fs_knl::kPedActionStatePickUp)) {
             hint_ = getMessage("HINT_PICKUP_WEAPON");
         }
-        if (pLeader->isState(fs_knl::PedInstance::pa_smHit)) {
+        if (pLeader->isHitByBullet()) {
             hint_ = getMessage("HINT_HIT_BY_BULLET");
         }
         hintColor_ = 14;
@@ -1476,20 +1332,6 @@ void GameplayMenu::handleWeaponSelection(uint8_t selectorIndex, bool ctrl) {
         }
     }
     g_SoundMgr.play(fs_eng::SPEECH_SELECTED);
-}
-
-/*!
- * Maxes all IPA gauges for selected agents.
- */
-void GameplayMenu::activatePanicMode() {
-    for (SquadSelection::Iterator it = selection_.begin(); it != selection_.end(); ++it) {
-        fs_knl::PedInstance *pAgent = *it;
-        if (pAgent->isDead())
-            continue;
-        pAgent->setIPAAmount(IPAStim::Adrenaline, 100);
-        pAgent->setIPAAmount(IPAStim::Perception, 100);
-        pAgent->setIPAAmount(IPAStim::Intelligence, 100);
-    }
 }
 
 /**

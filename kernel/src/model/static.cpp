@@ -33,8 +33,8 @@
 
 namespace fs_knl {
 
-const int Static::kStaticOrientation1 = 0;
-const int Static::kStaticOrientation2 = 2;
+const int Static::kStaticOrientationNS = 0;
+const int Static::kStaticOrientationEW = 2;
 const uint16_t Semaphore::kSemaphoreMaxColorAnim = 4;
 const uint16_t Semaphore::kSemaphoreDamagedOffset = 4;
 
@@ -81,12 +81,12 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
                 || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
                 s = new Door(id, pMap, baseanim, Static::kStateDoorClosed);
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(256, 1, 196);
             } else {
                 baseanim++;
                 s = new Door(id, pMap, baseanim, Static::kStateDoorClosed);
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(1, 256, 196);
             }
             break;
@@ -94,12 +94,12 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
                 || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
                 s = new Door(id, pMap, baseanim, Static::kStateDoorClosed);
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(256, 1, 196);
             } else {
                 baseanim++;
                 s = new Door(id, pMap, baseanim, Static::kStateDoorClosed);
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(1, 256, 196);
             }
             break;
@@ -107,12 +107,12 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
                 || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
                 s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(256, 1, 196);
             } else {
                 baseanim++;
                 s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(1, 256, 196);
             }
             break;
@@ -120,12 +120,12 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
                 || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
                 s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(256, 1, 196);
             } else {
                 baseanim++;
                 s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(1, 256, 196);
             }
             break;
@@ -137,10 +137,10 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
         case 0x12:  // open window
             s = new WindowObj(id, pMap, WindowObj::kStateWindowOpen, curanim - 2);
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80) {
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(96, 4, 96);
             } else {
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(4, 96, 96);
             }
             s->setHealth(1);
@@ -149,10 +149,10 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
         case 0x13: // closed window
             s = new WindowObj(id, pMap, WindowObj::kStateWindowClosed, curanim);
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80) {
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(96, 4, 96);
             } else {
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(4, 96, 96);
             }
             s->setHealth(1);
@@ -160,7 +160,7 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             break;
         case 0x15: // damaged window
             s = new WindowObj(id, pMap, WindowObj::kStateWindowDamaged, curanim - 6);
-            s->setExcludedFromBlockers(true);
+            s->deactivateBlocking();
             s->setHealth(0);
             s->setStartHealth(1);
             break;
@@ -185,7 +185,7 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             break;
         case 0x1F: // advertisement on wall
             s = new EtcObj(id, pMap, curanim, smt_Advertisement);
-            s->setExcludedFromBlockers(true);
+            s->deactivateBlocking();
             break;
 
         case 0x20: // window without light
@@ -242,10 +242,10 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             // 0x40,0xC0 weast - east = 2
             s = new LargeDoor(id, pMap, curanim);
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80) {
-                s->setOrientation(kStaticOrientation1);
+                s->setOrientation(kStaticOrientationNS);
                 s->setSize(384, 64, 192);
             } else {
-                s->setOrientation(kStaticOrientation2);
+                s->setOrientation(kStaticOrientationEW);
                 s->setSize(64, 384, 192);
             }
             break;
@@ -300,11 +300,27 @@ Door::Door(uint16_t anId, Map *pMap, uint16_t baseAnim, Static::StateDoors initi
     openedAnim_ = animationPlayer_->addAnimation(baseAnim + 4);
     closingAnim_ = animationPlayer_->addAnimation(baseAnim + 6);
 
-    state_ = initialState;
-    if (state_ == Static::kStateDoorClosed) {
-        playAnimation(closedAnim_);
-    } else if (state_ == Static::kStateDoorOpening) {
+    setStateTo(initialState);
+}
+
+/*!
+ * Set the state of the static and react to the new state
+ * @param newState The new state
+ */
+void Door::setStateTo(StateDoors newState) {
+    state_ = newState;
+    if (newState == Static::kStateDoorOpen) {
+        deactivateBlocking();
+        playAnimation(openedAnim_);
+    } else if (newState == Static::kStateDoorClosing) {
+        activateBlocking();
+        playAnimation(closingAnim_);
+    } else if (newState == Static::kStateDoorOpening) {
+        activateBlocking();
         playAnimation(openingAnim_);
+    } else if (newState == Static::kStateDoorClosed) {
+        activateBlocking();
+        playAnimation(closedAnim_);
     }
 }
 
@@ -314,96 +330,67 @@ void Door::draw(const Point2D &screenPos) {
 
 void Door::doUpdateState([[maybe_unused]] uint32_t elapsed) {
     Mission *pMission = g_missionCtrl.mission();
-    ShootableMovableMapObject *pPed = NULL;
     int x = tileX();
     int y = tileY();
     int z = tileZ();
-    MapObject::ObjectNature aNature;
-    size_t si;
-    char inc_rel = 0, rel_inc = 0;
-    char *i = 0, *j = 0;
     bool found = false;
 
     switch(state_) {
-        case Static::kStateDoorOpen:
-            if (orientation_ == kStaticOrientation1) {
-                i = &rel_inc;
-                j = &inc_rel;
-            } else if (orientation_ == kStaticOrientation2) {
-                i = &inc_rel;
-                j = &rel_inc;
+        case Static::kStateDoorOpen: {
+            char offsetX = 0, offsetY = 0;
+            char *pActiveOffset = nullptr;
+            if (orientation_ == kStaticOrientationNS) {
+                pActiveOffset = &offsetY;
+            } else if (orientation_ == kStaticOrientationEW) {
+                pActiveOffset = &offsetX;
             }
-            assert(i != 0 && j != 0);
-            for(*i = 0; *i < 2; *i += 1) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = dynamic_cast<ShootableMovableMapObject *>(pMission->findObjectWithNatureAtPos(x + inc_rel,
-                        y + rel_inc, z, aNature, &si));
-                    if (!pPed && state_ == Static::kStateDoorOpen && (!found)) {
-                        state_ = Static::kStateDoorClosing;
-                        setExcludedFromBlockers(false);
-                        playAnimation(closingAnim_);
-                    } else if (pPed && pPed->isAlive()){
-                        state_ = Static::kStateDoorOpen;
-                        playAnimation(openedAnim_);
-                        setExcludedFromBlockers(true);
+            assert(pActiveOffset != nullptr);
+            for (*pActiveOffset = 0; *pActiveOffset < 2; *pActiveOffset += 1) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                    if (!obj->is(MapObject::kNaturePed)) continue;
+                    auto *pPed = static_cast<ShootableMovableMapObject *>(obj);
+                    if (pPed->isAlive()) {
+                        setStateTo(Static::kStateDoorOpen);
                         found = true;
-                        pPed->hold_on_.wayFree = 0;
+                        pPed->unblockPath();
                     }
-                } while (pPed);
+                }
+            }
+            if (!found) {
+                setStateTo(Static::kStateDoorClosing);
             }
             break;
-        case Static::kStateDoorClosed:
-            if (orientation_ == kStaticOrientation1) {
-                i = &rel_inc;
-                j = &inc_rel;
-            } else if (orientation_ == kStaticOrientation2) {
-                i = &inc_rel;
-                j = &rel_inc;
+        }
+        case Static::kStateDoorClosed: {
+            char offsetX = 0, offsetY = 0;
+            char *pActiveOffset = nullptr;
+            if (orientation_ == kStaticOrientationNS) {
+                pActiveOffset = &offsetY;
+            } else if (orientation_ == kStaticOrientationEW) {
+                pActiveOffset = &offsetX;
             }
-            assert(i != 0 && j != 0);
-            *i = 1;
-            aNature = MapObject::kNaturePed; si = 0;
-            do {
-                pPed = dynamic_cast<ShootableMovableMapObject *>(pMission->findObjectWithNatureAtPos(x + inc_rel,
-                    y + rel_inc, z, aNature, &si));
-                if (pPed && pPed->isAlive()) {
-                    if (!found) {
-                        state_ = Static::kStateDoorOpening;
-                        setExcludedFromBlockers(false);
-                        found = true;
-                        playAnimation(openingAnim_);
-                    }
-                    pPed->hold_on_.wayFree = 1;
-                    pPed->hold_on_.tilex = x;
-                    pPed->hold_on_.tiley = y;
-                    pPed->hold_on_.tilez = z;
-                    pPed->hold_on_.xadj = 0;
-                    pPed->hold_on_.yadj = 0;
-                    pPed->hold_on_.pathBlocker = this;
+            assert(pActiveOffset != nullptr);
+            *pActiveOffset = 1;
+            for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                if (!obj->is(MapObject::kNaturePed)) continue;
+                auto *pPed = static_cast<ShootableMovableMapObject *>(obj);
+                if (pPed->isAlive()) {
+                    if (!found) { setStateTo(Static::kStateDoorOpening); found = true; }
+                    pPed->blockPathWith(this, false, x, y, z);
                 }
-            } while (pPed);
-            *i = 0;
-            aNature = MapObject::kNaturePed; si = 0;
-            do {
-                pPed = dynamic_cast<ShootableMovableMapObject *>(pMission->findObjectWithNatureAtPos(x + inc_rel,
-                    y + rel_inc, z, aNature, &si));
-                if (pPed && pPed->isAlive()) {
-                    if (!found) {
-                        state_ = Static::kStateDoorOpening;
-                        setExcludedFromBlockers(false);
-                        found = true;
-                        playAnimation(openingAnim_);
-                    }
-                    pPed->hold_on_.wayFree = 1;
-                    pPed->hold_on_.tilex = x;
-                    pPed->hold_on_.tiley = y;
-                    pPed->hold_on_.tilez = z;
-                    pPed->hold_on_.xadj = 0;
-                    pPed->hold_on_.yadj = 0;
-                    pPed->hold_on_.pathBlocker = this;
+            }
+            *pActiveOffset = 0;
+            for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                if (!obj->is(MapObject::kNaturePed)) continue;
+                auto *pPed = static_cast<ShootableMovableMapObject *>(obj);
+                if (pPed->isAlive()) {
+                    if (!found) { setStateTo(Static::kStateDoorOpening); found = true; }
+                    pPed->blockPathWith(this, false, x, y, z);
                 }
-            } while (pPed);
+            }
+            break;
+        }
+        default:
             break;
     }
 }
@@ -413,23 +400,10 @@ void Door::doUpdateState([[maybe_unused]] uint32_t elapsed) {
  */
 void Door::handleAnimationEnded() {
     if (animationPlayer_->isCurrentAnimation(closingAnim_)) {
-        state_ = Static::kStateDoorClosed;
-        setExcludedFromBlockers(false);
-        playAnimation(closedAnim_);
+        setStateTo(Static::kStateDoorClosed);
     } else if (animationPlayer_->isCurrentAnimation(openingAnim_)) {
-        state_ = Static::kStateDoorOpen;
-        setExcludedFromBlockers(true);
-        playAnimation(openedAnim_);
+        setStateTo(Static::kStateDoorOpen);
     }
-}
-
-
-/*!
- * Return true if door should be counted as a blocker
- * @return False if door is opened
- */
-bool Door::isPathBlocker() {
-    return state_ != Static::kStateDoorOpen;
 }
 
 
@@ -446,8 +420,30 @@ LargeDoor::LargeDoor(uint16_t anId, Map *pMap, uint16_t baseAnim):
     closingAnim_ = animationPlayer_->addAnimation(baseAnim + 2);
     openingAnim_ = animationPlayer_->addAnimation(baseAnim + 4);
 
-    state_ = Static::kStateDoorClosed;
-    playAnimation(closedAnim_);
+    setStateTo(Static::kStateDoorClosed);
+}
+
+/*!
+ * Set the state of the static and react to the new state
+ * @param newState The new state
+ */
+void LargeDoor::setStateTo(StateDoors newState) {
+    state_ = newState;
+    if (newState == Static::kStateDoorOpen) {
+        deactivateBlocking();
+        // I set the closedAnim just to have an animation set as no frame
+        // is drawn when the state is Open
+        playAnimation(closedAnim_);
+    } else if (newState == Static::kStateDoorClosing) {
+        activateBlocking();
+        playAnimation(closingAnim_);
+    } else if (newState == Static::kStateDoorOpening) {
+        activateBlocking();
+        playAnimation(openingAnim_);
+    } else if (newState == Static::kStateDoorClosed) {
+        activateBlocking();
+        playAnimation(closedAnim_);
+    }
 }
 
 void LargeDoor::draw(const Point2D &screenPos) {
@@ -460,337 +456,252 @@ void LargeDoor::draw(const Point2D &screenPos) {
 void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
     // TODO: there must be somewhere locked door
     Mission *pMission = g_missionCtrl.mission();
-    ShootableMovableMapObject *pVehicle = NULL;
-    PedInstance *pPed = NULL;
     int x = tileX();
     int y = tileY();
     int z = tileZ();
-    MapObject::ObjectNature aNature;
-    size_t si;
-    char inc_rel = 0, rel_inc = 0;
-    char *i = 0, *j = 0;
+    char offsetX = 0, offsetY = 0;
+    char *pActiveOffset = nullptr, *pFixedOffset = nullptr;
     bool found = false;
     std::vector<PedInstance *> found_peds;
     found_peds.reserve(256);
     std::vector<PedInstance *> found_peds_mid;
     found_peds_mid.reserve(256);
     char sign;
-    int set_wayFree = 0;
+    bool terminatePath = false;
 
     switch(state_) {
-        case Static::kStateDoorOpen:
-            if (orientation_ == kStaticOrientation1) {
-                i = &rel_inc;
-                j = &inc_rel;
-            } else if (orientation_ == kStaticOrientation2) {
-                i = &inc_rel;
-                j = &rel_inc;
+        case Static::kStateDoorOpen: {
+            if (orientation_ == kStaticOrientationNS) {
+                pActiveOffset = &offsetY;
+                pFixedOffset = &offsetX;
+            } else if (orientation_ == kStaticOrientationEW) {
+                pActiveOffset = &offsetX;
+                pFixedOffset = &offsetY;
             }
-            assert(i != 0 && j != 0);
-            *j = -1;
-            for(*i = -2; *i < 3; (*i)++) {
-                aNature = MapObject::kNatureVehicle; si = 0;
-                pVehicle = dynamic_cast<ShootableMovableMapObject *>
-                                (pMission->findObjectWithNatureAtPos(x + inc_rel,
-                                                                    y + rel_inc,z, aNature, &si));
-                if (!pVehicle && !found) {
-                    state_ = Static::kStateDoorClosing;
-                    playAnimation(closingAnim_);
-                    setExcludedFromBlockers(false);
-                } else if (pVehicle){
-                    state_ = Static::kStateDoorOpen;
-                    // I set the closedAnim just to have an animation set as no frame
-                    // is drawn when the state is Open
-                    playAnimation(closedAnim_);
-                    setExcludedFromBlockers(true);
+            assert(pActiveOffset != nullptr && pFixedOffset != nullptr);
+            // Vehicles: tile coords use (x + offsetX, y + offsetY)
+            *pFixedOffset = -1;
+            for (*pActiveOffset = -2; *pActiveOffset < 3; (*pActiveOffset)++) {
+                bool vehicleAtTile = false;
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                    if (obj->nature() != MapObject::kNatureVehicle) continue;
+                    auto *pVehicle = static_cast<ShootableMovableMapObject *>(obj);
+                    setStateTo(Static::kStateDoorOpen);
                     found = true;
-                    pVehicle->hold_on_.wayFree = 0;
+                    vehicleAtTile = true;
+                    pVehicle->unblockPath();
+                    break;
+                }
+                if (!vehicleAtTile && !found) {
+                    setStateTo(Static::kStateDoorClosing);
                 }
             }
-            *j = 1;
-            for(*i = -2; *i < 3; (*i)++) {
-                aNature = MapObject::kNatureVehicle; si = 0;
-                pVehicle = dynamic_cast<ShootableMovableMapObject *>
-                                (pMission->findObjectWithNatureAtPos(x + inc_rel,
-                                                                    y + rel_inc,z,aNature,&si));
-                if (!pVehicle && !found) {
-                    state_ = Static::kStateDoorClosing;
-                    playAnimation(closingAnim_);
-                    setExcludedFromBlockers(false);
-                } else if (pVehicle){
-                    state_ = Static::kStateDoorOpen;
-                    // see comment above
-                    playAnimation(closedAnim_);
-                    setExcludedFromBlockers(true);
+            *pFixedOffset = 1;
+            for (*pActiveOffset = -2; *pActiveOffset < 3; (*pActiveOffset)++) {
+                bool vehicleAtTile = false;
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                    if (obj->nature() != MapObject::kNatureVehicle) continue;
+                    auto *pVehicle = static_cast<ShootableMovableMapObject *>(obj);
+                    setStateTo(Static::kStateDoorOpen);
                     found = true;
-                    pVehicle->hold_on_.wayFree = 0;
+                    vehicleAtTile = true;
+                    pVehicle->unblockPath();
+                    break;
+                }
+                if (!vehicleAtTile && !found) {
+                    setStateTo(Static::kStateDoorClosing);
                 }
             }
-            *j = -1;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds.push_back(pPed);
-                        if (!found && pPed->hasAccessCard()) {
-                            state_ = Static::kStateDoorOpen;
-                            // see comment above
-                            playAnimation(closedAnim_);
-                            setExcludedFromBlockers(true);
-                            found = true;
-                        }
+            // Peds: tile coords use (x + offsetY, y + offsetX) — axes are swapped vs vehicles
+            *pFixedOffset = -1;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds.push_back(pPed);
+                    if (!found && pPed->hasAccessCard()) {
+                        setStateTo(Static::kStateDoorOpen);
+                        found = true;
                     }
-                } while (pPed);
+                }
             }
-            *j = 1;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds.push_back(pPed);
-                        if (!found && pPed->hasAccessCard()) {
-                            state_ = Static::kStateDoorOpen;
-                            // see comment above
-                            playAnimation(closedAnim_);
-                            setExcludedFromBlockers(true);
-                            found = true;
-                        }
+            *pFixedOffset = 1;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds.push_back(pPed);
+                    if (!found && pPed->hasAccessCard()) {
+                        setStateTo(Static::kStateDoorOpen);
+                        found = true;
                     }
-                } while (pPed);
+                }
             }
-            *j = 0;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds_mid.push_back(pPed);
-                        if (!found && pPed->hasAccessCard()) {
-                            state_ = Static::kStateDoorOpen;
-                            // see comment above
-                            playAnimation(closedAnim_);
-                            setExcludedFromBlockers(true);
-                            found = true;
-                        }
+            *pFixedOffset = 0;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds_mid.push_back(pPed);
+                    if (!found && pPed->hasAccessCard()) {
+                        setStateTo(Static::kStateDoorOpen);
+                        found = true;
                     }
-                } while (pPed);
+                }
             }
             if (state_ == Static::kStateDoorOpen) {
                 for (PedInstance *foundPed : found_peds) {
-                    foundPed->hold_on_.wayFree = 0;
+                    foundPed->unblockPath();
                 }
                 for (PedInstance *foundPedMid : found_peds_mid) {
-                    foundPedMid->hold_on_.wayFree = 0;
+                    foundPedMid->unblockPath();
                 }
             } else {
-                for (PedInstance *pPed : found_peds) {
-                    pPed->hold_on_.wayFree = 2;
-                    pPed->hold_on_.tilex = x;
-                    pPed->hold_on_.tiley = y;
-                    if (orientation_ == kStaticOrientation1) {
-                        pPed->hold_on_.xadj = 1;
-                        pPed->hold_on_.yadj = 0;
-                    } else if (orientation_ == kStaticOrientation2) {
-                        pPed->hold_on_.xadj = 0;
-                        pPed->hold_on_.yadj = 1;
+                {
+                    int xadj = (orientation_ == kStaticOrientationNS) ? 1 : 0;
+                    int yadj = (orientation_ == kStaticOrientationEW) ? 1 : 0;
+                    for (PedInstance *pFoundPed : found_peds) {
+                        pFoundPed->blockPathWith(this, true, x, y, z, xadj, yadj);
                     }
-                    pPed->hold_on_.tilez = z;
-                    pPed->hold_on_.pathBlocker = this;
                 }
-                for (PedInstance *pPed : found_peds_mid) {
+                for (PedInstance *pFoundPedMid : found_peds_mid) {
                     DamageToInflict d;
                     d.dtype = kDmgTypeCollision;
                     d.d_owner = NULL;
                     d.dvalue = 1024;
                     d.ddir = -1;
-                    pPed->handleHit(d);
+                    pFoundPedMid->handleHit(d);
                 }
             }
             break;
-        case Static::kStateDoorClosed:
-            if (orientation_ == kStaticOrientation1) {
-                i = &rel_inc;
-                j = &inc_rel;
+        }
+        case Static::kStateDoorClosed: {
+            if (orientation_ == kStaticOrientationNS) {
+                pActiveOffset = &offsetY;
+                pFixedOffset = &offsetX;
                 sign = 1;
-            } else if (orientation_ == kStaticOrientation2) {
-                i = &inc_rel;
-                j = &rel_inc;
+            } else if (orientation_ == kStaticOrientationEW) {
+                pActiveOffset = &offsetX;
+                pFixedOffset = &offsetY;
                 sign = -1;
             }
-            assert(i != 0 && j != 0);
-            *j = -1 * sign;
-            *i = -2;
-            aNature = MapObject::kNatureVehicle; si = 0;
-            pVehicle = dynamic_cast<ShootableMovableMapObject *>
-                            (pMission->findObjectWithNatureAtPos(x + inc_rel,
-                                                                y + rel_inc,z, aNature, &si));
-            if (pVehicle) {
-                if (!found) {
-                    state_ = Static::kStateDoorOpening;
-                    playAnimation(openingAnim_);
-                    setExcludedFromBlockers(false);
-                    found = true;
-                }
-                pVehicle->hold_on_.wayFree = 1;
-                pVehicle->hold_on_.pathBlocker = this;
+            assert(pActiveOffset != nullptr && pFixedOffset != nullptr);
+            *pFixedOffset = static_cast<char>(-1 * sign);
+            *pActiveOffset = -2;
+            for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                if (obj->nature() != MapObject::kNatureVehicle) continue;
+                auto *pVehicle = static_cast<ShootableMovableMapObject *>(obj);
+                if (!found) { setStateTo(Static::kStateDoorOpening); found = true; }
+                pVehicle->blockPathWith(this);
+                break;
             }
-            *j = 1 * sign;
-            *i = 2;
-            aNature = MapObject::kNatureVehicle; si = 0;
-            pVehicle = dynamic_cast<ShootableMovableMapObject *>
-                            (pMission->findObjectWithNatureAtPos(x + inc_rel,
-                                                                y + rel_inc,z, aNature, &si));
-            if (pVehicle) {
-                if (!found) {
-                    state_ = Static::kStateDoorOpening;
-                    playAnimation(openingAnim_);
-                    setExcludedFromBlockers(false);
-                    found = true;
-                }
-                pVehicle->hold_on_.wayFree = 1;
-                pVehicle->hold_on_.pathBlocker = this;
+            *pFixedOffset = static_cast<char>(1 * sign);
+            *pActiveOffset = 2;
+            for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                if (obj->nature() != MapObject::kNatureVehicle) continue;
+                auto *pVehicle = static_cast<ShootableMovableMapObject *>(obj);
+                if (!found) { setStateTo(Static::kStateDoorOpening); found = true; }
+                pVehicle->blockPathWith(this);
+                break;
             }
-            *j = -1;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds.push_back(pPed);
-                        if (!found && pPed->hasAccessCard()) {
-                            state_ = Static::kStateDoorOpening;
-                            playAnimation(openingAnim_);
-                            setExcludedFromBlockers(false);
-                            found = true;
-                        }
+            *pFixedOffset = -1;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds.push_back(pPed);
+                    if (!found && pPed->hasAccessCard()) {
+                        setStateTo(Static::kStateDoorOpening);
+                        found = true;
                     }
-                } while (pPed);
-            }
-            *j = 1;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds.push_back(pPed);
-                        if (!found && pPed->hasAccessCard()) {
-                            state_ = Static::kStateDoorOpening;
-                            playAnimation(openingAnim_);
-                            setExcludedFromBlockers(false);
-                            found = true;
-                        }
-                    }
-                } while (pPed);
-            }
-            set_wayFree = state_ == Static::kStateDoorOpening ? 1 : 2;
-            for (PedInstance *pPed : found_peds) {
-                pPed->hold_on_.wayFree = set_wayFree;
-                pPed->hold_on_.tilex = x;
-                pPed->hold_on_.tiley = y;
-                if (orientation_ == kStaticOrientation1) {
-                    pPed->hold_on_.xadj = 1;
-                    pPed->hold_on_.yadj = 0;
-                } else if (orientation_ == kStaticOrientation2) {
-                    pPed->hold_on_.xadj = 0;
-                    pPed->hold_on_.yadj = 1;
                 }
-                pPed->hold_on_.tilez = z;
-                pPed->hold_on_.pathBlocker = this;
+            }
+            *pFixedOffset = 1;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds.push_back(pPed);
+                    if (!found && pPed->hasAccessCard()) {
+                        setStateTo(Static::kStateDoorOpening);
+                        found = true;
+                    }
+                }
+            }
+            terminatePath = (state_ != Static::kStateDoorOpening);
+            {
+                int xadj = (orientation_ == kStaticOrientationNS) ? 1 : 0;
+                int yadj = (orientation_ == kStaticOrientationEW) ? 1 : 0;
+                for (PedInstance *pFoundPed : found_peds) {
+                    pFoundPed->blockPathWith(this, terminatePath, x, y, z, xadj, yadj);
+                }
             }
             break;
-        
-        case Static::kStateDoorOpening:
-            if (orientation_ == kStaticOrientation1) {
-                i = &rel_inc;
-                j = &inc_rel;
+        }
+        case Static::kStateDoorOpening: {
+            if (orientation_ == kStaticOrientationNS) {
+                pActiveOffset = &offsetY;
+                pFixedOffset = &offsetX;
                 sign = 1;
-            } else if (orientation_ == kStaticOrientation2) {
-                i = &inc_rel;
-                j = &rel_inc;
+            } else if (orientation_ == kStaticOrientationEW) {
+                pActiveOffset = &offsetX;
+                pFixedOffset = &offsetY;
                 sign = -1;
             }
-            assert(i != 0 && j != 0);
-            *j = -1 * sign;
-            *i = -2;
-            set_wayFree = state_ == Static::kStateDoorOpening ? 1 : 2;
-            aNature = MapObject::kNatureVehicle; si = 0;
-            pVehicle = dynamic_cast<ShootableMovableMapObject *>
-                    (pMission->findObjectWithNatureAtPos(x + inc_rel,
-                y + rel_inc,z, aNature, &si));
-            if (pVehicle) {
-                pVehicle->hold_on_.wayFree = 1;
-                pVehicle->hold_on_.pathBlocker = this;
+            assert(pActiveOffset != nullptr && pFixedOffset != nullptr);
+            *pFixedOffset = static_cast<char>(-1 * sign);
+            *pActiveOffset = -2;
+            terminatePath = (state_ != Static::kStateDoorOpening);
+            for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                if (obj->nature() != MapObject::kNatureVehicle) continue;
+                auto *pVehicle = static_cast<ShootableMovableMapObject *>(obj);
+                pVehicle->blockPathWith(this);
+                break;
             }
-            *j = 1 * sign;
-            *i = 2;
-            aNature = MapObject::kNatureVehicle; si = 0;
-            pVehicle = dynamic_cast<ShootableMovableMapObject *>
-                    (pMission->findObjectWithNatureAtPos(x + inc_rel,
-                y + rel_inc,z, aNature, &si));
-            if (pVehicle) {
-                pVehicle->hold_on_.wayFree = 1;
-                pVehicle->hold_on_.pathBlocker = this;
+            *pFixedOffset = static_cast<char>(1 * sign);
+            *pActiveOffset = 2;
+            for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetX, y + offsetY, z))) {
+                if (obj->nature() != MapObject::kNatureVehicle) continue;
+                auto *pVehicle = static_cast<ShootableMovableMapObject *>(obj);
+                pVehicle->blockPathWith(this);
+                break;
             }
-            *j = -1;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds.push_back(pPed);
-                    }
-                } while (pPed);
-            }
-            *j = 1;
-            for (*i = -1; *i <= 1; (*i)++ ) {
-                aNature = MapObject::kNaturePed; si = 0;
-                do {
-                    pPed = (PedInstance *)(pMission->findObjectWithNatureAtPos(x + rel_inc,
-                        y + inc_rel, z, aNature, &si));
-                    if (pPed) {
-                        found_peds.push_back(pPed);
-                    }
-                } while (pPed);
-            }
-            for (PedInstance *pPed : found_peds) {
-                pPed->hold_on_.wayFree = set_wayFree;
-                pPed->hold_on_.tilex = x;
-                pPed->hold_on_.tiley = y;
-                if (orientation_ == kStaticOrientation1) {
-                    pPed->hold_on_.xadj = 1;
-                    pPed->hold_on_.yadj = 0;
-                } else if (orientation_ == kStaticOrientation2) {
-                    pPed->hold_on_.xadj = 0;
-                    pPed->hold_on_.yadj = 1;
+            *pFixedOffset = -1;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds.push_back(pPed);
                 }
-                pPed->hold_on_.tilez = z;
-                pPed->hold_on_.pathBlocker = this;
             }
+            *pFixedOffset = 1;
+            for (*pActiveOffset = -1; *pActiveOffset <= 1; (*pActiveOffset)++) {
+                for (MapObject *obj : pMission->getObjectsAtTile(TilePoint(x + offsetY, y + offsetX, z))) {
+                    if (obj->nature() != MapObject::kNaturePed) continue;
+                    auto *pPed = static_cast<PedInstance *>(obj);
+                    found_peds.push_back(pPed);
+                }
+            }
+            {
+                int xadj = (orientation_ == kStaticOrientationNS) ? 1 : 0;
+                int yadj = (orientation_ == kStaticOrientationEW) ? 1 : 0;
+                for (PedInstance *pFoundPed : found_peds) {
+                    pFoundPed->blockPathWith(this, terminatePath, x, y, z, xadj, yadj);
+                }
+            }
+            break;
+        }
+        default:
             break;
     }
 }
     
 void LargeDoor::handleAnimationEnded() {
     if (animationPlayer_->isCurrentAnimation(closingAnim_)) {
-        state_ = Static::kStateDoorClosed;
-        setExcludedFromBlockers(false);
+        setStateTo(Static::kStateDoorClosed);
     } else if (animationPlayer_->isCurrentAnimation(openingAnim_)) {
-        state_ = Static::kStateDoorOpen;
-        setExcludedFromBlockers(true);
+        setStateTo(Static::kStateDoorOpen);
     }
-}
-
-
-bool LargeDoor::isPathBlocker() {
-    return state_ != Static::kStateDoorOpen;
 }
 
 
@@ -829,7 +740,7 @@ void Tree::handleHit(DamageToInflict &d) {
         decreaseHealth(d.dvalue);
         if (isDead()) {
             animationPlayer_->play(burningAnim_);
-            setExcludedFromBlockers(true);
+            deactivateBlocking();
         }
     }
 }
@@ -877,7 +788,7 @@ void WindowObj::handleHit(DamageToInflict &d) {
         (d.dtype == kDmgTypeBullet || d.dtype == kDmgTypeExplosion)) {
         decreaseHealth(d.dvalue);
         if (isDead()) {
-            setExcludedFromBlockers(true);
+            deactivateBlocking();
             playAnimation(breakingAnim_);
         }
     }
@@ -912,7 +823,7 @@ NeonSign::NeonSign(uint16_t anId, Map *pMap, uint16_t anim, uint16_t currentFram
         Static(anId, pMap, Static::smt_NeonSign) {
     uint16_t animation = animationPlayer_->addAnimation(anim, fs_eng::kAnimationModeLoop);
     animationPlayer_->play(animation, g_SpriteMgr.getFrameFromFrameIndx(currentFrame));
-    setExcludedFromBlockers(true);
+    deactivateBlocking();
     setSize(32, 1, 48);
 }
 
@@ -982,21 +893,23 @@ void Semaphore::handleHit(DamageToInflict &d) {
         decreaseHealth(d.dvalue);
         if (isDead()) {
             animOffset_ = kSemaphoreDamagedOffset;
-            // To make this thing reach the ground need to get solid surface 0x0F
-            Mission * pMission = g_missionCtrl.mission();
-            int z = pos_.tz;
-            int indx = pos_.tx + pos_.ty * pMission->mmax_x_ + pos_.tz * pMission->mmax_m_xy;
+            // When the semaphore is dead, it falls on the ground
+            // In this case we use elapsed_left_bigger as the distance to the ground
+            // to animate the falling of the semaphore
             elapsed_left_bigger_ = 0;
-            while (z != 0) {
-                z--;
-                indx -= pMission->mmax_m_xy;
-                int twd = pMission->mtsurfaces_[indx];
-                if (twd == 0x0F) {
-                    elapsed_left_bigger_ = (pos_.tz - z) * 128 + pos_.oz;
+            TilePoint groundPoint = pos_;
+
+            // look for the first tile below that is a ground
+            while (groundPoint.tz >= 0) {
+                groundPoint.tz--;
+                if (pMap_->getTileAt(groundPoint)->isRoadMark()) {
+                    elapsed_left_bigger_ = (pos_.tz - groundPoint.tz - 1) * 128 + pos_.oz;
                     break;
                 }
             }
-            setExcludedFromBlockers(true);
+            
+            
+            deactivateBlocking();
         }
     }
 }
@@ -1006,7 +919,7 @@ void Semaphore::draw(const Point2D &screenPos) {
 }
 
 AnimWindow::AnimWindow(uint16_t anId, Map *pMap, uint16_t anim) : Static(anId, pMap, smt_AnimatedWindow) {
-    setExcludedFromBlockers(true);
+    deactivateBlocking();
     //setFramesPerSec(4);
     animLigthOff_ = animationPlayer_->addAnimation(anim);
     animLigthSwitching_ = animationPlayer_->addAnimation(anim + 2);

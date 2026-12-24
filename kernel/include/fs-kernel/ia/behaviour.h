@@ -50,7 +50,7 @@ public:
         kBehvEvtPersuadotronActivated,
         //! An agent has deactivated his Persuadotron
         kBehvEvtPersuadotronDeactivated,
-        //! An ped has been hit
+        //! A ped has been hit : the context is the ShootableMapObject that shot
         kBehvEvtHit,
         //! A ped has shown his weapon
         kBehvEvtWeaponOut,
@@ -62,6 +62,8 @@ public:
         kBehvEvtEnterVehicle,
         //! Car driver has been shot so he is ejected from the car
         kBehvEvtEjectedFromVehicle,
+        //! Another member of the tactical network has a new aggressor : the context is that member
+        kBehvEvtTeammateHit,
     };
 
     struct BehaviourEvent {
@@ -87,12 +89,24 @@ public:
     //! Destroy existing components and set given one as new one
     void replaceAllcomponentsBy(BehaviourComponent *pComp);
 
+    /*!
+     * @brief Returns the first component of the given type.
+     * @tparam T Type of the component
+     * @return The component, or nullptr if the behaviour has no component of that type
+     */
+    template <class T>
+    T *component() {
+        for (BehaviourComponent *pComp : compLst_) {
+            if (T *pFound = dynamic_cast<T *>(pComp)) {
+                return pFound;
+            }
+        }
+        return nullptr;
+    }
+
     virtual void execute(uint32_t elapsed, Mission *pMission);
 
     virtual void handleBehaviourEvent(BehaviourEventType evtType, void *pCtxt = NULL);
-
-    //! Alert this behaviour's hostile component (PlayerHostile or GuardArea) to a new enemy target
-    void alertToEnemy(PedInstance *pOwner, PedInstance *pTarget);
 protected:
     void destroyComponents();
 protected:
@@ -212,8 +226,8 @@ class PanicComponent : public BehaviourComponent {
 public:
     //! Range for looking for armed ped
     static const int kScoutDistance;
-    //! Base escape distance — scaled by perception in runAway()
-    static const int kBaseDistanceToRun;
+    //! The distance a panicking ped walks before calming down
+    static const int kDistanceToRun;
 
     PanicComponent();
 
@@ -227,7 +241,7 @@ private:
     void  runAway(PedInstance *pPed);
 private:
     /*!
-     * Status of panic behaviour.
+     * Status of police behaviour.
      */
     enum PanicStatus {
         //! Default status : not panicking
@@ -291,111 +305,121 @@ private:
 };
 
 /*!
- * Defensive behaviour for player agents.
- * Each scan period, checks for nearby armed hostile peds within a
- * Perception-scaled radius. If the agent already has a weapon drawn,
- * fires at the closest threat without moving.
- * Agents never auto-equip weapons and never move toward threats.
- */
-class AgentDefenseBehaviourComponent : public BehaviourComponent {
-public:
-    AgentDefenseBehaviourComponent();
-
-    void execute(const Behaviour::BehaviourParam &param) override;
-
-private:
-    //! Base detection range (same as other scout distances)
-    static const int kBaseDefenseRange;
-
-    //! Find the nearest armed hostile ped within the given range
-    PedInstance * findNearestArmedHostile(Mission *pMission, PedInstance *pPed, int range);
-
-    /*! Timer to throttle the hostile scan to avoid scanning every frame.*/
-    fs_utl::Timer scoutTimer_;
-    /*! The ped currently being engaged, checked every frame for death.*/
-    PedInstance *pTarget_;
-};
-
-/*!
- * This behaviour is for peds that fight only player's agents.
+ * This behaviour is for guards and enemy agents, who fight the player's agents
+ * and the peds persuaded by the player.
+ * The ped scans for threats at its scan interval and engages the first of its
+ * tracked threats. It keeps its target as long as the target is tracked.
+ * When a threat hits it, the shooter becomes its aggressor and the ped
+ * chooses its target again among its updated tracked threats.
+ * When it tracks no threat anymore, it finishes its shot, puts its weapon away
+ * and goes back to its default actions.
+ * In a vehicle, it neither scans nor fires, and a hit makes no aggressor.
  */
 class PlayerHostileBehaviourComponent : public BehaviourComponent {
 public:
-    //! Range within which allies are alerted when this ped spots an enemy
-    static const int kAllyAlertRange;
-    //! Maximum detection range
-    static const int kMaxIntelRange;
-
     PlayerHostileBehaviourComponent();
 
     void execute(const Behaviour::BehaviourParam &param) override;
 
     void handleBehaviourEvent(const Behaviour::BehaviourEvent &event) override;
 
-    //! Force this component to engage pTarget immediately (called by ally alerting)
-    void alertToEnemy(PedInstance *pOwner, PedInstance *pTarget);
+    /*!
+     * @brief Returns the threat the owner engages.
+     * @return The target, or nullptr if the owner engages no one
+     */
+    PedInstance *target() const { return pTarget_; }
 
 private:
-    //! Find a visible player agent within perception-scaled range with LOS check
-    PedInstance * findVisiblePlayerAgent(Mission *pMission, PedInstance *pPed);
-    void followAndShootTarget(PedInstance *pPed, PedInstance *pArmedGuy);
-    //! Alert nearby allies of the same group to engage pTarget
-    void alertNearbyAllies(Mission *pMission, PedInstance *pPed, PedInstance *pTarget);
-    //! Compute effective detection range based on weapon and perception IPA
-    int computeDetectionRange(PedInstance *pPed);
+    //! Records the shooter as a threat or an aggressor, then chooses the target again
+    void handleHitBy(PedInstance *pPed, PedInstance *pShooter);
+    //! Makes the ped follow and shoot at the given target
+    void engage(PedInstance *pPed, PedInstance *pTarget);
+    //! Makes the ped finish its shot before going back to its default actions
+    void disengage(PedInstance *pPed);
+    //! Makes the ped put its weapon away and resume its default actions at once
+    void resumeDefaultActions(PedInstance *pPed);
 
+private:
    /*!
      * Status for behavior.
      */
     enum PlayerHostileStatus {
-        //! Default status : ped execute default actions
+        //! Default status : ped executes default actions
         kHostileStatusDefault,
-        //! The owner has found a target : so he follows it and shoot when nearby
-        kHostileStatusFollowAndShoot,
-        //! When target is dead, wait some time
-        kHostileStatusPendingEndFollow,
-        //! after waiting, check if ped go back to default
-        kHostileStatusCheckForDefault
+        //! The owner has a target : it follows it and shoots when nearby
+        kHostileStatusEngaging,
+        //! The owner tracks no threat anymore : it finishes its shot
+        kHostileStatusDisengaging,
+        //! The last shot is over : the owner puts its weapon away and resumes its default actions
+        kHostileStatusShotFinished
     };
 
     PlayerHostileStatus status_;
-    /*! This timer throttles the enemy scan to avoid checking every frame.*/
-    fs_utl::Timer scoutTimer_;
     /*! The ped that the owner has targeted and potentially is shooting at.*/
     PedInstance *pTarget_;
 };
 
 /*!
- * Guard area behaviour: enemy stays in place and shoots at visible threats.
+ * This behaviour is for the player's agents, who act on their own according to
+ * their autonomy tier.
+ * The agent scans for threats at its scan interval, and a threat that hits it
+ * becomes its aggressor, whatever its tier.
+ * - At tier 0, it never acts on its own.
+ * - At tier 1, it fires back at its aggressor, only if it already holds a loaded
+ *   shooting weapon and its aggressor is within that weapon's range. It aims
+ *   before firing, never draws a weapon and never approaches: when its aggressor
+ *   is out of range, it waits.
+ * - At tier 2 and above, with tracked threats and nothing or an empty weapon in
+ *   hand, it first draws its best loaded weapon. It never swaps a loaded weapon or
+ *   an item that does not shoot: holding a Persuadotron, it does not fire. It
+ *   fires at the first tracked threat within the range of its weapon, and keeps
+ *   that target while it stays tracked and in range and the agent is not hit.
+ *   It never approaches: when no tracked threat is in range, it waits.
+ *   Tier 3 behaves like tier 2.
+ * In a vehicle, it neither scans nor fires on its own at any tier, and a hit makes
+ * no aggressor.
+ * A member of the tactical network covers the other members: when one of them gets
+ * an aggressor, the agent sorts its tracked threats again at once, giving priority
+ * to that aggressor if within its detection range, and, at tier 2 and above and
+ * carrying out no order, chooses its target again as when it is hit itself. A new
+ * target needs a new aim; an unchanged target keeps its aim.
+ * Members also spread their fire: at tier 2 and above, a member choosing a new target
+ * takes a priority threat (its aggressor within perception range or another member's
+ * aggressor) at once, otherwise the first threat in range that no other member has as
+ * its autonomous target, otherwise the first threat in range. A member's own current
+ * target never counts as engaged by the others.
  */
-class GuardAreaBehaviourComponent : public BehaviourComponent {
+class PlayerAgentBehaviourComponent : public BehaviourComponent {
 public:
-    GuardAreaBehaviourComponent();
+    PlayerAgentBehaviourComponent();
 
     void execute(const Behaviour::BehaviourParam &param) override;
 
     void handleBehaviourEvent(const Behaviour::BehaviourEvent &event) override;
 
-    //! Force this component to engage pTarget immediately (called by ally alerting)
-    void alertToEnemy(PedInstance *pOwner, PedInstance *pTarget);
+    /*!
+     * @brief Returns the threat the owner fires at on its own.
+     * @return The target, or nullptr if the owner fires at no one
+     */
+    PedInstance *target() const { return pTarget_; }
 
 private:
-    //! Find a visible enemy within perception-scaled range
-    PedInstance * findVisibleEnemy(Mission *pMission, PedInstance *pPed);
-    //! Compute detection range based on weapon and perception
-    int computeDetectionRange(PedInstance *pPed);
+    //! Returns the threat the owner should fire at on its own, or nullptr.
+    //! At tier 2 and above, keepTarget keeps the current target while it is tracked and in range
+    PedInstance *chooseTarget(PedInstance *pPed, bool keepTarget);
+    //! Engages the chosen target, or disengages: returns true if the target has changed
+    bool updateTarget(PedInstance *pPed, bool keepTarget);
+    //! Makes the owner aim and fire at the given target, without approaching it
+    void engage(PedInstance *pPed, PedInstance *pTarget);
+    //! Makes the owner stop firing on its own once its shot is over
+    void disengage(PedInstance *pPed);
+    //! Sets the aggressor of the owner and warns the other members of the tactical network
+    void setAggressorAndWarnNetwork(PedInstance *pPed, PedInstance *pShooter);
+    //! Covers another member of the tactical network that has a new aggressor
+    void coverTeammate(PedInstance *pPed);
 
-    enum GuardAreaStatus {
-        //! Default: scanning for enemies
-        kGuardStatusDefault,
-        //! Actively shooting at a target (stationary)
-        kGuardStatusShooting,
-        //! Target dead or lost, brief pause before re-scanning
-        kGuardStatusPendingRescan
-    };
-
-    GuardAreaStatus status_;
-    fs_utl::Timer scoutTimer_;
+private:
+    /*! The ped that the owner fires at on its own, or nullptr.*/
     PedInstance *pTarget_;
 };
 

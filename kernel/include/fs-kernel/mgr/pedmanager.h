@@ -42,11 +42,17 @@ public:
     virtual ~PedManager() {}
 
     PedInstance *loadInstance(const LevelData::People & ped_data, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId);
+    //! Initialize the groups and the behaviour of the ped according to its type
+    void initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId);
+    /*!
+     * @brief Returns the default max speed for a given type of Ped.
+     * @param type The type of ped
+     * @return The max speed, 0 for an unknown type
+     */
+    int getDefaultSpeed(PedInstance::PedType type);
 protected:
     //! Return the pedtype from the value in data    
     PedInstance::PedType getTypeFromValue(uint8_t value);
-    //! Get default max speed for a given type of Ped
-    int getDefaultSpeed(PedInstance::PedType type);
     //! Initialize the ped instance as our agent
     void initOurAgent(Agent *p_agent, unsigned int obj_group_id, PedInstance *pPed);
     //! Initialize the ped instance as an enemy agent

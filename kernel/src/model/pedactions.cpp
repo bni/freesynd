@@ -2,7 +2,7 @@
  *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2012  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2013, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -31,7 +31,7 @@ namespace fs_knl {
  */
 bool PedInstance::canTakeAction(Action::ActionType type) {
     if (type == Action::kActTypeHit) {
-        if (isAlive() && !isState(pa_smHit)) {
+        if (isAlive() && !isState(kPedActionStateHit)) {
             return true;
         }
     }
@@ -61,25 +61,41 @@ bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
             } else {
                 bool warnBehaviour = currentAction_->warnBehaviour();
                 Action::ActionType actionType = currentAction_->type();
+                bool blockingFailure = currentAction_->hasFailed() && currentAction_->isBlocking();
                 // current action is finished : go to next one
                 MovementAction *pNext = currentAction_->next();
 
                 if (currentAction_->source() == Action::kActionNotScripted) {
                     currentAction_->removeAndJoinChain();
                     delete currentAction_;
-                    currentAction_ = NULL;
                 }
+                currentAction_ = nullptr;
 
                 if (warnBehaviour) {
                     behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtActionEnded, &actionType);
                 }
 
-                // If next action was suspended, resume it
-                if (pNext != NULL && pNext->isSuspended()) {
-                    pNext->resume(pMission, this);
-                }
+                if (blockingFailure) {
+                    // The action that just failed is blocking: don't unroll the rest of
+                    // the chain. Scripted actions are kept (they'll be replayed on the
+                    // next resetActions()); non-scripted ones are freed to avoid leaks.
+                    LOG(Log::k_FLG_GAME, "PedInstance","executeAction", ("Blocking action failed for ped %d", id()))
+                    while (pNext != nullptr) {
+                        MovementAction *pFollowing = pNext->next();
+                        if (pNext->source() == Action::kActionNotScripted) {
+                            pNext->removeAndJoinChain();
+                            delete pNext;
+                        }
+                        pNext = pFollowing;
+                    }
+                } else {
+                    // If next action was suspended, resume it
+                    if (pNext != NULL && pNext->isSuspended()) {
+                        pNext->resume(pMission, this);
+                    }
 
-                currentAction_ = pNext;
+                    currentAction_ = pNext;
+                }
             }
         } else if (currentAction_->type() == Action::kActTypeReset) {
             ResetScriptedAction *pReset = static_cast<ResetScriptedAction *>(currentAction_);
@@ -266,12 +282,21 @@ void PedInstance::destroyAllActions(bool includeScripted) {
  */
 void PedInstance::destroyUseWeaponAction() {
     if (pUseWeaponAction_ != NULL) {
-        // Ensure firing animation is stopped before the action is deleted,
-        // since leaveState() is normally called inside the action's stop()/execute() flow.
-        leaveState(pa_smFiring);
         delete pUseWeaponAction_;
         pUseWeaponAction_ = NULL;
     }
+}
+
+bool PedInstance::isCarryingOutOrder() {
+    for (MovementAction *pAction = currentAction_; pAction != nullptr; pAction = pAction->next()) {
+        // A hit and the switch to scripted actions are not given by an order
+        if (pAction->source() == Action::kActionNotScripted &&
+                pAction->type() != Action::kActTypeHit && pAction->type() != Action::kActTypeReset) {
+            return true;
+        }
+    }
+    // Using a weapon is an order, unless the ped fires on its own
+    return pUseWeaponAction_ != nullptr && !isFiringAutonomously();
 }
 
 /*!
@@ -439,23 +464,32 @@ void PedInstance::insertHitAction(DamageToInflict &d) {
 /*!
  * Adds an action of shooting at something/somewhere.
  * Also adds a shooting action for persuaded if this is an agent.
- * \param aimedPt Where the ped must shoot
+ * \param aimedLocW Where the ped must shoot
+ * \param kind Kind of the shot, which sets the delay before the next one
+ * An ordered shot takes over an autonomous shot in progress, which then fires no new shot.
  * \return kShootActionNotAdded if no action (see canAddUseWeaponAction()),
  *
  */
-uint8 PedInstance::addActionShootAt(const WorldPoint &aimedLocW) {
+uint8_t PedInstance::addActionShootAt(const WorldPoint &aimedLocW, ShotKind kind) {
+    if (kind == kShotOrdered && isFiringAutonomously()) {
+        // A player's order to fire interrupts autonomous fire at once: the shot fired
+        // on its own becomes an ordered one, and the weapon still has to reload
+        static_cast<ShootAction *>(pUseWeaponAction_)->becomeOrdered(this);
+        return ShootAction::kShootActionNotAdded;
+    }
+
     if (canAddUseWeaponAction()) {
-        uint8 res;
+        uint8_t res;
         // adds precision to the shoot
         WorldPoint adjAimedLocW = aimedLocW;
         WeaponInstance *pWeapon = selectedWeapon();
         adjustAimedPtWithRangeAndAccuracy(pWeapon->getClass(), &adjAimedLocW);
 
         if (pWeapon->getClass()->isAutomatic()) {
-            pUseWeaponAction_ = new AutomaticShootAction(adjAimedLocW, pWeapon);
+            pUseWeaponAction_ = new AutomaticShootAction(adjAimedLocW, pWeapon, kind);
             res = ShootAction::kShootActionAutomaticShoot;
         } else {
-            pUseWeaponAction_ = new ShootAction(adjAimedLocW, pWeapon);
+            pUseWeaponAction_ = new ShootAction(adjAimedLocW, pWeapon, kind);
             res = ShootAction::kShootActionSingleShoot;
         }
 

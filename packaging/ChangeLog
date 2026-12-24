@@ -1,3 +1,26 @@
+freesynd (0.10) unstable; urgency=low
+  [ Added ]
+  * Car stops before other cars or peds crossing roads. Closes: #53
+  * Using Tracy for application profiling
+  * Double pressing on a selection key centers the screen on the agent. Closes: #56
+  * Implemented bonus of mods eyes (accuracy), chest (damage), arms (weight) and legs (speed). Closes: #49
+  * IPA impact is now fully available for all capacities. Closes: #46
+  * Editor : New menu to display a mission and infos on tiles and objects
+  * Editor : Tiles can be displayed in Animation and Tiles menu
+  [ Changed ]
+  * Cars now uses A* algorithm for finding path for better results
+  [ Fixed ]
+  * Patched some wrong coordinates in mission Far East
+  * Patched some wrong coordinates in mission Iraq. Closes: #73
+  * Disabled friendly fire. Closes: #69
+  * Enemy walking animation freeze when shooting. Closes: #78
+  * Automatic shooting is now limited in time. Closes: #74
+  * Failing action can now block the scripted actions. Closes: #75
+  [ Removed ]
+  * 
+
+ -- Benoit Blancard <benblan@users.sourceforge.net>  <date-to-complete>
+
 freesynd (0.9) unstable; urgency=low
   [ Added ]
   * Display routines for Freesynd now use hardware acceleration through textures. Closes: #37

@@ -2,7 +2,7 @@
  *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2013  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2013, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -25,6 +25,7 @@
 #include "fs-utils/misc/timer.h"
 #include "fs-kernel/model/path.h"
 #include "fs-kernel/model/static.h"
+#include "fs-kernel/model/pedactionstate.h"
 
 namespace fs_knl {
 
@@ -34,6 +35,16 @@ class WeaponInstance;
 class Vehicle;
 class GenericCar;
 class TrainHead;
+
+/*!
+ * @brief Tells who decided a shot, which sets the delay before the next one.
+ */
+enum ShotKind {
+    //! A player agent fires on the player's order: ordered reaction delay
+    kShotOrdered,
+    //! A ped fires on its own: autonomous reaction delay
+    kShotAutonomous
+};
 
 /*!
  * The Action class is an abstract class representing an action that a ped can do
@@ -76,6 +87,8 @@ public:
         kActTypeWalk,
         //! Wait to shoot action
         kActTypeWaitShoot,
+        //! Aiming before an autonomous shot
+        kActTypeAim,
         kActTypeWait,
         //! Action of following a ped to shoot at it
         kActTypeFollowToShoot,
@@ -126,13 +139,19 @@ public:
     bool isWaitingForAnimation() { return status_ == kActStatusWaitForAnim; }
     //! Returns true if action has succeeded or failed
     bool isFinished() { return status_ == kActStatusSucceeded || status_ == kActStatusFailed; }
+    //! Returns true if action has failed
+    bool hasFailed() { return status_ == kActStatusFailed; }
 
     //! Sets the status to Running
     void setRunning() { status_ = kActStatusRunning; }
-    //! Sets the status to WaitForTime
-    void setWaitingForTime() { status_ = kActStatusWaitForTime; }
+    //! Sets the status to WaitForTime and (re)starts the wait timer
+    //! \param timeToWait Duration (ms) to wait before the action can complete
+    void waitForTime(uint32_t timeToWait) {
+        timeToWaitTimer_.reset(timeToWait);
+        status_ = kActStatusWaitForTime;
+    }
     //! Sets the status to WaitForAnimation
-    void setWaitingForAnimation() { status_ = kActStatusWaitForAnim; }
+    void waitForAnimation() { status_ = kActStatusWaitForAnim; }
     //! Sets the status to Succeeded
     void setSucceeded() { status_ = kActStatusSucceeded; }
     //! Sets the status to Failed
@@ -147,6 +166,8 @@ protected:
     ActionSource source_;
     /*! This is the status of the action.*/
     ActionStatus status_;
+    /*! Timer used when status is kActStatusWaitForTime.*/
+    fs_utl::Timer timeToWaitTimer_;
 };
 
 /*!
@@ -164,7 +185,8 @@ protected:
 class MovementAction : public Action {
 public:
     //! Constructor for the class
-    MovementAction(ActionType type, bool isExclusive = false, bool canExecVehicle = false);
+    MovementAction(ActionType type, bool isExclusive = false, bool canExecVehicle = false,
+            bool blocking = false);
     //! Destructor of the class
     virtual ~MovementAction() { pNext_ = NULL; }
 
@@ -181,6 +203,11 @@ public:
     bool isExclusive() { return isExclusive_; }
     //! Returns true if the action can be executed while ped is in a vehicle
     bool canExecInVehicle() { return canExecInVehicle_; }
+
+    //! Returns true if a failure of this action must stop the rest of the chain
+    bool isBlocking() { return blocking_; }
+    //! Set if a failure of this action must stop the rest of the chain
+    void setBlocking(bool blocking) { blocking_ = blocking; }
 
     //! Returns true if Behaviour must be warned when action is finished
     bool warnBehaviour() { return warnBehaviour_; }
@@ -217,8 +244,10 @@ protected:
     bool isExclusive_;
     /*! This flag tells that the action can be executed when ped is in a vehicule.*/
     bool canExecInVehicle_;
+    /*! When this flag is set, a failure of this action stops the rest of the chain from executing.*/
+    bool blocking_;
     /*! Store the state the ped will have when executing the action.*/
-    uint32_t targetState_;
+    PedActionState targetState_;
     /*! Previous action in the chain.*/
     MovementAction *pPrevious_;
     /*! Next action in the chain.*/
@@ -383,7 +412,7 @@ protected:
 };
 
 /*!
- * This action is used for a policeman or enemy to follow a target and when
+ * This action is used for a policeman to follow a target and when
  * the target is in shooting range, the action is finished.
  * The shooting range is 2/3 of the currently selected weapon range.
  */
@@ -396,10 +425,9 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed);
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-protected:
-    //! Distance below which ped backs away
-    static const int kMeleeAvoidDistance;
+    void updateLastTargetPos();
 
+protected:
     /*! The ped to follow.*/
     PedInstance *pTarget_;
     /*! To keep track of target position and see if it has moved.*/
@@ -415,14 +443,14 @@ protected:
  */
 class PutdownWeaponAction : public MovementAction {
 public:
-    PutdownWeaponAction(uint8 weaponIdx);
+    PutdownWeaponAction(uint8_t weaponIdx);
 
 protected:
     void doStart(Mission *pMission, PedInstance *pPed);
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! Index of the weapon to drop in the ped's inventory.*/
-    uint8 weaponIdx_;
+    uint8_t weaponIdx_;
 };
 
 /*!
@@ -543,23 +571,107 @@ protected:
 };
 
 /*!
+ * This action is the aiming step before an autonomous shot.
+ * The ped stops, draws its best loaded weapon if it has none in hand and turns
+ * toward its target during the aiming delay: the shooter's aiming delay
+ * multiplied by the aiming factor of its weapon.
+ * Once the aim is taken, the action succeeds at once each time the chain of
+ * actions comes back to it, until the target changes or the ped loses its aim.
+ * The time of the aim is not advanced by the execution of the action but by
+ * elapse(), that the ped's behaviour calls at every game loop: the aim keeps
+ * running while a hit suspends the action.
+ * The action is not exclusive: the delay before the next shot of a previous
+ * shot keeps running during the aim.
+ */
+class AimAction : public MovementAction {
+public:
+    /*!
+     * @brief Constructor.
+     * @param pTarget The ped to aim at
+     */
+    AimAction(PedInstance *pTarget);
+
+    /*!
+     * @brief Sets the ped to aim at. A new aim is needed, even on the same ped.
+     * @param pTarget The ped to aim at
+     */
+    void setTarget(PedInstance *pTarget);
+    /*!
+     * @brief Makes the ped lose its aim: the next time the chain of actions
+     * comes back to this action, the ped aims again.
+     * An aim in progress is not affected.
+     */
+    void loseAim();
+    /*!
+     * @brief Tells whether the ped is aiming, the action being possibly suspended by a hit.
+     * @return True if the aim has started and its time has not run out yet
+     */
+    bool isAiming();
+    /*!
+     * @brief Advances the time of an aim in progress. The aim is taken as soon as
+     * its time runs out, even while a hit suspends the action.
+     * @param elapsed Time in milliseconds since the last game loop
+     */
+    void elapse(uint32_t elapsed);
+
+protected:
+    void doStart(Mission *pMission, PedInstance *pPed) override;
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+
+protected:
+    /*! The ped to aim at.*/
+    PedInstance *pTarget_;
+    /*! True when the aim on the target is taken.*/
+    bool aimTaken_;
+    /*! Duration of the current aim in milliseconds.*/
+    uint32_t aimingDelay_;
+    /*! Time spent aiming in milliseconds.*/
+    uint32_t aimingTime_;
+};
+
+/*!
  * This action is used to make peds other than the player's agent shoot.
  */
 class FireWeaponAction : public MovementAction {
 public:
-    FireWeaponAction(PedInstance *pPed);
+    /*!
+     * @brief Constructor.
+     * @param pTarget The ped to shoot at
+     * @param kind Kind of the shots fired, which sets the delay between two shots
+     */
+    FireWeaponAction(PedInstance *pTarget, ShotKind kind);
 
     void setTarget(PedInstance *pPed) { pTarget_ = pPed; }
-    //! Action cannot be suspended
-    bool suspend([[maybe_unused]] PedInstance *pPed) { return false; }
+    /*!
+     * @brief Suspends the action, unless a burst of an automatic weapon fired on
+     * the ped's own is in progress. Once the shot is fired, or when a player's order
+     * has taken the burst over, the action only waits for the delay before the next
+     * shot, which keeps running.
+     * @param pPed The ped executing the action
+     * @return True if the action is suspended
+     */
+    bool suspend(PedInstance *pPed) override;
+    /*!
+     * @brief Ends the burst of an automatic weapon in progress, if any.
+     * The delay before the next shot starts. A burst that a player's order has
+     * taken over goes on.
+     * @param pPed The ped executing the action
+     */
+    void stopBurst(PedInstance *pPed);
 protected:
     void doStart(Mission *pMission, PedInstance *pPed);
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
+    /*! Minimum duration (ms) of a single automatic-shooting burst.*/
+    static const int kMinAutomaticShootingTime;
+    /*! Maximum duration (ms) of a single automatic-shooting burst.*/
+    static const int kMaxAutomaticShootingTime;
     /*! The ped that is being shot at by the action owner.*/
     PedInstance *pTarget_;
     /*! tells if it is a single or automatic shot.*/
-    uint8 shootType_;
+    uint8_t shootType_;
+    /*! Kind of the shots fired.*/
+    ShotKind shotKind_;
 };
 
 /*!
@@ -605,6 +717,16 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed);
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+
+protected:
+    //! The different phase of being hit by bullet
+    enum RecoilPhase {
+        kRecoilPhaseRecoil,
+        kRecoilPhaseDying
+    };
+
+    //! Keep track of current phase
+    RecoilPhase phase_;
 };
 
 /*!
@@ -694,27 +816,47 @@ protected:
 class ShootAction : public UseWeaponAction {
 public:
     //! This constant is returned by Ped::addActionShootAt to indicate no action was added
-    static const uint8 kShootActionNotAdded;
+    static const uint8_t kShootActionNotAdded;
     //! This constant is returned by Ped::addActionShootAt to indicate that an AutomaticShootAction was added
-    static const uint8 kShootActionAutomaticShoot;
+    static const uint8_t kShootActionAutomaticShoot;
     //! This constant is returned by Ped::addActionShootAt to indicate that a ShootAction was added
-    static const uint8 kShootActionSingleShoot;
+    static const uint8_t kShootActionSingleShoot;
 
 public:
-    ShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon);
+    /*!
+     * @brief Constructor.
+     * @param aimedAt Where to shoot
+     * @param pWeapon The weapon to use
+     * @param kind Kind of the shot, which sets the delay before the next one
+     */
+    ShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind);
 
     //! Entry point to execute the action
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
     //! Update target position
     void setAimedAt(const WorldPoint &aimedAt);
+    /*!
+     * @brief Returns the kind of the shot.
+     * @return Ordered or autonomous
+     */
+    ShotKind kind() const { return kind_; }
+    /*!
+     * @brief Turns an autonomous shot into an ordered one, when a player's order
+     * takes it over. The delay before the next shot becomes the ordered one, the
+     * time already waited included.
+     * @param pShooter The ped firing the shot
+     */
+    virtual void becomeOrdered(PedInstance *pShooter);
 protected:
     //! Fills the ShotAttributes with values
     void fillDamageDesc(PedInstance *pShooter, WeaponInstance *pWeapon, DamageToInflict &dmg);
+    //! Returns the time before the shooter can shoot again, depending on the kind of shot
+    uint32_t timeBeforeNextShot(PedInstance *pShooter);
 protected:
     //! Where the player aimed with the mouse
     WorldPoint aimedAt_;
-    //! Time to wait between two shoot actions
-    int timeToWait_;
+    //! Kind of the shot
+    ShotKind kind_;
 };
 
 /*!
@@ -722,13 +864,31 @@ protected:
  */
 class AutomaticShootAction : public ShootAction {
 public:
-    AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon);
+    /*!
+     * @brief Constructor.
+     * @param aimedAt Where to shoot
+     * @param pWeapon The weapon to use
+     * @param kind Kind of the burst, which sets the delay before the next shot
+     */
+    AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind);
 
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-    void stop();
+    /*!
+     * @brief Stops shooting. If the action has not started yet, it stops
+     * right after its first shot.
+     */
+    void stop() override;
+    /*!
+     * @brief Turns an autonomous burst into an ordered one and ends it: the
+     * ordered delay before the next shot starts.
+     * @param pShooter The ped firing the burst
+     */
+    void becomeOrdered(PedInstance *pShooter) override;
 protected:
     /*! Fire rate.*/
     fs_utl::Timer fireRateTimer_;
+    //! True if stop was requested before the action started
+    bool stopRequested_;
 };
 
 /*!
@@ -740,9 +900,6 @@ public:
 
     //! Entry point to execute the action
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
-    //! Time to wait between two weapon actions
-    int timeToWait_;
 };
 
 /*!

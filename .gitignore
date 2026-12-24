@@ -16,5 +16,6 @@ freesynd.ini
 
 CMakeUserPresets.json
 .DS_Store
+CLAUDE.md
 
 /data/data

@@ -31,6 +31,7 @@ namespace fs_edit_menus {
     static const int kMenuIdSrchMis = 4;
     static const int kMenuIdListMis = 5;
     static const int kMenuIdAudio = 7;
+    static const int kMenuIdMissionEditor = 8;
 };
 
 #endif // EDITOR_EDITORMENUID_H_

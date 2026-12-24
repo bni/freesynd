@@ -2,7 +2,7 @@
  *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2012  Ryan Cocks <ryan@ryancocks.net>
- *   Copyright (C) 2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2025-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -26,8 +26,8 @@
 
 /*!
  * Stores the values for the Intelligence, Perception and
- * Adrenaline bars. Also calculates the multipliers to things
- * like speed that these give.
+ * Adrenaline bars. Also gives the intensity with which each level
+ * acts on the agent's capabilities.
  *
  * Each IPAStim tracks a few values and via the processTicks() method
  * these values will change over time as in the original Syndicate.
@@ -41,6 +41,9 @@ public:
         Intelligence
     };
 
+    //! Highest value of an IPA amount, in percent
+    static constexpr uint8_t kMaxAmount = 100;
+
     IPAStim(IPAType ipa_type, uint8_t amount = 50, uint8_t dependency = 50);
 
     IPAType type()   const { return ipa_type_; }
@@ -49,10 +52,17 @@ public:
     uint8_t dependency() const { return dependency_; }
     uint8_t effect()    const { return effect_; }
 
-    //! Return value varies from 0.5 to 2 and returns 1 for 'neutral' adrenaline.
-    float getMultiplier() const;
+    /*!
+     * @brief Returns the signed strength with which this IPA level acts on its capabilities.
+     * It depends only on the gap between amount and dependency: +1 brings a capability
+     * to its ceiling, 0 leaves it at its baseline and -1 brings it down to its floor.
+     * @return (amount - dependency) / 100, from -1 to +1
+     */
+    float intensity() const {
+        return static_cast<float>(amount_ - dependency_) / static_cast<float>(kMaxAmount);
+    }
 
-    //! We are using percentages, the original data files are using uint8 256 ranges
+    //! We are using percentages, the original data files are using uint8_t 256 ranges
     void setLevels256(int amount, int dependency, int effect)
     {
         setLevels(
@@ -61,6 +71,13 @@ public:
             (uint8_t)((float)effect/256.0*100.0)
         );
     }
+
+    /*!
+     * @brief Sets the factor applied to the timer periods while the amount is above dependency.
+     * Used by the mod linked to this IPA level to make a boost last longer.
+     * @param multiplier The hold multiplier (1 means no change)
+     */
+    void setHoldMultiplier(float multiplier) { holdMultiplier_ = multiplier; }
 
     void processTicks(uint32_t elapsed);
 
@@ -72,14 +89,6 @@ public:
 
 private:
     /*!
-     * @brief Indicate if IPA stimulation is boosting or reducing
-     */
-    enum IPADir {
-        kIPADirBoost,
-        kIPADirReduce
-    };
-
-    /*!
      * Note: this method takes percentages as arguments, use
      * setLevels256 to use the values from Syndicate's data files.
      * "effect" may not currently be used.
@@ -87,19 +96,18 @@ private:
     void setLevels(uint8_t amount, uint8_t dependency, uint8_t effect = 0);
 
     /*!
-     * Given a percentage returns that % of 1 to 2
-     * i.e. instead of 0 to 2
+     * @brief Returns the given period, extended by the hold multiplier while amount is above dependency.
+     * @param basePeriod The period in milliseconds without hold multiplier
+     * @return The period to use in milliseconds
      */
-    float part_of_two(int percentage) const {
-        return (((float)percentage)/100.0f) + 1.0f;
-    }
-
-    IPADir direction() const
-        { return amount_ - dependency_ >= 0 ? kIPADirBoost : kIPADirReduce; }
-
-    int getMagnitude() const;
+    uint32_t holdPeriod(uint32_t basePeriod) const;
 
 private:
+    //! Base period in milliseconds between two moves of the effect level
+    static constexpr uint32_t kEffectPeriod = 1000;
+    //! Base period in milliseconds between two moves of the dependency level
+    static constexpr uint32_t kDependencyPeriod = 4500;
+
     //! Used to select colors when rendering
     IPAType ipa_type_;
 
@@ -133,6 +141,8 @@ private:
     fs_utl::Timer effect_timer_;
     //! A timer to control the level of dependency
     fs_utl::Timer dependency_timer_;
+    //! Factor applied to the timer periods while amount is above dependency
+    float holdMultiplier_;
 };
 
 #endif

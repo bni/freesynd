@@ -60,8 +60,14 @@ protected:
     void handleClickOnWeaponSelector(Point2D point, int button);
     //! sets IPA level for defined agent, selector
     void setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
+    //! Applies an IPA bar amount to the agent, or to the whole selection if that agent is selected
+    void applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
     //! Handles the user's click on the map
-    void handleClickOnMap(Point2D point, int button);
+    void handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget, int button, bool ctrl);
+    //! Handles a mouse button pressed on the map, detecting Panic Mode
+    void handleMouseDownOnMap(Point2D point, int button);
+    //! Executes the pending map click if any
+    void flushPendingMapClick();
     //! Handles the user's click on the minimap
     void handleClickOnMinimap(Point2D point);
     //! Stop panning: disable relative mouse mode, show cursor, restore position
@@ -92,6 +98,8 @@ protected:
     void updateMarkersPosition();
     //! Get the current hint and manage animation
     void updateMissionHint(uint32_t elapsed);
+    //! Change cursor based on what the mouse is pointing at
+    void updateCursorFromTarget(const Point2D &point);
     ///@}
 
     /**
@@ -105,45 +113,41 @@ protected:
     void drawPausePanel();
     ///@}
     
-    //! Scroll the map horizontally.
-    bool scrollOnX();
-    //! Scroll the map vertically.
-    bool scrollOnY();
-    //void improveScroll(int &newScrollX, int &newScrollY);
-    void initWorldCoords();
+    //! Return the value to scroll if mouse is close to border
+    int isMousePositionScrollonX(Point2D point);
+    //! Return the value to scroll if mouse is close to border
+    int isMousePositionScrollonY(Point2D point);
+    //! Initialize MapRenderer and MinimapRenderer
+    void initRenderers();
     //! Selects/deselects an agent
     void selectAgent(size_t agentNo, bool addToGroup);
     //! Selects/deselects all agents
     void selectAllAgents();
     //! Reacts to a weapon selection/deselection
     void handleWeaponSelection(uint8_t weapon_idx, bool ctrl);
-    //! Activates panic mode: max all IPA gauges and equip first weapon for each selected agent
-    void activatePanicMode();
 
     //! Deselect agent if he died
     void updateSelectionForDeadAgent(fs_knl::PedInstance *p_ped);
     //! updates visual markers for our agents
     void highlightLeaderMarker();
-    //! Set pLocWToSet param with point on the map where player clicked to shoot
-    bool getAimedAt(int x, int y, fs_knl::WorldPoint *pLocWToSet);
+    //! Set basePt param with point on the map where player clicked to shoot
+    bool getAimedAt(fs_knl::TilePoint &basePt, fs_knl::ShootableMapObject *pTarget);
     void stopShootingEvent();
     //! Centers the minimap on the selection leader
     void centerMinimapOnLeader();
-    //! Centers the map view on a specific squad agent slot
-    void centerViewOnAgent(size_t agentNo);
     //! Update the select all button state
     void updateSelectAll();
 
 protected:
     /*! Origin of the minimap on the screen.*/
     static const Point2D kMiniMapScreenPos;
+    //! Maximum time in millisecond between left and right buttons to trigger Panic Mode
+    static const uint32_t kPanicModeWindowMs;
+    //! Maximum time in millisecond to detect a double press on a key
+    static const uint32_t kDoublePressMs;
 
     uint32_t tick_count_, last_animate_tick_;
-    /*! Tracks the last agent key (1-4) press time for double-press detection.*/
-    uint32_t lastAgentKeyTime_;
-    /*! Tracks which agent slot (0-3) was last pressed, -1 for none.*/
-    int lastAgentKeyIndex_;
-    int last_motion_x_, last_motion_y_;
+  
     //! Text of the hint to display
     std::string hint_;
     //! Color to draw the hint text
@@ -163,19 +167,12 @@ protected:
 
     fs_knl::Mission *mission_;
 
-    /*! This is a projection in 2D of a point on a the map. This point represents the top
-     * left corner of the screen and it moves inside the map's borders.*/
-    Point2D displayOriginPt_;
-    /*! Holds the amount of scroll on the X axis.*/
-    int scroll_x_;
-    /*! Holds the amount of scroll on the Y axis.*/
-    int scroll_y_;
-    /*! Sub-pixel accumulators for smooth WASD panning.*/
-    float wasd_pan_accum_x_;
-    float wasd_pan_accum_y_;
-    /*! Sub-pixel accumulators for smooth mouse panning.*/
-    float mouse_pan_accum_x_;
-    float mouse_pan_accum_y_;
+    /*! Holds the amount of scroll on the X & Y axis (arrow keys and screen borders).*/
+    Point2D scroll_;
+    /*! Holds the horizontal amount of free panning not yet applied (keyboard and mouse drag).*/
+    float pan_accum_x_;
+    /*! Holds the vertical amount of free panning not yet applied (keyboard and mouse drag).*/
+    float pan_accum_y_;
     /*! Current panning velocity in pixels/ms, eased toward the target each tick.*/
     float pan_vel_x_;
     float pan_vel_y_;
@@ -185,6 +182,8 @@ protected:
     bool tabHeld_;
     /*! Cursor game-coordinate position when panning started; restored on stop.*/
     Point2D panStartPos_;
+    /*! Last known mouse position in game coordinates.*/
+    int last_motion_x_, last_motion_y_;
     /*! Agent selection manager.*/
     SquadSelection selection_;
     /*! Object mouse cursor is above*/
@@ -201,12 +200,12 @@ protected:
     bool isButtonSelectAllPressed_;
     /*! Flag to store the fact that player is currently shooting.*/
     bool isPlayerShooting_;
-    /*! Flag to track that the left mouse button is currently held down on the map.*/
-    bool isLeftButtonDown_;
     /*! Flag to play the sound of police warning an agent.*/
     bool canPlayPoliceWarnSound_;
     /*! Delay between 2 police warnings.*/
     fs_utl::Timer warningTimer_;
+    //! Used to store the last time we selected a ped (used for double press)
+    uint32_t lastSelectionTick_;
 
     //! Handles used for removing listener
     ListenerHandle handleAgentDied_;
@@ -221,6 +220,25 @@ protected:
         // agent to base IPA's update on
         size_t agent_used;
     } ipa_chng_;
+
+    /*!
+     * A click on the map is held back for a short time, so that pressing
+     * the other button meanwhile triggers Panic Mode instead of moving or shooting.
+     */
+    struct PendingMapClick {
+        //! True if a click is waiting
+        bool active;
+        //! Where the player clicked on the map
+        fs_knl::TilePoint mapPt;
+        //! The object under the cursor when the player clicked
+        fs_knl::ShootableMapObject *pTarget;
+        //! The button that was pressed
+        int button;
+        //! True if control key was pressed
+        bool ctrl;
+        //! Time in millisecond since the button was pressed
+        uint32_t elapsed;
+    } pendingMapClick_;
 };
 
 #endif

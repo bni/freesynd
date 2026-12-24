@@ -91,6 +91,21 @@ public:
         int rd_anim;
     };
 
+    /*!
+     * @brief Handling class of a shooting weapon.
+     * It is unrelated to the weapon's weight and lengthens the aiming delay of an autonomous shot.
+     */
+    enum HandlingClass {
+        //! The weapon does not shoot
+        kHandlingNone,
+        //! Pistol, Uzi: aiming factor x1
+        kHandlingLight,
+        //! Shotgun, flamethrower, long-range rifle: aiming factor x1.5
+        kHandlingMedium,
+        //! Minigun, laser, Gauss gun: aiming factor x2
+        kHandlingHeavy
+    };
+
     Weapon(WeaponType w_type, ConfigFile &conf);
 
     WeaponType getType() { return type_; }
@@ -108,8 +123,9 @@ public:
     int range() { return range_; }
     int damagePerShot() { return dmg_per_shot_; }
     int ammoPerShot() { return ammo_per_shot_; }
-    uint32_t timeForShot() { return time_for_shot_; }
-    int reloadTime() { return time_reload_; }
+    //! Time before a TimeBomb explodes, in milliseconds. Only meaningful for TimeBomb.
+    uint32_t explosionDelay() { return explosionDelay_; }
+    int reloadTime() { return reloadTime_; }
     int rangeDmg() { return range_dmg_; }
     double shotAngle() { return shot_angle_; }
     double shotAcurracy() { return shot_accuracy_; }
@@ -119,6 +135,17 @@ public:
     int fireRate() { return fireRate_; }
     int rank() { return rank_; }
     int weight() {return weight_; }
+    /*!
+     * @brief Return the handling class of the weapon, read from the weapon data.
+     * @return kHandlingNone if the weapon does not shoot
+     */
+    HandlingClass handlingClass() { return handlingClass_; }
+    /*!
+     * @brief Return the factor applied to the shooter's aiming delay for this weapon.
+     * @return 1 for a light weapon, 1.5 for a medium one, 2 for a heavy one
+     * and 1 for a weapon that does not shoot
+     */
+    float aimingFactor();
 
     fs_eng::InGameSample getSound() { return sample_; }
 
@@ -226,6 +253,8 @@ public:
 protected:
     //! Init weapon from given config file
     void initFromConfig(WeaponType w_type, ConfigFile &conf);
+    //! Return the handling class named by the given weapon data value
+    static HandlingClass parseHandlingClass(const std::string &value);
 
 protected:
     std::string name_;
@@ -245,10 +274,10 @@ protected:
     WeaponType type_;
     DamageType dmg_type_;
     int ammo_per_shot_;
-    //! time weapon uses to do a single shot
-    uint32_t time_for_shot_;
-    //! time required to make weapon ready to shoot
-    int time_reload_;
+    //! Time before a TimeBomb explodes. Only used by TimeBomb (see WeaponInstance::bombExplosionTimer).
+    uint32_t explosionDelay_;
+    //! time required to make weapon ready to shoot again
+    int reloadTime_;
     /*! True when weapon was found and submit to search manager.*/
     bool submittedToSearch_;
     //WeaponShotPropertyType
@@ -264,6 +293,8 @@ protected:
     int impactsPerAmmo_;
     //! The weight of a weapon influences the agent's speed
     int weight_;
+    //! Lengthens the aiming delay. Unrelated to the weight
+    HandlingClass handlingClass_ = kHandlingNone;
     //! The fire rate expressed by time between two shots. Only for automatic weapons
     int fireRate_;
     //!
@@ -379,8 +410,8 @@ protected:
     fs_utl::Timer bombExplosionTimer;
     /*! Timer used for rotating flamer direction.*/
     fs_utl::Timer flamerTimer_;
-    /*! counter for tracking time for ammo consumption for shields.*/
-    int shieldTimeUsed_;
+    /*! Timer pacing ammo consumption while an EnergyShield is active (paced by fireRate()). */
+    fs_utl::Timer shieldTimer_;
     /*! TimeBomb, Shield are activated on specific events.*/
     bool activated_;
 

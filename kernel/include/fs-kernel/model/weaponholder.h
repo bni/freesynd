@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net> 
- *   Copyright (C) 2013, 2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2025-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -39,7 +39,7 @@ namespace fs_knl {
 class WeaponHolder {
 public:
     /*! Defines the maximum number of weapons an agent can carry.*/
-    static const uint8 kMaxHoldedWeapons;
+    static const uint8_t kMaxHoldedWeapons;
 
     WeaponHolder();
     virtual ~WeaponHolder();
@@ -80,6 +80,13 @@ public:
 
     //! Select any shooting weapon with ammo
     void selectShootingWeaponWithAmmo();
+    /*!
+     * @brief Selects the best loaded shooting weapon when no weapon is selected
+     * or when the selected weapon is an empty shooting weapon.
+     * A selected weapon that does not shoot, such as a Persuadotron, is kept.
+     * An empty weapon is kept if no loaded shooting weapon is in the inventory.
+     */
+    void selectShootingWeaponWithAmmoIfEmptyHanded();
     //! Select a shooting weapon of same type or another type if there is no of first type
     void selectShootingWeaponWithSameTypeFirst(WeaponInstance *pLeaderWeapon);
     void selectMedikitOrShield(Weapon::WeaponType weaponType);
@@ -141,6 +148,16 @@ protected:
      * \param previousWeapon The previous selected weapon (can be null if no weapon was selected)
      */
     virtual void handleWeaponSelected([[maybe_unused]] WeaponInstance * wi, [[maybe_unused]] WeaponInstance * previousWeapon) {}
+    /*!
+     * Called when a weapon has been added to the inventory.
+     * \param wi The added weapon
+     */
+    virtual void handleWeaponAdded([[maybe_unused]] WeaponInstance * wi) {}
+    /*!
+     * Called when a weapon has been removed from the inventory.
+     * \param wi The removed weapon
+     */
+    virtual void handleWeaponRemoved([[maybe_unused]] WeaponInstance * wi) {}
 
     //! Selects a weapon based on the given criteria
     bool selectRequiredWeapon(const WeaponSelectCriteria &criteria);

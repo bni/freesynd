@@ -5,7 +5,7 @@
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2010, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2010, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -108,18 +108,6 @@ private:
     int nbOfHits_;
 };
 
-enum class SurfaceType : uint8_t
-    {
-        Empty    = 0x00,
-        Type01   = 0x01,
-        Type02   = 0x02,
-        Type03   = 0x03,
-        Type04   = 0x04,
-        Type0C   = 0x0C,
-        Type10   = 0x10,
-        Unknown
-    };
-
 /*!
  * Contains information read from original mission data file.
  */
@@ -140,12 +128,47 @@ public:
     };
 
     //! Bit mask for methods on checking on blockers
+    static const uint8_t kBMaskBlockerTargetInRange;
     static const uint8_t kBMaskBlockerTargetOutOfMap;
     static const uint8_t kBMaskBlockerTargetObjectUpdated;
     static const uint8_t kBMaskBlockerTargetPosUpdated;
+    static const uint8_t kBMaskBlockerBlockedByTile;
 
-    Mission(const LevelData::MapInfos & map_infos, Map *pMap);
+    Mission();
     virtual ~Mission();
+
+    //! Initialize the mission with mapInfos and a map
+    bool init(Map *pMap);
+
+    /**
+     * @name Mission attibutes
+     */
+    ///@{
+    /*!
+     * Returns the map used for the mission.
+     */
+    Map * map() { return p_map_; }
+
+    //! Return the minimap for this mission
+    MiniMap * getMiniMap() { return p_minimap_; }
+    /*!
+     * Returns the current squad.
+     */
+    Squad * getSquad() const { return squad_.get(); }
+    /*!
+     * @brief Returns the members of the player's tactical network.
+     * A member is one of the player's agents that is alive, not persuaded,
+     * not in a vehicle and has a Brain V3. Enemy agents are never members.
+     * @return The members, in squad order
+     */
+    std::vector<PedInstance *> tacticalNetwork() const;
+    /*!
+     * @brief Tells whether the given ped is a member of the player's tactical network.
+     * @param pPed The ped
+     * @return true if pPed is one of the members returned by tacticalNetwork()
+     */
+    bool isTacticalNetworkMember(PedInstance *pPed) const;
+    ///@}
 
     /**
      * @name Mission life cycle and objectives
@@ -173,28 +196,6 @@ public:
     void checkObjectives();
     void objectiveMsg(std::string& msg);
     ///@}
-
-    //*************************************
-    // Map
-    //*************************************
-    /*!
-     * Returns the map used for the mission.
-     */
-    Map * get_map() {return p_map_; }
-
-    /*!
-     * Returns the map id used for the mission.
-     */
-    int map() { return i_map_id_; }
-    uint16_t mapId() { return i_map_id_; }
-
-    int mapWidth();
-    int mapHeight();
-
-    int minX() { return min_x_; }
-    int minY() { return min_y_; }
-    int maxX() { return max_x_; }
-    int maxY() { return max_y_; }
 
     //*************************************
     // Map objects
@@ -252,6 +253,11 @@ public:
      */
     void removeArmedPed(PedInstance *pPed);
 
+    //! Return true if ped has escaped the map
+    bool hasEscaped(fs_knl::PedInstance *pPed);
+    //! Indicate that the ped has escaped
+    void escape(fs_knl::PedInstance *pPed);
+
     //! Search for an object of given nature and given position
     MapObject * findObjectWithNatureAtPos(int tilex, int tiley, int tilez,
         MapObject::ObjectNature nature, size_t *searchIndex);
@@ -259,51 +265,77 @@ public:
     /*! Return the mission statistics. */
     MissionStats *stats() { return &stats_; }
 
-    bool setSurfaces();
-    void clrSurfaces();
-    bool getWalkable(TilePoint &mtp);
+    //! Build the walkability graph used for pedestrian pathfinding.
+    bool buildNavigationGraph();
+    void clrNavigationGraph();
+    //! Return true if we can find a tile that is reachable by ped
+    bool findReachableTileFromBase(TilePoint &mtp);
     bool getWalkableClosestByZ(TilePoint &mtp);
-    bool getShootableTile(TilePoint *pLocT);
-    bool isTileSolid(int x, int y, int z, int ox, int oy, int oz);
 
-    //*************************************
-    // Methods for shooting verification
-    //*************************************
+    /**
+     * @name Shooting verification
+     */
+    ///@{
+    //! A list of criterias to search for a blocker
+    struct BlockerCriteria {
+        //! Set to true to get the blocker in return
+        bool setBlocker;
+        //! Check blockers only for map elements not objects.
+        bool checkTileOnly;
+        //! maximum distance to check for blockers
+        double maxr;
+        //! The object that is at the origin of the shoot
+        ShootableMapObject *pOrigin;
+        //! Constructor
+        BlockerCriteria() : setBlocker(false), checkTileOnly(false), maxr(-1.0), pOrigin(nullptr) {}
+    };
+
     //! Check if a tile is blocking the line between originLoc and pTargetPosW
     uint8_t checkBlockedByTile(const WorldPoint & originLoc, WorldPoint *pTargetPosW, bool updateLoc, double distanceMax, double *pFinalDest = NULL);
     //! Check if an object is blocking the line between originLoc and pTargetPosW
     MapObject * checkBlockedByObject(WorldPoint * originLoc, WorldPoint * pTargetPosW,
         double *dist, const ShootableMapObject *pOrigin);
     //! Check if tile or object blocks the line between originLoc and pTarget
-    uint8_t checkIfBlockersInShootingLine(const WorldPoint & originLoc, ShootableMapObject **pTarget,
-        WorldPoint *pTargetPosW = NULL, bool setBlocker = false,
-        bool checkTileOnly = false, double maxr = -1.0, double * distTo = NULL, const ShootableMapObject *pOrigin = NULL);
+    uint8_t checkIfBlockersInShootingLine(const WorldPoint & originLoc, const BlockerCriteria crits, 
+        ShootableMapObject **pTarget, WorldPoint *pTargetPosW = nullptr, double * distTo = nullptr);
     //! Returns the distance between a ped and a object if a path exists between the two
     uint8_t getPathLengthBetween(PedInstance *pPed, ShootableMapObject* objectToReach, double distanceMax, double *length);
+    //! Returns all dynamic objects present at tile this tick.
+    const std::vector<MapObject*>& getObjectsAtTile(const TilePoint & tile) const;
+    bool findShootableTileFromBase(TilePoint &basePt);
+    ///@}
 
-    //! map-tile surfaces : x + y * mmax_x_ + z * mmax_m_xy
-    uint8_t *mtsurfaces_;
     // map-directions points
-    floodPointDesc *mdpoints_;
+    FloodNode *mdpoints_;
     // for copy in pathfinding
-    floodPointDesc *mdpoints_cp_;
+    FloodNode *mdpoints_cp_;
     // initialized in set_map, used for in-class calculations
     // map maximum x,y,z values
     int mmax_x_, mmax_y_, mmax_z_;
-    // initialized in setSurfaces, used for in-class calculations
+    // initialized in buildNavigationGraph, used for in-class calculations
     int mmax_m_xy;
 
-    MiniMap * getMiniMap() { return p_minimap_; }
-    /*!
-     * Returns the current squad.
-     */
-    Squad * getSquad() const { return squad_.get(); }
-
 protected:
+    void buildSurfaces();
     SurfaceType surfaceAt(int x, int y, int z) const;
-    bool sWalkable(uint8_t thisTile, uint8_t upperTile);
-    bool isSurface(uint8_t thisTile);
-    bool isStairs(uint8_t thisTile);
+    int getTileIndex(const TilePoint &point) const;
+    bool isTileReachable(int tileIndex) const;
+
+    //! Build the spatial grid for dynamic objects (called at the start of each tick)
+    void buildDynamicSpatialGrid();
+    //! Insert an object into all cells of a spatial grid that its bounding box overlaps
+    void insertIntoSpatialGrid(std::vector<std::vector<MapObject*>>& grid, MapObject* obj);
+
+    //! Run a flood fill of the walkability graph from a single seed tile.
+    void floodFillFromSeed(const TilePoint &seed);
+    /*! @brief fp is undefined, mark it as pending and push raw tile coords onto the flood-fill queue.
+     * x is a raw tile index; y and z are stride-multiplied (y*mmax_x_ and z*mmax_m_xy).*/
+    void enqueueIfUndefined(FloodNode *fp, int x, int y, int z, std::vector<WorldPoint>& queue);
+    //! Classify a single tile during the flood-fill pass of buildNavigationGraph().
+    void classifyTile(int x, int y, int z,
+                      int xm, int xp, int ym, int yp, int zm, int zp,
+                      SurfaceType this_s, int mmax_m_all,
+                      FloodNode* cfp, std::vector<WorldPoint>& vtodefine);
 
     //! Selects the two best-ranked weapons from a list.
     std::pair<int, int> findTopTwoWeapons(const std::vector<Weapon*>& weapons);
@@ -313,18 +345,25 @@ protected:
     bool tryShiftX(int &bx, int by, int bzm, int &box, int &boy, int shift, int newBox, int newBoy, SurfaceType expected);
     bool tryShiftY(int bx, int &by, int bzm, int &box, int &boy, int shift, int newBox, int newBoy, SurfaceType expected);
     bool tryNeighbourAdjustments(int &bx, int &by, int bzm, int &box, int &boy);
-    void finalizeTile(TilePoint tempTile, TilePoint *pLocT);
-    void finalizeDefault(TilePoint &tempTile, TilePoint *pLocT);
+    void finalizeTile(TilePoint tempTile, TilePoint &pLocT);
+    void finalizeDefault(TilePoint &tempTile, TilePoint &pLocT);
+
+    TilePoint adjustPositionForSurface(const TilePoint &point, int tileIndex);
+    TilePoint adjustForSlopeSN(const TilePoint &point);
+    TilePoint adjustForSlopeNS(const TilePoint &point);
+    TilePoint adjustForSlopeEW(const TilePoint &point);
+    TilePoint adjustForSlopeWE(const TilePoint &point);
+    TilePoint tryProjectOntoLowerSlope(const TilePoint &point);
+    TilePoint projectOntoSlopeSN(const TilePoint &point, int lowerZ);
+    TilePoint projectOntoSlopeNS(const TilePoint &point, int lowerZ);
+    TilePoint projectOntoSlopeEW(const TilePoint &point, int lowerZ);
+    TilePoint projectOntoSlopeWE(const TilePoint &point, int lowerZ);
+    TilePoint tryAdjacentTile(const TilePoint &point, int deltaX, int deltaY,
+                             int newOffsetX, int newOffsetY, 
+                             SurfaceType expectedSurfaceType);
 
     //! At the end of the mission calculate all stats
     void updateStats();
-
-    /*!
-     * Sets the given map for the mission.
-     * If p_map is not null, creates a minimap from it.
-     * \param p_map The map to set.
-     */
-    void set_map(Map *p_map);
 
 protected:
 
@@ -345,8 +384,20 @@ protected:
      */
     std::vector<PedInstance *> armedPedsVec_;
 
+    /*!
+     * Spatial grids for checkBlockedByObject() optimisation.
+     * Index: tx + ty * mmax_x_ + tz * mmax_m_xy (same as mtsurfaces_).
+     * staticSpatialGrid_ is built once in buildNavigationGraph(); statics never move.
+     * dynamicSpatialGrid_ is rebuilt each tick in handleTick().
+     */
+    std::vector<std::vector<MapObject*>> staticSpatialGrid_;
+    std::vector<std::vector<MapObject*>> dynamicSpatialGrid_;
+
     std::vector <ObjectiveDesc *> objectives_;
-    //std::vector <ObjectiveDesc> sub_objectives_;
+    /*!
+     * Stores peds that have escaped and checked for objective success.
+     */
+    std::vector <PedInstance *> escapedPeds_;
     uint16_t cur_objective_;
     /*!
      * Mission status.
@@ -356,11 +407,6 @@ protected:
      */
     Status status_;
 
-    int min_x_, min_y_, max_x_, max_y_;
-    /*!
-     * The id of the map for that mission.
-     */
-    uint16_t i_map_id_;
     /*!
      * A pointer to the map.
      */
@@ -377,6 +423,9 @@ protected:
      * The squad selected for the mission. It contains only active agents.
      */
     std::unique_ptr<Squad> squad_;
+
+    //! map-tile surfaces : x + y * mmax_x_ + z * mmax_m_xy
+    SurfaceType *mtsurfaces_;
 };
 
 /** \brief Event sent when a mission has ended.

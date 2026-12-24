@@ -26,6 +26,7 @@
 #ifndef MODOWNER_H
 #define MODOWNER_H
 
+#include "fs-kernel/model/capability.h"
 #include "fs-kernel/model/mod.h"
 
 namespace fs_knl {
@@ -36,6 +37,7 @@ public:
         for (int i = 0; i < 6; i++)
             slots_[i] = NULL;
     }
+    virtual ~ModOwner() {}
     /*!
     * Returns true if the agent can be equiped with that mod version.
     */
@@ -58,6 +60,7 @@ public:
     void addMod(Mod *pNewMod) {
         if (pNewMod) {
             slots_[pNewMod->getType()] = pNewMod;
+            handleModAdded(pNewMod);
         }
     }
 
@@ -77,75 +80,138 @@ public:
 
     void clearSlots() {
         for (int i = 0; i < 6; i++)
-            slots_[i] = NULL;
+            slots_[i] = nullptr;
+        handleModsCleared();
     }
 
     /*!
-     * This method returns the amount of time before health
-     * is restored when a ped owns the right version of Chest.
-     * \return 0 if ped do not have good chest.
+     * @brief Return true if ped has the right version of mod (Chest) to auto heal
+     * @return True if the balance table gives a regeneration period to the Chest (V2+)
      */
-    uint16_t getHealthRegenerationPeriod() {
+    bool hasHealthRegeneration() const {
+        return getChestRegenerationPeriod() != capability::kNoRegeneration;
+    }
+
+    /*!
+     * @brief Returns the factor applied to the base max speed by the Legs mod.
+     * @return x1 if owner has no Legs mod
+     */
+    float getLegsSpeedFactor() const {
+        return baselineFor(Mod::MOD_LEGS, capability::kLegsSpeedFactors);
+    }
+
+    /*!
+     * @brief Returns the shot delay baseline given by the Arms mod.
+     * @return The delay in milliseconds before the IPA intensity is applied
+     */
+    float getArmsShotDelay() const {
+        return baselineFor(Mod::MOD_ARMS, capability::kArmsShotDelays);
+    }
+
+    /*!
+     * @brief Returns the aiming delay baseline given by the Arms mod.
+     * @return The delay in milliseconds before the IPA intensity is applied
+     */
+    float getArmsAimingDelay() const {
+        return baselineFor(Mod::MOD_ARMS, capability::kArmsAimingDelays);
+    }
+
+    /*!
+     * @brief Returns the health regeneration period baseline given by the Chest mod.
+     * @return The period in milliseconds, or capability::kNoRegeneration below Chest V2
+     */
+    float getChestRegenerationPeriod() const {
+        return baselineFor(Mod::MOD_CHEST, capability::kChestRegenerationPeriods);
+    }
+
+    /*!
+     * @brief Returns the accuracy baseline given by the Eyes mod.
+     * @return The accuracy before the IPA intensity is applied
+     */
+    float getEyesAccuracy() const {
+        return baselineFor(Mod::MOD_EYES, capability::kEyesAccuracies);
+    }
+
+    /*!
+     * @brief Returns the perception range baseline given by the Eyes mod.
+     * @return The range in distance units before the IPA intensity is applied
+     */
+    float getEyesPerceptionRange() const {
+        return baselineFor(Mod::MOD_EYES, capability::kEyesPerceptionRanges);
+    }
+
+    /*!
+     * @brief Returns the autonomy tier baseline given by the Brain mod.
+     * @return The tier before the IPA intensity is applied
+     */
+    float getBrainAutonomyTier() const {
+        return baselineFor(Mod::MOD_BRAIN, capability::kBrainAutonomyTiers);
+    }
+
+    /*!
+     * @brief Returns the baseline number of threats tracked given by the Brain mod.
+     * @return The number before the IPA intensity is applied
+     */
+    float getBrainThreatsTracked() const {
+        return baselineFor(Mod::MOD_BRAIN, capability::kBrainThreatsTracked);
+    }
+
+    /*!
+     * @brief Returns the scan interval baseline given by the Brain mod.
+     * @return The interval in milliseconds before the IPA intensity is applied
+     */
+    float getBrainScanInterval() const {
+        return baselineFor(Mod::MOD_BRAIN, capability::kBrainScanIntervals);
+    }
+
+    /*!
+     * @brief Returns the autonomous reaction delay baseline given by the Brain mod.
+     * @return The delay in milliseconds before the IPA intensity is applied
+     */
+    float getBrainAutonomousReactionDelay() const {
+        return baselineFor(Mod::MOD_BRAIN, capability::kBrainAutonomousReactionDelays);
+    }
+
+    /*!
+     * Return a damage reduction multiplier corresponding to the mod Chest.
+     * @return x1 (no reduction) if Agent has no mod for chest
+     */
+    float getDamageResistance() {
         Mod *pMod = slots_[Mod::MOD_CHEST];
-        if (pMod) {
-            // TODO : add different times depending on version of chest
-            if (pMod->getVersion() >= Mod::MOD_V1) {
-                return 4000;
-            }
-        }
-
-        return 0;
-    }
-
-    /*!
-     * Return a multiplier factor corresponding to the mod Leg.
-     * @return x1 if Agent has no mod for leg
-     */
-    float getSpeedMultiplier() {
-        Mod *pMod = slots_[Mod::MOD_LEGS];
         if (pMod) {
             switch(pMod->getVersion()) {
                 case Mod::MOD_V1:
-                    return 1.10f;
+                    return 0.9f;
                 case Mod::MOD_V2:
-                    return 1.20f;
+                    return 0.75f;
                 case Mod::MOD_V3:
-                    return 1.30f;
+                    return 0.6f;
             }
         }
         return 1.0f;
     }
 
     /*!
-     * Maximum weight capacity. Original game uses both arm AND leg mods:
-     * - Arms determine base carry capacity
-     * - Legs provide additional weight capacity (original's main leg mod effect)
-     * The original formula in get_person_speed uses leg mod bits to compute
-     * a polynomial capacity value (1000 base, up to ~26000 with v3 legs).
+     * @brief Returns how much longer the boost of every IPA level lasts with the Heart mod.
+     * @return x1 if owner has no Heart mod
      */
-    int getMaxWeight() {
-        int capacity = 5;  // base capacity with no mods
+    float getIPAHoldMultiplier() const {
+        return baselineFor(Mod::MOD_HEART, capability::kHeartHoldMultipliers);
+    }
 
+    int getMaxWeight() {
         Mod *pMod = slots_[Mod::MOD_ARMS];
         if (pMod) {
             switch(pMod->getVersion()) {
-                case Mod::MOD_V1: capacity = 10; break;
-                case Mod::MOD_V2: capacity = 20; break;
-                case Mod::MOD_V3: capacity = 200; break;
+                case Mod::MOD_V1:
+                    return 10;
+                case Mod::MOD_V2:
+                    return 20;
+                case Mod::MOD_V3:
+                    return 200;
             }
         }
-
-        // Leg mods increase weight capacity (original's primary leg mod effect)
-        Mod *pLegMod = slots_[Mod::MOD_LEGS];
-        if (pLegMod) {
-            switch(pLegMod->getVersion()) {
-                case Mod::MOD_V1: capacity = capacity * 3 / 2; break;   // 1.5x
-                case Mod::MOD_V2: capacity *= 2; break;                 // 2.0x
-                case Mod::MOD_V3: capacity *= 3; break;                 // 3.0x
-            }
-        }
-
-        return capacity;
+        return 5;
     }
 
     void transferMods(ModOwner &modOwner) {
@@ -155,7 +221,24 @@ public:
     }
 
 protected:
+    //! Called when a mod has been added/upgraded.
+    virtual void handleModAdded([[maybe_unused]] Mod *pNewMod) {}
+    //! Called when all mods have been removed.
+    virtual void handleModsCleared() {}
+
     Mod *slots_[6];
+
+private:
+    /*!
+     * @brief Looks up the balance table entry matching the mod equipped in the given slot.
+     * @param type The mod slot to read
+     * @param table A balance table indexed by capability::modIndex()
+     * @return The entry for the equipped version, or the "no mod" entry if the slot is empty
+     */
+    float baselineFor(Mod::EModType type,
+                      const std::array<float, capability::kModTableSize> &table) const {
+        return table[capability::modIndex(slots_[type])];
+    }
 };
 
 };

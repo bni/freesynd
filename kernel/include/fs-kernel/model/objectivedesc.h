@@ -88,10 +88,7 @@ public:
      * to customize the start phase.
      * Only start objectives can be evaluated.
      */
-    void start() {
-        status = kStarted;
-        handleStart();
-    }
+    void start();
 
     /*!
      * @brief This method is called to evaluate the status of the objective in the
@@ -151,14 +148,20 @@ struct TargetObjectiveStartedEvent {
  */
 class ObjEliminate : public ObjectiveDesc {
 public:
-    ObjEliminate(PedInstance::objGroupDefMasks subtype);
+    /*!
+     * @brief Creates an objective to eliminate every ped of the given type.
+     * @param pedType Type of the peds to eliminate: agent or police
+     */
+    explicit ObjEliminate(PedInstance::PedType pedType);
 
 protected:
     void doEvaluate(Mission *pMission) override;
 
 protected:
-    /*! The group to eliminate.*/
-    uint32_t groupDefMask_;
+    /*! The type of peds to eliminate.*/
+    PedInstance::PedType pedType_;
+    /*! The group of the peds to eliminate: persuaded ones have left it.*/
+    uint32_t groupId_;
 };
 
 /*!

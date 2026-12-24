@@ -58,7 +58,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cli11)
 
-# Expose an imported target CLI11::CLI11 so engine/CMakeLists.txt can link against it.
 if(NOT TARGET CLI11::CLI11)
     add_library(CLI11::CLI11 INTERFACE IMPORTED)
     target_include_directories(CLI11::CLI11 INTERFACE "${cli11_SOURCE_DIR}/include")
@@ -72,7 +71,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(utf8cpp)
 
-# Expose an imported target utf8cpp so that engine/CMakeLists.txt can link against it.
 if(NOT TARGET utf8cpp)
     add_library(utf8cpp INTERFACE IMPORTED)
     target_include_directories(utf8cpp INTERFACE "${utf8cpp_SOURCE_DIR}/source")
@@ -88,8 +86,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(crccpp)
 
-# Create an imported interface target crcpp::crcpp matching the name used by utils/CMakeLists.txt
-# The upstream CMakeLists.txt builds a target named CRCpp.
 if(NOT TARGET CRCpp)
     message(FATAL_ERROR "CRCpp target not found after FetchContent_MakeAvailable")
 endif()
@@ -98,6 +94,20 @@ set_target_properties(crcpp::crcpp PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${crccpp_SOURCE_DIR}/inc"
     INTERFACE_LINK_LIBRARIES CRCpp
 )
+
+# --- Tracy (profiler) ---------------------------------------------
+set(TRACY_ENABLE ON CACHE BOOL "Enable profiling with Tracy" FORCE)
+FetchContent_Declare(
+    tracy
+    GIT_REPOSITORY https://github.com/wolfpld/tracy.git
+    GIT_TAG        v0.13.1
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(tracy)
+
+if(NOT TARGET Tracy::TracyClient)
+    message(FATAL_ERROR "Tracy::TracyClient target not found after FetchContent_MakeAvailable")
+endif()
 
 # --- Catch2 (tests only) ------------------------------------------
 if(BUILD_TESTING)

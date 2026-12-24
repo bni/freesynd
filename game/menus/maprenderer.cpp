@@ -37,19 +37,63 @@
 
 const int MapRenderer::kGameplayPanelWidth = 128;
 
+/*!
+ * Initialize the renderer and centers on the leader of the selection.
+ * @param pMission Pointer to current mission
+ * @param pSelection Pointer to selection
+ */
 void MapRenderer::init(fs_knl::Mission *pMission, SquadSelection *pSelection) {
     pMission_ = pMission;
-    pMap_ = pMission->get_map();
+    pMap_ = pMission->map();
     pSelection_ = pSelection;
+
+    // get the leader position on the map
+    fs_knl::PedInstance *pLeader = pSelection_->leader();
+    centerMapOnPed(pLeader);
+}
+
+/*!
+ * Centers the map on the given ped
+ * @param pPed 
+ */
+void MapRenderer::centerMapOnPed(fs_knl::PedInstance *pPed) {
+    fs_knl::TilePoint center(pPed->tileX(),
+                                pPed->tileY(),
+                                pMission_->mmax_z_ + 1,
+                                0, 0);
+
+    Point2D start;
+    pMap_->tileToScreenPoint(center, &start);
+    start.x -= (g_System.getGameWidth() - kGameplayPanelWidth) / 2;
+    start.y -= g_System.getGameHeight() / 2;
+
+    if (start.x < 0)
+        start.x = 0;
+
+    if (start.y < 0)
+        start.y = 0;
+
+    // Check if the position is within map borders
+    fs_knl::TilePoint mpt = pMap_->screenToTilePoint(start.x, start.y);
+
+    pMap_->clipToScrollLimits(mpt);
+
+    // recalculating new screen coords
+    fs_knl::TilePoint newPoint(mpt.tx,
+                                mpt.ty,
+                                pMission_->mmax_z_ + 1, 
+                                0, 0);
+    
+    pMap_->tileToScreenPoint(newPoint, &viewportOriginPt_);
 }
 
 /**
  * Draw tiles and map objects.
  */
-void MapRenderer::render(const Point2D &viewport) {
+void MapRenderer::render() {
     // TODO: list of bugs to fix in rendering
     //  - Some advert panels lack a corner
-    fs_knl::TilePoint mtp = pMap_->screenToTilePoint(viewport.x, viewport.y);
+    fs_knl::TilePoint mtp = pMap_->screenToTilePoint(viewportOriginPt_.x, viewportOriginPt_.y);
     int sw = mtp.tx;
     // widthOffset accounts for the extended screen width in isometric tile space.
     // Moving from screen left to screen right decreases tile_y by gameWidth/kTileWidth,
@@ -58,7 +102,7 @@ void MapRenderer::render(const Point2D &viewport) {
     // preserving full bottom-left coverage.
     int widthOffset = g_System.getGameWidth() / fs_eng::Tile::kTileWidth;
     int chk = g_System.getGameWidth() / (fs_eng::Tile::kTileWidth / 2) + 2
-        + g_System.getGameHeight() / (fs_eng::Tile::kTileHeight / 3) + pMap_->maxZ() * 2
+        + g_System.getGameHeight() / (fs_eng::Tile::kTileHeight / 3) + pMap_->maxTz() * 2
         + widthOffset;
     int sh = mtp.ty - 8 - widthOffset;
 
@@ -66,54 +110,54 @@ void MapRenderer::render(const Point2D &viewport) {
 
     DEBUG_SPEED_INIT
 
-    listObjectsToDraw(viewport);
+    listObjectsToDraw(viewportOriginPt_);
 
-    int cmw = viewport.x + g_System.getGameWidth() -
+    int cmw = viewportOriginPt_.x + g_System.getGameWidth() -
                 kGameplayPanelWidth + 128;
-    int cmh = viewport.y + g_System.getGameHeight() + 128;
-    int cmx = viewport.x - kGameplayPanelWidth;
+    int cmh = viewportOriginPt_.y + g_System.getGameHeight() + 128;
+    int cmx = viewportOriginPt_.x - kGameplayPanelWidth;
      //  z = 0 - is minimap data and mapdata
     int chky = sh < 0 ? 0 : sh;
-    int zr = shm + pMap_->maxZ() + 1;
+    int zr = shm + pMap_->maxTz() + 1;
     // Start 4 tiles earlier so tiles that render in the panel column (x=0..127)
     // are also drawn below the panel UI area.
     int sw_ext = sw - kGameplayPanelWidth / (fs_eng::Tile::kTileWidth / 2);
     for (int inc = 0; inc < zr; ++inc) {
         int ye = sh + inc;
-        int ys = ye - pMap_->maxZ() - 2;
-        int tile_z = pMap_->maxZ() + 1;  // the Z coord of the next tile to draw
+        int ys = ye - pMap_->maxTz() - 2;
+        int tile_z = pMap_->maxTz() + 1;  // the Z coord of the next tile to draw
         for (int yb = ys; yb < ye; ++yb) {
             if (yb < 0 || yb < sh || yb >= shm) {
                 --tile_z;
                 continue;
             }
             int tile_y = yb;  // The Y coord of the tile to draw
-            for (int tile_x = sw_ext; tile_y >= chky && tile_x < pMap_->maxX(); ++tile_x) {
-                if (tile_x < 0 || tile_y >= pMap_->maxY()) {
+            for (int tile_x = sw_ext; tile_y >= chky && tile_x < pMap_->maxTx(); ++tile_x) {
+                if (tile_x < 0 || tile_y >= pMap_->maxTy()) {
                     --tile_y;
                     continue;
                 }
-                int screen_w = (pMap_->maxX() + (tile_x - tile_y)) * (fs_eng::Tile::kTileWidth / 2);
-                int coord_h = ((pMap_->maxZ() + tile_x + tile_y) - (tile_z - 1)) * (fs_eng::Tile::kTileHeight / 3);
-                if (screen_w >= viewport.x - kGameplayPanelWidth - fs_eng::Tile::kTileWidth * 2
+                int screen_w = (pMap_->maxTx() + (tile_x - tile_y)) * (fs_eng::Tile::kTileWidth / 2);
+                int coord_h = ((pMap_->maxTz() + tile_x + tile_y) - (tile_z - 1)) * (fs_eng::Tile::kTileHeight / 3);
+                if (screen_w >= viewportOriginPt_.x - kGameplayPanelWidth - fs_eng::Tile::kTileWidth * 2
                     && screen_w + fs_eng::Tile::kTileWidth * 2 < cmw
-                    && coord_h >= viewport.y - fs_eng::Tile::kTileHeight * 2
+                    && coord_h >= viewportOriginPt_.y - fs_eng::Tile::kTileHeight * 2
                     && coord_h + fs_eng::Tile::kTileHeight * 2 < cmh) {
 #if 0
                     if (z > 2)
                         continue;
 #endif
                     // draw a tile
-                    if (tile_z < pMap_->maxZ()) {
+                    if (tile_z < pMap_->maxTz()) {
                         fs_eng::Tile *pTile = pMap_->getTileAt(tile_x, tile_y, tile_z);
                         if (pTile->notTransparent()) {
                             int dx = 0, dy = 0;
-                            if (screen_w - viewport.x < 0)
-                                dx = -(screen_w - viewport.x);
-                            if (coord_h - viewport.y < 0)
-                                dy = -(coord_h - viewport.y);
+                            if (screen_w - viewportOriginPt_.x < 0)
+                                dx = -(screen_w - viewportOriginPt_.x);
+                            if (coord_h - viewportOriginPt_.y < 0)
+                                dy = -(coord_h - viewportOriginPt_.y);
                             if (dx < fs_eng::Tile::kTileWidth + kGameplayPanelWidth && dy < fs_eng::Tile::kTileHeight) {
-                                pMap_->getTileManager()->drawTile(pTile, screen_w - cmx, coord_h - viewport.y);
+                                pMap_->getTileManager()->drawTile(pTile, screen_w - cmx, coord_h - viewportOriginPt_.y);
                             }
                         }
                     }
@@ -122,7 +166,7 @@ void MapRenderer::render(const Point2D &viewport) {
                     if (tile_z - 1 >= 0) {
                         fs_knl::TilePoint currentTile(tile_x, tile_y, tile_z - 1);
                         Point2D screenPos = {screen_w - cmx + fs_eng::Tile::kTileWidth / 2,
-                            coord_h - viewport.y + fs_eng::Tile::kTileHeight / 3 * 2};
+                            coord_h - viewportOriginPt_.y + fs_eng::Tile::kTileHeight / 3 * 2};
 
                         drawObjectsOnTile(currentTile, screenPos);
                     }
@@ -140,7 +184,7 @@ void MapRenderer::render(const Point2D &viewport) {
         fs_eng::FSColor yellow {227, 219, 40, 0xFF};
         for (SquadSelection::Iterator it = pSelection_->begin();
             it != pSelection_->end(); ++it) {
-            (*it)->showPath(viewport.x, viewport.y, yellow);
+            (*it)->showPath(viewportOriginPt_.x, viewportOriginPt_.y, yellow);
         }
     }
 #endif
@@ -159,8 +203,8 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
         tiley = 0;
     if (maxtilex >= pMap_->maxX())
         maxtilex = pMap_->maxX();
-    if (maxtiley >= pMap_->maxY())
-        maxtiley = pMap_->maxY();*/
+    if (maxtiley >= pMap_->maxTy())
+        maxtiley = pMap_->maxTy();*/
 
 
     // Include peds
@@ -213,7 +257,7 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
  */
 bool MapRenderer::isObjectInsideDrawingArea(fs_knl::MapObject *pObject, const Point2D &viewport) {
     Point2D objectViewport;
-    pMission_->get_map()->tileToScreenPoint(pObject->position(), &objectViewport);
+    pMap_->tileToScreenPoint(pObject->position(), &objectViewport);
 
     // Limits are larger than screen size in order to have a smooth display
     // of appearance/disappearance of objects on screen. Otherwise they popup when
@@ -325,4 +369,230 @@ void MapRenderer::freeUnreleasedResources() {
         }
         objectsByTile_.erase(toErase);
     }
+}
+
+/*!
+ * Scroll the map horizontally.
+ * Each map has a min and max value for the world origin coords and this
+ * method moves that point between those limits. If scrolling hits the
+ * map border, the scrolling is made along that border.
+ */
+void MapRenderer::scrollOnX(int scrollAmount) {
+    int newOriginX = viewportOriginPt_.x + scrollAmount;
+
+    fs_knl::TilePoint mpt = pMap_->screenToTilePoint(newOriginX, viewportOriginPt_.y);
+
+    // Scroll to the right
+    if (scrollAmount > 0) {
+        if (pMap_->isScrollMinLimitHitOnTy(mpt)) {
+            // we hit the upper right border of the map
+            // so we scroll down until the far right corner
+            int newWorldY = viewportOriginPt_.y + scrollAmount;
+            newOriginX += scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
+                // We hit the corner so don't scroll
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else if (pMap_->isScrollMaxLimitHitOnTx(mpt)) {
+            // we hit the lower right border of the map
+            // so we scroll up until the far right corner
+            int newWorldY = viewportOriginPt_.y - scrollAmount;
+            newOriginX += scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else {
+            // This is a regular right scroll
+            viewportOriginPt_.x = newOriginX;
+        }
+
+    } else { // Scroll to the left
+        if (pMap_->isScrollMinLimitHitOnTx(mpt)) {
+            // we hit the west border of the map
+            // so we scroll toward south border
+            int newWorldY = viewportOriginPt_.y - scrollAmount;
+            newOriginX += scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMinLimitHitOnTx(mpt) || pMap_->isScrollMaxLimitHitOnTy(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else if (pMap_->isScrollMaxLimitHitOnTy(mpt)) {
+            // we hit the south border of the map
+            // so we scroll towards the west border
+            int newWorldY = viewportOriginPt_.y + scrollAmount;
+            newOriginX += scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMinLimitHitOnTx(mpt) || pMap_->isScrollMaxLimitHitOnTy(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else {
+            viewportOriginPt_.x = newOriginX;
+        }
+    }
+}
+
+/*!
+ * Pans the map freely by the given amounts.
+ * Unlike scrollOnX()/scrollOnY(), the viewport may leave the map and show the
+ * black area around it. It stops only when the map has completely left the
+ * viewport (one tile of margin so the border tile is fully off screen).
+ * @param dx Horizontal panning in pixels
+ * @param dy Vertical panning in pixels
+ * @return true if the viewport was moved
+ */
+bool MapRenderer::panBy(int dx, int dy) {
+    const int kHalfTileW = fs_eng::Tile::kTileWidth / 2;
+    const int kThirdTileH = fs_eng::Tile::kTileHeight / 3;
+
+    // Screen position formula (see Map::tileToScreenPoint):
+    //   screen_x = (maxTx + 1) * kHalfTileW + (tx - ty) * kHalfTileW
+    //   screen_y = (maxTz + 1) * kThirdTileH + (tx + ty) * kThirdTileH
+    const Point2D &minTile = pMap_->minScrollTile();
+    const Point2D &maxTile = pMap_->maxScrollTile();
+
+    int xOff = (pMap_->maxTx() + 1) * kHalfTileW;
+    int screen_x_ne = xOff + static_cast<int>(maxTile.x - minTile.y) * kHalfTileW;
+    int screen_x_sw = xOff + static_cast<int>(minTile.x - maxTile.y) * kHalfTileW;
+
+    int yOff = (pMap_->maxTz() + 1) * kThirdTileH;
+    int screen_y_se = yOff + static_cast<int>(maxTile.x + maxTile.y) * kThirdTileH;
+    int screen_y_nw = yOff + static_cast<int>(minTile.x + minTile.y) * kThirdTileH;
+
+    int screenW = g_System.getGameWidth() - kGameplayPanelWidth;
+    int screenH = g_System.getGameHeight();
+
+    bool moved = false;
+
+    int newX = viewportOriginPt_.x + dx;
+    if (!(newX > screen_x_ne + kHalfTileW * 2 ||
+          newX + screenW < screen_x_sw - kHalfTileW * 2)) {
+        viewportOriginPt_.x = newX;
+        moved = true;
+    }
+
+    int newY = viewportOriginPt_.y + dy;
+    if (!(newY > screen_y_se + kThirdTileH * 3 ||
+          newY + screenH < screen_y_nw - kThirdTileH * 3)) {
+        viewportOriginPt_.y = newY;
+        moved = true;
+    }
+
+    return moved;
+}
+
+/*!
+ * Scroll the map vertically.
+ * Each map has a min and max value for the world origin coords and this
+ * method moves that point between those limits. If scrolling hits the
+ * map border, the scrolling is made along that border.
+ */
+void MapRenderer::scrollOnY(int scrollAmount) {
+    int newWorldY = viewportOriginPt_.y + scrollAmount;
+
+    fs_knl::TilePoint mpt = pMap_->screenToTilePoint(viewportOriginPt_.x, newWorldY);
+
+    // Scroll down
+    if (scrollAmount > 0) {
+        if (pMap_->isScrollMaxLimitHitOnTx(mpt)) {
+            // we hit the lower right border of the map
+            // so we scroll down until the lower corner
+            int newOriginX = viewportOriginPt_.x - 2*scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMaxLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else if (pMap_->isScrollMaxLimitHitOnTy(mpt)) {
+            // we hit the lower left border of the map
+            // so we scroll down until the lower corner
+            int newOriginX = viewportOriginPt_.x + 2*scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMaxLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else {
+            viewportOriginPt_.y = newWorldY;
+        }
+
+    } else { // Scroll up
+        if (pMap_->isScrollMinLimitHitOnTx(mpt)) {
+            // we hit the west border of the map
+            // so we scroll towards the south border
+            int newOriginX = viewportOriginPt_.x - 2*scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMinLimitHitOnTx(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else if (pMap_->isScrollMinLimitHitOnTy(mpt)) {
+            // we hit the upper left border of the map
+            // so we scroll up until the upper corner
+            int newOriginX = viewportOriginPt_.x + 2*scrollAmount;
+            mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
+
+            if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMinLimitHitOnTx(mpt)) {
+                return;
+            } else {
+                viewportOriginPt_.x = newOriginX;
+                viewportOriginPt_.y = newWorldY;
+            }
+        } else {
+            viewportOriginPt_.y = newWorldY;
+        }
+    }
+}
+
+fs_knl::TilePoint MapRenderer::getTilePointFromMouse(const Point2D &mousePt) {
+    return pMap_->screenToTilePoint(viewportOriginPt_.x + mousePt.x - kGameplayPanelWidth,
+                    viewportOriginPt_.y + mousePt.y);
+}
+
+/*!
+ * @brief 
+ * @param mousePt 
+ * @param mapObject 
+ * @param padTopLeft 
+ * @param padSize 
+ * @return 
+ */
+bool MapRenderer::isMouseHovering(const Point2D &mousePt, const fs_knl::MapObject &mapObject, const Point2D &padTopLeft, const Point2D &padSize) {
+    Point2D scPt;
+    pMap_->tileToScreenPoint(mapObject.position(), &scPt);
+
+    Point2D topLeftPt = scPt.add(
+                                kGameplayPanelWidth - viewportOriginPt_.x - padTopLeft.x,
+                                -viewportOriginPt_.y - padTopLeft.y);
+    
+    return (mousePt.x >= topLeftPt.x && 
+            mousePt.y >= topLeftPt.y &&
+            mousePt.x < (topLeftPt.x + padSize.x) &&
+            mousePt.y < (topLeftPt.y + padSize.y));
 }

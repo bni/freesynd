@@ -25,12 +25,10 @@
 
 #include "fs-kernel/ia/behaviour.h"
 
-#include <algorithm>
+#include <vector>
 
 #include "fs-kernel/model/ped.h"
 #include "fs-kernel/model/squad.h"
-#include "fs-kernel/model/weapon.h"
-#include "fs-kernel/model/mission.h"
 #include "fs-kernel/mgr/missionmanager.h"
 #include "fs-kernel/mgr/weaponmanager.h"
 
@@ -39,14 +37,11 @@ namespace fs_knl {
 // Constant definition
 //*************************************
 const int CommonAgentBehaviourComponent::kRegeratesHealthStep = 1;
-const int AgentDefenseBehaviourComponent::kBaseDefenseRange = 1500;
 const int PanicComponent::kScoutDistance = 1500;
-const int PanicComponent::kBaseDistanceToRun = 800;
+const int PanicComponent::kDistanceToRun = 500;
 const double PersuadedBehaviourComponent::kMaxRangeForSearchingWeapon = 500.0;
 const int PoliceBehaviourComponent::kPoliceScoutDistance = 1500;
 const int PoliceBehaviourComponent::kPolicePendingTime = 1500;
-const int PlayerHostileBehaviourComponent::kMaxIntelRange = 3584;
-const int PlayerHostileBehaviourComponent::kAllyAlertRange = 2048;
 
 Behaviour::~Behaviour() {
     destroyComponents();
@@ -101,23 +96,6 @@ void Behaviour::execute(uint32_t elapsed, Mission *pMission) {
     }
 }
 
-void Behaviour::alertToEnemy(PedInstance *pOwner, PedInstance *pTarget) {
-    for (auto *pComp : compLst_) {
-        PlayerHostileBehaviourComponent *pHostile =
-            dynamic_cast<PlayerHostileBehaviourComponent *>(pComp);
-        if (pHostile) {
-            pHostile->alertToEnemy(pOwner, pTarget);
-            return;
-        }
-        GuardAreaBehaviourComponent *pGuard =
-            dynamic_cast<GuardAreaBehaviourComponent *>(pComp);
-        if (pGuard) {
-            pGuard->alertToEnemy(pOwner, pTarget);
-            return;
-        }
-    }
-}
-
 CommonAgentBehaviourComponent::CommonAgentBehaviourComponent(PedInstance *pPed):
         BehaviourComponent(), healthTimer_(pPed->getHealthRegenerationPeriod()) {
     doRegenerates_ = false;
@@ -130,9 +108,12 @@ CommonAgentBehaviourComponent::CommonAgentBehaviourComponent(PedInstance *pPed):
  * \param pPed The owner of the behaviour
  */
 void CommonAgentBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
-    // If Agent is equiped with right chest, his health periodically updates
-    if (doRegenerates_ && healthTimer_.update(param.elapsed)) {
-        if (param.pPed->increaseHealth(kRegeratesHealthStep)) {
+    // If Agent is equiped with right chest, his health periodically updates.
+    // The period depends on the current Adrenaline level.
+    if (doRegenerates_) {
+        healthTimer_.setMax(param.pPed->getHealthRegenerationPeriod());
+        if (healthTimer_.update(param.elapsed) &&
+                param.pPed->increaseHealth(kRegeratesHealthStep)) {
             doRegenerates_ = false;
         }
     }
@@ -141,7 +122,7 @@ void CommonAgentBehaviourComponent::execute(const Behaviour::BehaviourParam &par
 void CommonAgentBehaviourComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event) {
     switch(event.evtType) {
     case Behaviour::kBehvEvtHit:
-        if (event.pPed->hasMinimumVersionOfMod(Mod::MOD_CHEST, Mod::MOD_V2)) {
+        if (event.pPed->hasHealthRegeneration()) {
             doRegenerates_ = true;
         }
         break;
@@ -149,79 +130,6 @@ void CommonAgentBehaviourComponent::handleBehaviourEvent(const Behaviour::Behavi
         break;
     }
 }
-
-AgentDefenseBehaviourComponent::AgentDefenseBehaviourComponent():
-        BehaviourComponent(), scoutTimer_(200), pTarget_(nullptr) {
-}
-
-void AgentDefenseBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
-    PedInstance *pPed = param.pPed;
-
-    if (pTarget_ != nullptr) {
-        if (!pTarget_->isAlive() ||
-                pTarget_->isState(PedInstance::pa_smDying | PedInstance::pa_smWalkingBurning)) {
-            // Target permanently incapacitated — stop shooting and forget.
-            pPed->stopShooting();
-            pTarget_ = nullptr;
-        } else if (pTarget_->isState(PedInstance::pa_smHit)) {
-            // Target is in hit/recoil — pause burst, don't advance scan timer.
-            pPed->stopShooting();
-            return;
-        }
-    }
-
-    if (!scoutTimer_.update(param.elapsed))
-        return;
-
-    // Only fire back if the player has already drawn a weapon — never auto-equip
-    if (!pPed->isArmed())
-        return;
-
-    int range = static_cast<int>(kBaseDefenseRange * pPed->perception().getMultiplier());
-    PedInstance *pHostile = findNearestArmedHostile(param.pMission, pPed, range);
-    if (pHostile) {
-        if (!pPed->isUsingWeapon()) {
-            pPed->setDirectionTowardObject(*pHostile);
-            WorldPoint targetPos(pHostile->position());
-            pPed->addActionShootAt(targetPos);
-        } else {
-            WorldPoint targetPos(pHostile->position());
-            pPed->updateShootingTarget(targetPos);
-        }
-        pTarget_ = pHostile;
-    } else {
-        pPed->stopShooting();
-        pTarget_ = nullptr;
-    }
-}
-
-PedInstance * AgentDefenseBehaviourComponent::findNearestArmedHostile(Mission *pMission, PedInstance *pPed, int range) {
-    // Scan all peds: police are excluded from armedPedsVec_ by design so
-    // we check all live armed peds directly. Skip our own agents and
-    // persuaded peds (friendlies who happen to be armed).
-    WorldPoint pedPosW(pPed->position());
-    for (size_t i = 0; i < pMission->numPeds(); i++) {
-        PedInstance *pOther = pMission->ped(i);
-        if (!pOther->isAlive() || !pOther->isArmed())
-            continue;
-        // Skip peds already incapacitated — dying animation or walk-burning
-        if (pOther->isState(PedInstance::pa_smDying | PedInstance::pa_smWalkingBurning))
-            continue;
-        // Never shoot friendlies: our agents or persuaded peds
-        if (pOther->isOurAgent() || pOther->isPersuaded())
-            continue;
-        if (!pPed->isCloseTo(pOther, range))
-            continue;
-        // Only shoot if there is a clear line of sight — no walls, no other
-        // floors. checkBlockedByTile does a 3D ray trace so floor/ceiling
-        // tiles block cross-level shots
-        WorldPoint targetPosW(pOther->position());
-        if (pMission->checkBlockedByTile(pedPosW, &targetPosW, false, range) == 1)
-            return pOther;
-    }
-    return NULL;
-}
-
 
 PersuaderBehaviourComponent::PersuaderBehaviourComponent():
         BehaviourComponent() {
@@ -396,24 +304,12 @@ PanicComponent::PanicComponent():
 
 void PanicComponent::execute(const Behaviour::BehaviourParam &param) {
     if (status_ == kPanicStatusCalm && scoutTimer_.update(param.elapsed)) {
-        // Check if threat is dead — immediately calm down
-        if (pArmedPed_ != nullptr && !pArmedPed_->isAlive()) {
-            pArmedPed_ = nullptr;
-            backFromPanic_ = false;
-            param.pPed->setInPanic(false);
-            param.pPed->setCurrentActionWithSource(Action::kActionDefault);
-            status_ = kPanicStatusCalm;
-            return;
-        }
-
         pArmedPed_ = findNearbyArmedPed(param.pMission, param.pPed);
         if (pArmedPed_) {
             runAway(param.pPed);
-            param.pPed->setInPanic(true);
             status_ = kPanicStatusInPanic;
         } else if (backFromPanic_) {
             backFromPanic_ = false;
-            param.pPed->setInPanic(false);
             param.pPed->setCurrentActionWithSource(Action::kActionDefault);
             status_ = kPanicStatusCalm;
         }
@@ -436,7 +332,6 @@ void PanicComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event
     case Behaviour::kBehvEvtWeaponCleared:
         if (g_missionCtrl.mission()->numArmedPeds() == 0) {
             setEnabled(false);
-            event.pPed->setInPanic(false);
             if (!event.pPed->isCurrentActionFromSource(Action::kActionDefault)) {
                 event.pPed->setCurrentActionWithSource(Action::kActionDefault);
                 status_ = kPanicStatusCalm;
@@ -444,17 +339,13 @@ void PanicComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event
         }
         break;
     case Behaviour::kBehvEvtActionEnded:
-        if (pArmedPed_ != NULL && !event.pPed->isCloseTo(pArmedPed_, kScoutDistance)) {
-            // Ped is far from armed guy, stop panicking
+        if (!event.pPed->isCloseTo(pArmedPed_, kScoutDistance)) {
+            // Ped is far from armed guy,
             pArmedPed_ = NULL;
-            event.pPed->setInPanic(false);
             // so next time check if there another enemy around
             status_ = kPanicStatusCalm;
             scoutTimer_.setToMax();
             backFromPanic_ = true;
-        } else {
-            // Still in range of threat — re-evaluate on next timer tick
-            status_ = kPanicStatusCalm;
         }
         break;
     default:
@@ -487,19 +378,14 @@ void  PanicComponent::runAway(PedInstance *pPed) {
     WorldPoint thisPedLocW(pPed->position());
     WorldPoint otherLocW(pArmedPed_->position());
 
-    pPed->setDirection(thisPedLocW.x - otherLocW.x,
-        thisPedLocW.y - otherLocW.y);
-
-    // Scale escape distance by perception
-    int escapeDistance = static_cast<int>(kBaseDistanceToRun *
-        pPed->perception().getMultiplier());
-
+    pPed->setDirection(otherLocW.x - thisPedLocW.x,
+        otherLocW.y - thisPedLocW.y);
     if (pPed->altAction() == NULL) {
         // Adds the action of running away
         WalkToDirectionAction *pAction =
             new WalkToDirectionAction();
-        // walk for a perception-scaled distance
-        pAction->setMaxDistanceToWalk(escapeDistance);
+        // walk for a certain distance
+        pAction->setMaxDistanceToWalk(kDistanceToRun);
         pAction->setWarnBehaviour(true);
         pPed->addToAltActions(pAction);
         pPed->addToAltActions(new ResetScriptedAction(Action::kActionAlt));
@@ -515,16 +401,6 @@ PoliceBehaviourComponent::PoliceBehaviourComponent():
 }
 
 void PoliceBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
-    // While actively shooting, track the target's current position.
-    // FireWeaponAction can't do this because the movement action chain
-    // is suspended during automatic weapon fire.
-    if (status_ == kPoliceStatusFollowAndShootTarget && pTarget_ != NULL
-        && pTarget_->isAlive() && param.pPed->isUsingWeapon()) {
-        WorldPoint targetPosW(pTarget_->position());
-        param.pPed->updateShootingTarget(targetPosW);
-        param.pPed->setDirectionTowardObject(*pTarget_);
-    }
-
     if (status_ == kPoliceStatusAlert && scoutTimer_.update(param.elapsed)) {
         findAndEngageNewTarget(param.pMission, param.pPed);
     } else if (status_ == kPoliceStatusCheckReengageOrDefault) {
@@ -633,7 +509,8 @@ void PoliceBehaviourComponent::followAndShootTarget(PedInstance *pPed, PedInstan
         pPed->addToAltActions(pWarnAction);
         FollowToShootAction* pFollowAction = new FollowToShootAction(pArmedGuy);
         pPed->addToAltActions(pFollowAction);
-        pPed->addToAltActions(new FireWeaponAction(pArmedGuy));
+        // Police officers keep their short delay between two shots
+        pPed->addToAltActions(new FireWeaponAction(pArmedGuy, kShotOrdered));
         pPed->addToAltActions(new ResetScriptedAction(Action::kActionAlt));
     } else { // just update the target in the existing chain of actions
         MovementAction *pAction = pPed->altAction();
@@ -664,281 +541,388 @@ void PoliceBehaviourComponent::followAndShootTarget(PedInstance *pPed, PedInstan
         }
     }
     pPed->setCurrentActionWithSource(Action::kActionAlt);
+}
+
+/*!
+ * @brief Returns the action of the given type among the ped's alternative actions.
+ * @param pPed The ped
+ * @param type Type of the action, which tells its class
+ * @return The action, or nullptr if the ped has none of this type
+ */
+template <class A>
+static A *findAltAction(PedInstance *pPed, Action::ActionType type) {
+    for (MovementAction *pAction = pPed->altAction(); pAction != nullptr; pAction = pAction->next()) {
+        if (pAction->type() == type) {
+            return static_cast<A *>(pAction);
+        }
+    }
+    return nullptr;
+}
+
+/*!
+ * @brief Ends the burst of an automatic weapon that the ped fires on its own, if any.
+ * @param pPed The ped
+ */
+static void stopAutonomousBurst(PedInstance *pPed) {
+    FireWeaponAction *pFire = findAltAction<FireWeaponAction>(pPed, Action::kActTypeFire);
+    if (pFire != nullptr) {
+        pFire->stopBurst(pPed);
+    }
+}
+
+/*!
+ * @brief Makes a ped hit after taking its aim aim at its target again once the recoil is over.
+ * An aim in progress is not restarted: it keeps running during the recoil.
+ * @param pPed The ped that fires on its own and has just been hit
+ */
+static void loseAim(PedInstance *pPed) {
+    AimAction *pAim = findAltAction<AimAction>(pPed, Action::kActTypeAim);
+    if (pAim == nullptr || pAim->isAiming()) {
+        return;
+    }
+    pAim->loseAim();
+    stopAutonomousBurst(pPed);
+    // The recoil cannot be interrupted: the cycle restarts with the aim once it is over
+    pPed->setCurrentActionWithSource(Action::kActionAlt);
+}
+
+/*!
+ * @brief Sets the given target in the ped's chain of alternative actions.
+ * The aim on the new target must be taken again.
+ * @param pPed The ped
+ * @param pTarget The new target
+ */
+static void retargetAltActions(PedInstance *pPed, PedInstance *pTarget) {
+    for (MovementAction *pAction = pPed->altAction(); pAction != nullptr; pAction = pAction->next()) {
+        // The type of the action tells its class
+        switch(pAction->type()) {
+        case Action::kActTypeAim:
+            static_cast<AimAction *>(pAction)->setTarget(pTarget);
+            break;
+        case Action::kActTypeFollowToShoot:
+            static_cast<FollowToShootAction *>(pAction)->setTarget(pTarget);
+            break;
+        case Action::kActTypeFire:
+            static_cast<FireWeaponAction *>(pAction)->setTarget(pTarget);
+            break;
+        default:
+            break;
+        }
+    }
 }
 
 PlayerHostileBehaviourComponent::PlayerHostileBehaviourComponent():
-        BehaviourComponent(), scoutTimer_(200) {
-    status_ = kHostileStatusDefault;
-    pTarget_ = NULL;
-}
+        BehaviourComponent(), status_(kHostileStatusDefault), pTarget_(nullptr) {}
 
 void PlayerHostileBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
-    if (status_ == kHostileStatusDefault) {
-        if (!scoutTimer_.update(param.elapsed))
-            return;
-
-        // Intelligence gate: low-intelligence enemies may fail to scan.
-        float intel = param.pPed->intelligence().getMultiplier();
-        if (intel < 0.6f)
-            return;
-
-        // Persistent threat scanning with LOS check
-        PedInstance *pArmedGuy = findVisiblePlayerAgent(param.pMission, param.pPed);
-        if (pArmedGuy != NULL) {
-            status_ = kHostileStatusFollowAndShoot;
-            followAndShootTarget(param.pPed, pArmedGuy);
-            alertNearbyAllies(param.pMission, param.pPed, pArmedGuy);
-        }
-    } else if (status_ == kHostileStatusFollowAndShoot) {
-        if (pTarget_ == NULL || pTarget_->isDead()) {
-            status_ = kHostileStatusPendingEndFollow;
-            pTarget_ = NULL;
-            param.pPed->stopShooting();
-            WaitAction *pWait = new WaitAction(WaitAction::kWaitWeapon);
-            pWait->setWarnBehaviour(true);
-            param.pPed->addMovementAction(pWait, false);
-        } else if (param.pPed->isUsingWeapon()) {
-            // While actively shooting, keep tracking the target's current position.
-            WorldPoint targetPosW(pTarget_->position());
-            param.pPed->updateShootingTarget(targetPosW);
-            param.pPed->setDirectionTowardObject(*pTarget_);
-        }
-    } else if (status_ == kHostileStatusCheckForDefault) {
-        // check if there is a nearby enemy
-        PedInstance *pArmedGuy = findVisiblePlayerAgent(param.pMission, param.pPed);
-        if (pArmedGuy != NULL) {
-            status_ = kHostileStatusFollowAndShoot;
-            followAndShootTarget(param.pPed, pArmedGuy);
-        } else {
-            param.pPed->deselectWeapon();
-            param.pPed->setCurrentActionWithSource(Action::kActionDefault);
-            status_ = kHostileStatusDefault;
-        }
+    // The aim keeps running while a hit suspends it
+    AimAction *pAim = findAltAction<AimAction>(param.pPed, Action::kActTypeAim);
+    if (pAim != nullptr) {
+        pAim->elapse(param.elapsed);
     }
+
+    TrackedThreats &threats = param.pPed->trackedThreats();
+    threats.update(param.elapsed, param.pMission, param.pPed);
+
+    if (param.pPed->isInVehicle()) {
+        // A ped in a vehicle does not fire on its own
+        pTarget_ = nullptr;
+        if (status_ != kHostileStatusDefault) {
+            stopAutonomousBurst(param.pPed);
+            resumeDefaultActions(param.pPed);
+        }
+        return;
+    }
+
+    if (pTarget_ != nullptr && threats.contains(pTarget_)) {
+        // Keep the current target
+        return;
+    }
+
+    pTarget_ = nullptr;
+    if (!threats.isEmpty()) {
+        engage(param.pPed, threats.first());
+    } else if (status_ == kHostileStatusEngaging) {
+        disengage(param.pPed);
+    } else if (status_ == kHostileStatusShotFinished) {
+        resumeDefaultActions(param.pPed);
+    }
+}
+
+void PlayerHostileBehaviourComponent::resumeDefaultActions(PedInstance *pPed) {
+    status_ = kHostileStatusDefault;
+    pPed->deselectWeapon();
+    pPed->setCurrentActionWithSource(Action::kActionDefault);
 }
 
 void PlayerHostileBehaviourComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event) {
-    if (event.evtType == Behaviour::kBehvEvtActionEnded) {
-        // We are at the end of waiting period so check if we need to engage right now
-        // or if we can go back to default
-        status_ = kHostileStatusCheckForDefault;
-    }
-}
-
-/*!
- * Compute effective detection range based on weapon type and perception IPA.
- * We approximate by using weapon range as the weapon-type factor, scaled by perception.
- */
-int PlayerHostileBehaviourComponent::computeDetectionRange(PedInstance *pPed) {
-    int baseRange = kMaxIntelRange;
-    WeaponInstance *pWeapon = pPed->selectedWeapon();
-    if (pWeapon) {
-        // Use weapon range as scaling factor: longer-range weapons increase detection
-        int weaponRange = pWeapon->range();
-        baseRange = std::min(kMaxIntelRange, weaponRange * 2);
-    }
-    // Scale by perception IPA (0.5x to 2.0x)
-    return static_cast<int>(baseRange * pPed->perception().getMultiplier());
-}
-
-/*!
- * Find a visible player agent within perception-scaled range.
- */
-PedInstance * PlayerHostileBehaviourComponent::findVisiblePlayerAgent(Mission *pMission, PedInstance *pPed) {
-    int detectionRange = computeDetectionRange(pPed);
-    WorldPoint pedPosW(pPed->position());
-
-    for (size_t i = 0; i < pMission->getSquad()->size(); i++) {
-        PedInstance *pAgent = pMission->getSquad()->member(i);
-        if (!pAgent || !pAgent->isAlive())
-            continue;
-        if (!pPed->isCloseTo(pAgent, detectionRange))
-            continue;
-        // Line-of-sight check: must have clear path to target
-        WorldPoint targetPosW(pAgent->position());
-        if (pMission->checkBlockedByTile(pedPosW, &targetPosW, false, detectionRange) == 1)
-            return pAgent;
-    }
-    return NULL;
-}
-
-void PlayerHostileBehaviourComponent::alertToEnemy(PedInstance *pOwner, PedInstance *pTarget) {
-    if (status_ != kHostileStatusDefault)
+    if (event.evtType == Behaviour::kBehvEvtHit) {
+        if (event.pPed->isDead() || event.pPed->isInVehicle()) {
+            return;
+        }
+        PedInstance *pPreviousTarget = pTarget_;
+        ShootableMapObject *pShooter = static_cast<ShootableMapObject *>(event.pCtxt);
+        if (pShooter != nullptr && pShooter->nature() == MapObject::kNaturePed) {
+            handleHitBy(event.pPed, static_cast<PedInstance *>(pShooter));
+        }
+        // A shot makes the ped lose its aim. A new target already restarts the
+        // engagement cycle with an aim
+        if (pShooter != nullptr && status_ == kHostileStatusEngaging && pTarget_ == pPreviousTarget) {
+            loseAim(event.pPed);
+        }
         return;
-    // Skip the warning state when alerted by ally — engage immediately
-    followAndShootTarget(pOwner, pTarget);
-    status_ = kHostileStatusFollowAndShoot;
-}
+    }
 
-void PlayerHostileBehaviourComponent::alertNearbyAllies(
-        Mission *pMission, PedInstance *pPed, PedInstance *pTarget)
-{
-    for (size_t i = 0; i < pMission->numPeds(); i++) {
-        PedInstance *pOther = pMission->ped(i);
-        if (!pOther->isAlive() || pOther == pPed)
-            continue;
-        if (!pPed->isFriendWith(pOther))
-            continue;
-        if (!pPed->isCloseTo(pOther, kAllyAlertRange))
-            continue;
-        pOther->behaviour().alertToEnemy(pOther, pTarget);
+    if (event.evtType == Behaviour::kBehvEvtActionEnded && status_ == kHostileStatusDisengaging) {
+        // The last shot is over: actions are changed at the next execution, as the
+        // ped is still processing the end of the current action
+        status_ = kHostileStatusShotFinished;
     }
 }
 
-void PlayerHostileBehaviourComponent::followAndShootTarget(PedInstance *pPed, PedInstance *pArmedGuy) {
-    pTarget_ = pArmedGuy;
+void PlayerHostileBehaviourComponent::handleHitBy(PedInstance *pPed, PedInstance *pShooter) {
+    // A persuaded ped hitting from within the perception range becomes a threat for the rest of the mission
+    if (pShooter->isPersuaded() && pPed->isCloseTo(pShooter, pPed->getPerceptionRange())) {
+        pPed->recordThreat(pShooter);
+    }
+    if (!pPed->isThreat(pShooter)) {
+        return;
+    }
+
+    TrackedThreats &threats = pPed->trackedThreats();
+    threats.setAggressor(g_missionCtrl.mission(), pPed, pShooter);
+    if (threats.first() != pTarget_) {
+        engage(pPed, threats.first());
+    }
+}
+
+void PlayerHostileBehaviourComponent::disengage(PedInstance *pPed) {
+    status_ = kHostileStatusDisengaging;
+    // The current shot cannot be interrupted: the wait starts once it is over
+    WaitAction *pWait = new WaitAction(WaitAction::kWaitWeapon);
+    pWait->setWarnBehaviour(true);
+    pPed->addMovementAction(pWait, false);
+}
+
+void PlayerHostileBehaviourComponent::engage(PedInstance *pPed, PedInstance *pTarget) {
+    status_ = kHostileStatusEngaging;
+    pTarget_ = pTarget;
+    // A burst at the previous target ends
+    stopAutonomousBurst(pPed);
 
     // Set new actions
-    if (pPed->altAction() == NULL) { // the first time
-        WaitBeforeShootingAction *pWarnAction = new WaitBeforeShootingAction(pArmedGuy);
-        pPed->addToAltActions(pWarnAction);
-        FollowToShootAction* pFollowAction = new FollowToShootAction(pArmedGuy);
-        pPed->addToAltActions(pFollowAction);
-        pPed->addToAltActions(new FireWeaponAction(pArmedGuy));
+    if (pPed->altAction() == nullptr) { // the first time
+        pPed->addToAltActions(new AimAction(pTarget));
+        pPed->addToAltActions(new FollowToShootAction(pTarget));
+        pPed->addToAltActions(new FireWeaponAction(pTarget, kShotAutonomous));
         pPed->addToAltActions(new ResetScriptedAction(Action::kActionAlt));
     } else { // just update the target in the existing chain of actions
-        MovementAction *pAction = pPed->altAction();
-        while (pAction != NULL) {
-            switch(pAction->type()) {
-            case Action::kActTypeWaitShoot:
-                {
-                WaitBeforeShootingAction *pAct = dynamic_cast<WaitBeforeShootingAction *>(pAction);
-                pAct->setTarget(pArmedGuy);
-                }
-                break;
-            case Action::kActTypeFollowToShoot:
-                {
-                FollowToShootAction *pAct = dynamic_cast<FollowToShootAction *>(pAction);
-                pAct->setTarget(pArmedGuy);
-                }
-                break;
-            case Action::kActTypeFire:
-                {
-                FireWeaponAction *pAct = dynamic_cast<FireWeaponAction *>(pAction);
-                pAct->setTarget(pArmedGuy);
-                }
-                break;
-            default:
-                break;
-            }
-            pAction = pAction->next();
-        }
+        retargetAltActions(pPed, pTarget);
     }
+    // Restart the chain with the aiming
     pPed->setCurrentActionWithSource(Action::kActionAlt);
 }
 
-//*************************************
-// GuardAreaBehaviourComponent
-//*************************************
-
-GuardAreaBehaviourComponent::GuardAreaBehaviourComponent():
-        BehaviourComponent(), scoutTimer_(200) {
-    status_ = kGuardStatusDefault;
-    pTarget_ = NULL;
+/*!
+ * @brief Tells whether a ped is one of the agent's tracked threats and within range of its weapon.
+ * @param pAgent The agent
+ * @param pThreat The ped, possibly nullptr
+ * @param pWeapon The weapon in the agent's hand
+ * @return true if pThreat is tracked and within the weapon's range
+ */
+static bool isTrackedWithinRange(PedInstance *pAgent, PedInstance *pThreat, WeaponInstance *pWeapon) {
+    return pThreat != nullptr && pAgent->trackedThreats().contains(pThreat) &&
+        pAgent->isCloseTo(pThreat, pWeapon->range());
 }
 
-void GuardAreaBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
-    if (status_ == kGuardStatusDefault) {
-        if (!scoutTimer_.update(param.elapsed))
-            return;
-
-        // Intelligence gate (original: get_person_intelligence() > 0)
-        float intel = param.pPed->intelligence().getMultiplier();
-        if (intel < 0.6f)
-            return;
-
-        PedInstance *pEnemy = findVisibleEnemy(param.pMission, param.pPed);
-        if (pEnemy != NULL) {
-            pTarget_ = pEnemy;
-            status_ = kGuardStatusShooting;
-
-            // Guard stays in place and shoots — no FollowToShootAction
-            WorldPoint targetLocW(pEnemy->position());
-            param.pPed->setDirectionTowardObject(*pEnemy);
-            param.pPed->addActionShootAt(targetLocW);
-        }
-    } else if (status_ == kGuardStatusShooting) {
-        if (pTarget_ == NULL || pTarget_->isDead()) {
-            // Target down — pause briefly then re-scan
-            param.pPed->stopShooting();
-            pTarget_ = NULL;
-            status_ = kGuardStatusPendingRescan;
-            return;
-        }
-
-        // Check if target is still visible and in range
-        int range = computeDetectionRange(param.pPed);
-        WorldPoint pedPosW(param.pPed->position());
-        WorldPoint targetPosW(pTarget_->position());
-
-        if (!param.pPed->isCloseTo(pTarget_, range) ||
-            param.pMission->checkBlockedByTile(pedPosW, &targetPosW, false, range) != 1) {
-            // Lost sight of target
-            param.pPed->stopShooting();
-            pTarget_ = NULL;
-            status_ = kGuardStatusDefault;
-        } else if (param.pPed->isUsingWeapon()) {
-            // Still shooting — track target position
-            param.pPed->setDirectionTowardObject(*pTarget_);
-            param.pPed->updateShootingTarget(targetPosW);
-        } else {
-            // Weapon action finished (single shot done or reload complete)
-            // — fire again to maintain continuous shooting
-            param.pPed->setDirectionTowardObject(*pTarget_);
-            param.pPed->addActionShootAt(targetPosW);
-        }
-    } else if (status_ == kGuardStatusPendingRescan) {
-        // Brief pause, then back to scanning
-        if (scoutTimer_.update(param.elapsed)) {
-            status_ = kGuardStatusDefault;
+/*!
+ * @brief Returns the autonomous targets of the members of the tactical network other
+ * than the given agent. A target that the agent itself already has is left out: it
+ * keeps its target even if another member picks it later.
+ * @param pMission Mission where the tactical network is looked for
+ * @param pAgent A member of the tactical network
+ * @return The threats engaged by the other members
+ */
+static std::vector<PedInstance *> targetsOfOtherMembers(Mission *pMission, PedInstance *pAgent) {
+    PedInstance *pOwnTarget = pAgent->autonomousTarget();
+    std::vector<PedInstance *> targets;
+    for (PedInstance *pMember : pMission->tacticalNetwork()) {
+        PedInstance *pTarget = pMember->autonomousTarget();
+        if (pMember != pAgent && pTarget != nullptr && pTarget != pOwnTarget) {
+            targets.push_back(pTarget);
         }
     }
+    return targets;
 }
 
-void GuardAreaBehaviourComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event) {
-    if (event.evtType == Behaviour::kBehvEvtActionEnded) {
-        // Weapon action ended — go back to scanning
-        pTarget_ = NULL;
-        status_ = kGuardStatusDefault;
+PlayerAgentBehaviourComponent::PlayerAgentBehaviourComponent():
+        BehaviourComponent(), pTarget_(nullptr) {}
+
+void PlayerAgentBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
+    PedInstance *pPed = param.pPed;
+    if (pTarget_ != nullptr) {
+        // The aim keeps running while a hit suspends it
+        AimAction *pAim = findAltAction<AimAction>(pPed, Action::kActTypeAim);
+        if (pAim != nullptr) {
+            pAim->elapse(param.elapsed);
+        }
     }
-}
 
-void GuardAreaBehaviourComponent::alertToEnemy(PedInstance *pOwner, PedInstance *pTarget) {
-    if (status_ != kGuardStatusDefault)
+    pPed->trackedThreats().update(param.elapsed, param.pMission, pPed);
+
+    if (pPed->isInVehicle()) {
+        // An agent in a vehicle does not fire on its own
+        if (pTarget_ != nullptr) {
+            stopAutonomousBurst(pPed);
+            disengage(pPed);
+        }
         return;
-    pTarget_ = pTarget;
-    status_ = kGuardStatusShooting;
-    WorldPoint targetLocW(pTarget->position());
-    pOwner->setDirectionTowardObject(*pTarget);
-    pOwner->addActionShootAt(targetLocW);
+    }
+
+    if (pPed->isCarryingOutOrder()) {
+        if (pTarget_ != nullptr) {
+            // The order takes priority: an autonomous burst ends at once, and the order
+            // starts once the delay before the next shot is over
+            stopAutonomousBurst(pPed);
+        }
+        // Resuming autonomous fire after the order will need a new aim
+        pTarget_ = nullptr;
+        return;
+    }
+
+    updateTarget(pPed, true);
 }
 
-int GuardAreaBehaviourComponent::computeDetectionRange(PedInstance *pPed) {
-    int baseRange = PlayerHostileBehaviourComponent::kMaxIntelRange;
+void PlayerAgentBehaviourComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event) {
+    if (event.evtType == Behaviour::kBehvEvtTeammateHit) {
+        coverTeammate(event.pPed);
+        return;
+    }
+    if (event.evtType != Behaviour::kBehvEvtHit || event.pPed->isDead() || event.pPed->isInVehicle()) {
+        return;
+    }
+
+    PedInstance *pPed = event.pPed;
+    ShootableMapObject *pShooter = static_cast<ShootableMapObject *>(event.pCtxt);
+    if (pShooter == nullptr) {
+        return;
+    }
+    if (pShooter->nature() == MapObject::kNaturePed) {
+        PedInstance *pShooterPed = static_cast<PedInstance *>(pShooter);
+        if (pPed->isThreat(pShooterPed)) {
+            setAggressorAndWarnNetwork(pPed, pShooterPed);
+        }
+    }
+
+    if (pPed->isCarryingOutOrder()) {
+        // The agent does not engage on its own during an order
+        return;
+    }
+
+    // Being hit, the agent chooses its target again
+    if (!updateTarget(pPed, false) && pTarget_ != nullptr) {
+        // A shot makes the agent lose its aim on the same target
+        loseAim(pPed);
+    }
+}
+
+void PlayerAgentBehaviourComponent::setAggressorAndWarnNetwork(PedInstance *pPed, PedInstance *pShooter) {
+    Mission *pMission = g_missionCtrl.mission();
+    pPed->trackedThreats().setAggressor(pMission, pPed, pShooter);
+
+    if (!pMission->isTacticalNetworkMember(pPed)) {
+        return;
+    }
+    for (PedInstance *pMember : pMission->tacticalNetwork()) {
+        if (pMember != pPed) {
+            pMember->behaviour().handleBehaviourEvent(Behaviour::kBehvEvtTeammateHit, pPed);
+        }
+    }
+}
+
+void PlayerAgentBehaviourComponent::coverTeammate(PedInstance *pPed) {
+    pPed->trackedThreats().rank(g_missionCtrl.mission(), pPed);
+    if (pPed->getAutonomyTier() >= 2 && !pPed->isCarryingOutOrder()) {
+        // As when hit itself, but an unchanged target keeps its aim
+        updateTarget(pPed, false);
+    }
+}
+
+bool PlayerAgentBehaviourComponent::updateTarget(PedInstance *pPed, bool keepTarget) {
+    PedInstance *pNewTarget = chooseTarget(pPed, keepTarget);
+    if (pNewTarget == pTarget_) {
+        return false;
+    }
+    if (pNewTarget != nullptr) {
+        engage(pPed, pNewTarget);
+    } else {
+        disengage(pPed);
+    }
+    return true;
+}
+
+PedInstance *PlayerAgentBehaviourComponent::chooseTarget(PedInstance *pPed, bool keepTarget) {
+    const int tier = pPed->getAutonomyTier();
+    if (tier < 1) {
+        return nullptr;
+    }
+
+    TrackedThreats &threats = pPed->trackedThreats();
     WeaponInstance *pWeapon = pPed->selectedWeapon();
-    if (pWeapon) {
-        int weaponRange = pWeapon->range();
-        baseRange = std::min(PlayerHostileBehaviourComponent::kMaxIntelRange, weaponRange * 2);
+    if (tier >= 2 && !threats.isEmpty()) {
+        // The agent draws a loaded weapon when it holds nothing or an empty weapon,
+        // but never swaps an item that does not shoot, such as a Persuadotron
+        pPed->selectShootingWeaponWithAmmoIfEmptyHanded();
+        pWeapon = pPed->selectedWeapon();
     }
-    return static_cast<int>(baseRange * pPed->perception().getMultiplier());
+
+    // The agent only fires with a loaded shooting weapon in hand
+    if (pWeapon == nullptr || !pWeapon->canShoot() || pWeapon->ammoRemaining() == 0) {
+        return nullptr;
+    }
+
+    if (tier >= 2) {
+        if (keepTarget && isTrackedWithinRange(pPed, pTarget_, pWeapon)) {
+            return pTarget_;
+        }
+        Mission *pMission = g_missionCtrl.mission();
+        if (pMission->isTacticalNetworkMember(pPed)) {
+            // Members spread their fire over the threats that no other member engages
+            return threats.firstNotEngagedWithin(pMission, pPed, pWeapon->range(),
+                targetsOfOtherMembers(pMission, pPed));
+        }
+        // The first tracked threat within range: the aggressor within the perception
+        // range, otherwise the nearest
+        return threats.firstWithin(pPed, pWeapon->range());
+    }
+
+    // Tier 1: fires back only at its aggressor
+    PedInstance *pAggressor = threats.aggressor();
+    return isTrackedWithinRange(pPed, pAggressor, pWeapon) ? pAggressor : nullptr;
 }
 
-PedInstance * GuardAreaBehaviourComponent::findVisibleEnemy(Mission *pMission, PedInstance *pPed) {
-    int detectionRange = computeDetectionRange(pPed);
-    WorldPoint pedPosW(pPed->position());
+void PlayerAgentBehaviourComponent::engage(PedInstance *pPed, PedInstance *pTarget) {
+    pTarget_ = pTarget;
+    // A burst at the previous target ends
+    stopAutonomousBurst(pPed);
 
-    // Scan player squad members (like PlayerHostileBehaviourComponent)
-    for (size_t i = 0; i < pMission->getSquad()->size(); i++) {
-        PedInstance *pAgent = pMission->getSquad()->member(i);
-        if (!pAgent || !pAgent->isAlive())
-            continue;
-        if (!pPed->isCloseTo(pAgent, detectionRange))
-            continue;
-        WorldPoint targetPosW(pAgent->position());
-        if (pMission->checkBlockedByTile(pedPosW, &targetPosW, false, detectionRange) == 1)
-            return pAgent;
+    if (pPed->altAction() == nullptr) { // the first time
+        // No approach: the agent fires from where it stands
+        pPed->addToAltActions(new AimAction(pTarget));
+        pPed->addToAltActions(new FireWeaponAction(pTarget, kShotAutonomous));
+        pPed->addToAltActions(new ResetScriptedAction(Action::kActionAlt));
+    } else {
+        retargetAltActions(pPed, pTarget);
     }
-    return NULL;
+    // Restart the chain with the aiming
+    pPed->setCurrentActionWithSource(Action::kActionAlt);
+}
+
+void PlayerAgentBehaviourComponent::disengage(PedInstance *pPed) {
+    pTarget_ = nullptr;
+    // Player's agents have no default actions: the agent stands still once its
+    // current shot, which cannot be interrupted, is over
+    pPed->setCurrentActionWithSource(Action::kActionDefault);
 }
 
 }

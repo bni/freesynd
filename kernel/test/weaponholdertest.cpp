@@ -106,6 +106,23 @@ TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
             REQUIRE( holder.isWeaponSelected(&pistol1) );
         }
 
+        SECTION( "Should replace an empty gun by a loaded one") {
+            holder.selectWeapon(&pistol2);
+            holder.selectShootingWeaponWithAmmoIfEmptyHanded();
+            REQUIRE( holder.isWeaponSelected(&pistol1) );
+        }
+
+        SECTION( "Should select a loaded gun when nothing is selected") {
+            holder.selectShootingWeaponWithAmmoIfEmptyHanded();
+            REQUIRE( holder.isWeaponSelected(&pistol1) );
+        }
+
+        SECTION( "Should keep a selected weapon that does not shoot") {
+            holder.selectWeapon(&energy);
+            holder.selectShootingWeaponWithAmmoIfEmptyHanded();
+            REQUIRE( holder.isWeaponSelected(&energy) );
+        }
+
         SECTION( "Should select loaded gun by criteria of same type") {
             holder.selectShootingWeaponWithSameTypeFirst(&pistol3);
             REQUIRE( holder.isWeaponSelected(&pistol1) );

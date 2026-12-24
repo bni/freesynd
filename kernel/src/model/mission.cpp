@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2010, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2010, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -30,6 +30,9 @@
 #include <assert.h>
 #include <string>
 #include <random>
+#include <algorithm>
+
+#include "tracy/Tracy.hpp"
 
 #include "fs-utils/log/log.h"
 #include "fs-engine/events/event.h"
@@ -46,9 +49,11 @@ namespace {
 
 namespace fs_knl {
 
+const uint8_t Mission::kBMaskBlockerTargetInRange = 0x01;
 const uint8_t Mission::kBMaskBlockerTargetOutOfMap = 0x20;
 const uint8_t Mission::kBMaskBlockerTargetObjectUpdated = 0x02;
 const uint8_t Mission::kBMaskBlockerTargetPosUpdated = 0x04;
+const uint8_t Mission::kBMaskBlockerBlockedByTile = 0x10;
 
 /*!
  * Initialize the statistics.
@@ -73,21 +78,14 @@ void MissionStats::init(size_t nbAgents) {
  * @param map_infos 
  * @param pMap 
  */
-Mission::Mission(const LevelData::MapInfos & map_infos, Map *pMap) :
+Mission::Mission() :
+        cur_objective_(0),
+        p_map_(nullptr), p_minimap_(nullptr),
         squad_(std::make_unique<Squad>()) {
     status_ = kMissionStatusRunning;
-
     mtsurfaces_ = NULL;
     mdpoints_ = NULL;
     mdpoints_cp_ = NULL;
-    i_map_id_ = fs_utl::READ_LE_UINT16(map_infos.map);
-    min_x_= fs_utl::READ_LE_UINT16(map_infos.min_x) / 2;
-    min_y_ = fs_utl::READ_LE_UINT16(map_infos.min_y) / 2;
-    max_x_ = fs_utl::READ_LE_UINT16(map_infos.max_x) / 2;
-    max_y_ = fs_utl::READ_LE_UINT16(map_infos.max_y) / 2;
-    cur_objective_ = 0;
-    p_minimap_ = NULL;
-    set_map(pMap);
 }
 
 Mission::~Mission()
@@ -105,12 +103,58 @@ Mission::~Mission()
 
     for (unsigned int i = 0; i < objectives_.size(); i++)
         delete objectives_[i];
+    
     armedPedsVec_.clear();
-    clrSurfaces();
+    escapedPeds_.clear();
+    
+    clrNavigationGraph();
 
     if (p_minimap_) {
         delete p_minimap_;
     }
+}
+
+std::vector<PedInstance *> Mission::tacticalNetwork() const {
+    std::vector<PedInstance *> members;
+    for (auto it = squad_->alive_begin(); it != squad_->alive_end(); ++it) {
+        if (isTacticalNetworkMember(*it)) {
+            members.push_back(*it);
+        }
+    }
+    return members;
+}
+
+bool Mission::isTacticalNetworkMember(PedInstance *pPed) const {
+    // The squad holds the player's agents, but one of them may have been persuaded
+    return pPed->isOurAgent() && pPed->type() == PedInstance::kPedTypeAgent && !pPed->isDead() &&
+        !pPed->isPersuaded() && !pPed->isInVehicle() &&
+        pPed->hasMinimumVersionOfMod(Mod::MOD_BRAIN, Mod::MOD_V3);
+}
+
+/*!
+ * Sets the given map for the mission.
+ * If p_map is not null, creates a minimap from it.
+ * @param map_infos 
+ * @param pMap The map to set.
+ * @return True if everything is ok
+ */
+bool Mission::init(Map *pMap) {
+    if (!pMap) {
+        FSERR(Log::k_FLG_GAME, "Mission", "init", ("Map is null"));
+        return false;
+    }
+
+    p_map_ = pMap;
+    p_map_->mapDimensions(&mmax_x_, &mmax_y_, &mmax_z_);
+    mmax_m_xy = mmax_x_ * mmax_y_;
+
+    if (p_minimap_) {
+        delete p_minimap_;
+    }
+    // TODO : change with new init method
+    p_minimap_ = new MiniMap();
+
+    return p_minimap_->init(p_map_);
 }
 
 /*!
@@ -162,33 +206,6 @@ void Mission::objectiveMsg(std::string& msg) {
     }
 }
 
-/*!
- * Sets the given map for the mission.
- * Creates a minimap from it.
- * \param p_map The map to set.
- */
-void Mission::set_map(Map *p_map) {
-    if (p_map) {
-        p_map_ = p_map;
-        p_map_->mapDimensions(&mmax_x_, &mmax_y_, &mmax_z_);
-
-        if (p_minimap_) {
-            delete p_minimap_;
-        }
-        p_minimap_ = new MiniMap(p_map_);
-    }
-}
-
-int Mission::mapWidth()
-{
-    return p_map_->width();
-}
-
-int Mission::mapHeight()
-{
-    return p_map_->height();
-}
-
 /**
  * Iterates over the given weapon list and identifies the two weapons
  * with the highest rank values.
@@ -231,7 +248,7 @@ void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, We
 
     for (size_t i = squad_->size(); i < peds_.size(); ++i) {
         auto* ped = peds_[i];
-        if (ped->objGroupDef() == PedInstance::og_dmAgent && ped->numWeapons() == 0) {
+        if (ped->type() == PedInstance::kPedTypeAgent && ped->numWeapons() == 0) {
             int indexToGive = indexBest;
 
             if (indexSecond != -1 && distribution(rng) > 200) {
@@ -268,6 +285,7 @@ void Mission::start(WeaponManager& weaponMgr) {
     stats_.init(squad_->size());
 
     cur_objective_ = 0;
+    escapedPeds_.clear();
 
     // Get available weapons
     std::vector<Weapon*> availableWeapons;
@@ -287,6 +305,10 @@ void Mission::start(WeaponManager& weaponMgr) {
  * @param diff 
  */
 void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
+    ZoneScoped;
+    
+    buildDynamicSpatialGrid();
+
     for (auto it = sfx_objects_.begin(); it != sfx_objects_.end(); ) {
         auto& sfx = *it;
 
@@ -364,6 +386,25 @@ void Mission::checkObjectives() {
     }
 }
 
+
+/*!
+ * 
+ * @param pPed 
+ * @return 
+ */
+bool Mission::hasEscaped(fs_knl::PedInstance *pPed) {
+    auto it = find(escapedPeds_.begin(), escapedPeds_.end(), pPed);
+    return it != escapedPeds_.end();
+}
+
+/*!
+ * @brief 
+ * @param pPed 
+ */
+void Mission::escape(fs_knl::PedInstance *pPed) {
+    escapedPeds_.push_back(pPed);
+}
+
 /*!
  * Ends the mission with the given status.
  * \param status The ending status
@@ -407,7 +448,7 @@ void Mission::updateStats() {
                     break;
             }
         } else if (p->isPersuaded()) {
-            if (p->objGroupDef() == PedInstance::og_dmAgent) {
+            if (p->type() == PedInstance::kPedTypeAgent) {
                 stats_.incrAgentCaptured();
             } else {
                 stats_.incrConvinced();
@@ -445,7 +486,7 @@ void Mission::removeWeaponOnGround(WeaponInstance *pWeapon) {
     pWeapon->resetAnimation();
 }
 
-/**
+/*!
  * This function iterates over the objects of the requested type (pedestrians or vehicles) starting
  * from the provided search index and looks for an object located at the specified tile coordinates.
  * If a matching object is found, it is returned and the search index is updated
@@ -492,65 +533,97 @@ MapObject * Mission::findObjectWithNatureAtPos(int tilex, int tiley, int tilez,
     }
 }
 
-// Surface walkable
-bool Mission::sWalkable(uint8_t thisTile, uint8_t upperTile) {
-
-    return (
-            // checking surface
-            (((thisTile >= 0x05 && thisTile <= 0x09) ||
-            thisTile == 0x0B || (thisTile >= 0x0D && thisTile <= 0x0F)
-            || (thisTile == 0x11 || thisTile == 0x12)))
-            // or checking stairs
-            || ((thisTile > 0x00 && thisTile < 0x05))
-        ) && (upperTile == 0x00 || upperTile == 0x10);
-}
-
-bool Mission::isSurface(uint8_t thisTile) {
-    return (thisTile >= 0x05 && thisTile <= 0x09) ||
-        thisTile == 0x0B || (thisTile >= 0x0D && thisTile <= 0x0F)
-        || (thisTile == 0x11 || thisTile == 0x12);
-}
-
-bool Mission::isStairs(uint8_t thisTile) {
-    return thisTile > 0x00 && thisTile < 0x05;
-}
-
-/** \brief Creates map of walkable surfaces and directions where movement is possible
+/*!
+ * Constructs the navigation data for the entire 3-D tile map in three phases:
  *
- * \return bool
+ * **Phase 1 – Surface initialisation** (`initSurface`)\n
+ * Allocates the `mdpoints_` and `mtsurfaces_` arrays and copies the raw
+ * walkdata from the map into `mtsurfaces_`, then patches tiles that overlap
+ * large doors so they are treated as passable.
  *
+ * **Phase 2 – Flood fill** (`floodFillFromSeed` / `classifyTile`)\n
+ * For each live pedestrian whose starting tile has not yet been classified, a
+ * flood fill is seeded from that tile.  For every visited tile the fill records:
+ * - whether the tile is walkable (`kWalkable`) or not (`kNonWalkable`),
+ *   and whether it is safe ground (not a road or railway) via `kSafeWalk`;
+ * - reachable horizontal neighbours at the same level (`FloodNode::dirsSame`),
+ *   one level up (`dirsAbove`), and one level down (`dirsBelow`), each as an 8-direction
+ *   bitmask.
+ *
+ * Tiles whose surface type redirects traversal (type `0x00`/`0x10` fall back to
+ * the tile below; types `0x11`/`0x12` are treated as the tile above) are
+ * resolved before classification.  Tiles never reachable from any pedestrian
+ * start position remain `kNone`.
+ *
+ * **Phase 3 – Static spatial grid**\n
+ * Populates `staticSpatialGrid_` with all static map objects for
+ * grid-accelerated collision and line-of-sight queries.  Done only once because
+ * statics never move.
+ *
+ * @return true (always; kept for historical compatibility).
  */
-bool Mission::setSurfaces() {
-    // TODO: tiles walkdata type 0x0D are quiet special, and they
-    // are not handled correctly, these correction and and adjustings
-    // can create additional speed drain, as such I didn't
-    // implemented them as needed. To make it possible a patch
-    // required to walkdata and a lot of changes which I don't
-    // want to do.
-    // 0x10 appear above walking tile where train stops
-    LOG(Log::k_FLG_GAME, "Mission", "setSurfaces", ("Starting surfaces creation"));
+bool Mission::buildNavigationGraph() {
+    LOG(Log::k_FLG_GAME, "Mission", "buildNavigationGraph", ("Starting build of navigation graph"));
 
-    clrSurfaces();
-    int mmax_m_all = mmax_x_ * mmax_y_ * mmax_z_;
-    //mtsurfaces_ = (uint8_t *)malloc(mmax_m_all * sizeof(uint8_t));
-    mtsurfaces_ = new uint8_t[mmax_m_all];
-    //mdpoints_ = (floodPointDesc *)malloc(mmax_m_all * sizeof(floodPointDesc));
-    mdpoints_ = new floodPointDesc[mmax_m_all];
-    //mdpoints_cp_ = (floodPointDesc *)malloc(mmax_m_all * sizeof(floodPointDesc));
-    mdpoints_cp_ = new floodPointDesc[mmax_m_all];
-    if(mtsurfaces_ == NULL || mdpoints_ == NULL || mdpoints_cp_ == NULL) {
-        clrSurfaces();
-        FSERR(Log::k_FLG_GAME, "Mission", "setSurfaces", ("Memory allocation error\n"));
-        return false;
+    clrNavigationGraph();
+    int gridSize = mmax_x_ * mmax_y_ * mmax_z_;
+
+    mtsurfaces_ = new SurfaceType[gridSize];
+    mdpoints_ = new FloodNode[gridSize];
+    mdpoints_cp_ = new FloodNode[gridSize];
+    
+    buildSurfaces();
+
+    for (PedInstance *pPed : peds_) {
+        if (pPed->tileZ() >= mmax_z_ || pPed->tileZ() < 0 || pPed->isDead()) {
+            // TODO : check on all maps those peds correct position
+            LOG(Log::k_FLG_GAME, "Mission", "buildNavigationGraph", ("!! Ped %d has tz (%d) superior to maxtz %d", pPed->id(), pPed->tileZ(), mmax_z_));
+            pPed->setTileZ(mmax_z_ - 1);
+            continue;
+        }
+
+        if (mdpoints_[getTileIndex(pPed->position())].flags == kNone) {
+            floodFillFromSeed(pPed->position());
+        }
     }
-    mmax_m_xy = mmax_x_ * mmax_y_;
-    memset((void *)mtsurfaces_, 0, mmax_m_all * sizeof(uint8_t));
-    memset((void *)mdpoints_, 0, mmax_m_all * sizeof(floodPointDesc));
+
+    // Build static spatial grid (statics never move so this is done only once).
+    staticSpatialGrid_.assign(gridSize, {});
+    for (const auto& s : statics_) {
+        insertIntoSpatialGrid(staticSpatialGrid_, s.get());
+    }
+
+    LOG(Log::k_FLG_GAME, "Mission", "buildNavigationGraph", ("End of build of navigation graph"));
+
+    return true;
+}
+
+void Mission::clrNavigationGraph() {
+
+    if(mtsurfaces_ != NULL) {
+        delete[] mtsurfaces_;
+        mtsurfaces_ = NULL;
+    }
+    if(mdpoints_ != NULL) {
+        delete[] mdpoints_;
+        mdpoints_ = NULL;
+    }
+    if(mdpoints_cp_ != NULL) {
+        delete[] mdpoints_cp_;
+        mdpoints_cp_ = NULL;
+    }
+    staticSpatialGrid_.clear();
+    dynamicSpatialGrid_.clear();
+}
+
+void Mission::buildSurfaces() {
+    int mmax_m_all = mmax_x_ * mmax_y_ * mmax_z_;
+    
     for (int ix = 0; ix < mmax_x_; ++ix) {
         for (int iy = 0; iy < mmax_y_; ++iy) {
             for (int iz = 0; iz < mmax_z_; ++iz) {
                 mtsurfaces_[ix + iy * mmax_x_ + iz * mmax_m_xy] =
-                    p_map_->getTileAt(ix, iy, iz)->getWalkData();
+                    p_map_->getSurfaceTypeForTile(ix, iy, iz);
             }
         }
     }
@@ -558,1960 +631,1449 @@ bool Mission::setSurfaces() {
     // to make surfaces where large doors are located walkable
     for (const auto & s : statics_) {
         if (s->type() == Static::smt_LargeDoor) {
-            int indx = s->tileX() + s->tileY() * mmax_x_
-                + s->tileZ() * mmax_m_xy;
-            mtsurfaces_[indx] = 0x00;
-            if (s->orientation() == Static::kStaticOrientation1) {
+            int indx = getTileIndex(s->position());
+            mtsurfaces_[indx] = SurfaceType::kEmpty;
+            if (s->orientation() == Static::kStaticOrientationNS) {
                 if (indx - 1 >= 0)
-                    mtsurfaces_[indx - 1] = 0x00;
+                    mtsurfaces_[indx - 1] = SurfaceType::kEmpty;
                 if (indx + 1 < mmax_m_all)
-                    mtsurfaces_[indx + 1] = 0x00;
-            } else if (s->orientation() == Static::kStaticOrientation2) {
+                    mtsurfaces_[indx + 1] = SurfaceType::kEmpty;
+            } else if (s->orientation() == Static::kStaticOrientationEW) {
                 if (indx - mmax_x_ >= 0)
-                    mtsurfaces_[indx - mmax_x_] = 0x00;
+                    mtsurfaces_[indx - mmax_x_] = SurfaceType::kEmpty;
                 if (indx + mmax_x_ < mmax_m_all)
-                    mtsurfaces_[indx + mmax_x_] = 0x00;
+                    mtsurfaces_[indx + mmax_x_] = SurfaceType::kEmpty;
             }
         }
-    }
-
-    //printf("surface data size %i\n", sizeof(surfaceDesc) * mmax_m_all);
-    //printf("flood data size %i\n", sizeof(floodPointDesc) * mmax_m_all);
-
-    for (PedInstance *pPed : peds_) {
-        int x = pPed->tileX();
-        int y = pPed->tileY();
-        int z = pPed->tileZ();
-        if (z >= mmax_z_ || z < 0 || pPed->isDead()) {
-            // TODO : check on all maps those peds correct position
-            pPed->setTileZ(mmax_z_ - 1);
-            continue;
-        }
-        if (mdpoints_[x + y * mmax_x_ + z * mmax_m_xy].bfNodeDesc == m_fdNotDefined) {
-            WorldPoint stodef;
-            std::vector<WorldPoint> vtodefine;
-            mdpoints_[x + y * mmax_x_ + z * mmax_m_xy].bfNodeDesc = m_fdDefReq;
-            stodef.x = x;
-            stodef.y = y * mmax_x_;
-            stodef.z = z * mmax_m_xy;
-            vtodefine.push_back(stodef);
-            do {
-                stodef = vtodefine.back();
-                vtodefine.pop_back();
-                x = stodef.x;
-                y = stodef.y;
-                z = stodef.z;
-                //if (x == 50 && y / mmax_x_ == 27 && z / mmax_m_xy == 2)
-                    //x = 50;
-                uint8_t this_s = mtsurfaces_[x + y + z];
-                uint8_t upper_s = 0;
-                floodPointDesc *cfp = &(mdpoints_[x + y + z]);
-                int zm = z - mmax_m_xy;
-                // if current is 0x00 or 0x10 tile we will use lower tile
-                // to define it
-                if (this_s == 0x00 || this_s == 0x10) {
-                    if (zm < 0) {
-                        cfp->bfNodeDesc = m_fdNonWalkable;
-                        continue;
-                    }
-                    z = zm;
-                    zm -= mmax_m_xy;
-                    upper_s = this_s;
-                    this_s = mtsurfaces_[x + y + z];
-                    if (!sWalkable(this_s, upper_s))
-                        continue;
-                } else if (this_s == 0x11 || this_s == 0x12) {
-                    int zp_tmp = z + mmax_m_xy;
-                    if (zp_tmp < mmax_m_all) {
-                        // we are defining tile above current
-                        cfp = &(mdpoints_[x + y + zp_tmp]);
-                    } else
-                        cfp->bfNodeDesc = m_fdNonWalkable;
-                }
-                int xm = x - 1;
-                int ym = y - mmax_x_;
-                int xp = x + 1;
-                int yp = y + mmax_x_;
-                int zp = z + mmax_m_xy;
-                floodPointDesc *nxtfp;
-                if (zp < mmax_m_all) {
-                    upper_s = mtsurfaces_[x + y + zp];
-                    if(!sWalkable(this_s, upper_s)) {
-                        cfp->bfNodeDesc = m_fdNonWalkable;
-                        continue;
-                    }
-                } else {
-                    cfp->bfNodeDesc = m_fdNonWalkable;
-                    continue;
-                }
-                unsigned char sdirm = 0x00;
-                unsigned char sdirh = 0x00;
-                unsigned char sdirl = 0x00;
-                unsigned char sdirmr = 0x00;
-
-                switch (this_s) {
-                    case 0x00:
-                        cfp->bfNodeDesc = m_fdNonWalkable;
-                        break;
-                    case 0x01:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        cfp->bfNodeDesc |= m_fdSafeWalk;
-                        if (zm >= 0) {
-                            mdpoints_[x + y + zm].bfNodeDesc = m_fdNonWalkable;
-                            if (yp < mmax_m_xy) {
-                                this_s = mtsurfaces_[x + yp + zm];
-                                upper_s = mtsurfaces_[x + yp + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x01;
-                                    nxtfp = &(mdpoints_[x + yp + z]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (this_s == 0x01) {
-                                    nxtfp = &(mdpoints_[x + yp + zm]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x01;
-                                        nxtfp = &(mdpoints_[x + yp + zm]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = yp;
-                                            stodef.z = zm;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    } else
-                                        nxtfp->bfNodeDesc = m_fdNonWalkable;
-                                }
-                            }
-                            if (xm >= 0) {
-                                this_s = mtsurfaces_[xm + y + zm];
-                                upper_s = mtsurfaces_[xm + y + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    sdirm |= 0x40;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                            if (xp < mmax_x_) {
-                                this_s = mtsurfaces_[xp + y + zm];
-                                upper_s = mtsurfaces_[xp + y + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[xp + y + z]);
-                                    sdirm |= 0x04;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[xp + y + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                        }
-
-                        if (ym >= 0) {
-                            nxtfp = &(mdpoints_[x + ym + zp]);
-                            this_s = mtsurfaces_[x + ym + z];
-                            upper_s = mtsurfaces_[x + ym + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                sdirh |= 0x10;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if(upper_s == 0x01 && (zp + mmax_m_xy) < mmax_m_all) {
-                                if(sWalkable(upper_s, mtsurfaces_[
-                                    x + ym + (zp + mmax_m_xy)]))
-                                {
-                                    sdirh |= 0x10;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = zp;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (xm >= 0) {
-                            this_s = mtsurfaces_[xm + y + z];
-                            upper_s = mtsurfaces_[xm + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[xm + y + zp]);
-                                sdirh |= 0x40;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x01) {
-                                nxtfp = &(mdpoints_[xm + y + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x40;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (xp < mmax_x_) {
-                            this_s = mtsurfaces_[xp + y + z];
-                            upper_s = mtsurfaces_[xp + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[xp + y + zp]);
-                                sdirh |= 0x04;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x01) {
-                                nxtfp = &(mdpoints_[xp + y + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x04;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                    case 0x02:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        cfp->bfNodeDesc |= m_fdSafeWalk;
-                        if (zm >= 0) {
-                            mdpoints_[x + y + zm].bfNodeDesc = m_fdNonWalkable;
-                            if (ym >= 0) {
-                                this_s = mtsurfaces_[x + ym + zm];
-                                upper_s = mtsurfaces_[x + ym + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    sdirm |= 0x10;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (this_s == 0x02) {
-                                    nxtfp = &(mdpoints_[x + ym + zm]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x10;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = zm;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    } else
-                                        nxtfp->bfNodeDesc = m_fdNonWalkable;
-                                }
-                            }
-                            if (xm >= 0) {
-                                this_s = mtsurfaces_[xm + y + zm];
-                                upper_s = mtsurfaces_[xm + y + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    sdirm |= 0x40;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                            if (xp < mmax_x_) {
-                                this_s = mtsurfaces_[xp + y + zm];
-                                upper_s = mtsurfaces_[xp + y + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[xp + y + z]);
-                                    sdirm |= 0x04;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[xp + y + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                        }
-
-                        if (yp < mmax_m_xy) {
-                            nxtfp = &(mdpoints_[x + yp + zp]);
-                            this_s = mtsurfaces_[x + yp + z];
-                            upper_s = mtsurfaces_[x + yp + zp];
-                            if(isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                sdirh |= 0x01;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if(upper_s == 0x02 && (zp + mmax_m_xy) < mmax_m_all) {
-                                if(sWalkable(upper_s,  mtsurfaces_[
-                                    x + yp + (zp + mmax_m_xy)]))
-                                {
-                                    sdirh |= 0x01;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = zp;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (xm >= 0) {
-                            this_s = mtsurfaces_[xm + y + z];
-                            upper_s = mtsurfaces_[xm + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[xm + y + zp]);
-                                sdirh |= 0x40;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x02) {
-                                nxtfp = &(mdpoints_[xm + y + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x40;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (xp < mmax_x_) {
-                            this_s = mtsurfaces_[xp + y + z];
-                            upper_s = mtsurfaces_[xp + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[xp + y + zp]);
-                                sdirh |= 0x04;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x02) {
-                                nxtfp = &(mdpoints_[xp + y + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x04;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                    case 0x03:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        cfp->bfNodeDesc |= m_fdSafeWalk;
-                        if (zm >= 0) {
-                            mdpoints_[x + y + zm].bfNodeDesc = m_fdNonWalkable;
-                            if (xm >= 0) {
-                                this_s = mtsurfaces_[xm + y + zm];
-                                upper_s = mtsurfaces_[xm + y + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    sdirm |= 0x40;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (this_s == 0x03) {
-                                    nxtfp = &(mdpoints_[xm + y + zm]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x40;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = zm;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    } else
-                                        nxtfp->bfNodeDesc = m_fdNonWalkable;
-                                }
-                            }
-                            if (ym >= 0) {
-                                this_s = mtsurfaces_[x + ym + zm];
-                                upper_s = mtsurfaces_[x + ym + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    sdirm |= 0x10;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                            if (yp < mmax_m_xy) {
-                                this_s = mtsurfaces_[x + yp + zm];
-                                upper_s = mtsurfaces_[x + yp + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[x + yp + z]);
-                                    sdirm |= 0x01;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[x + yp + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                        }
-
-                        if (xp < mmax_x_) {
-                            nxtfp = &(mdpoints_[xp + y + zp]);
-                            this_s = mtsurfaces_[xp + y + z];
-                            upper_s = mtsurfaces_[xp + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                sdirh |= 0x04;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if(upper_s == 0x03 && (zp + mmax_m_xy) < mmax_m_all) {
-                                if(sWalkable(upper_s,
-                                    mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                                {
-                                    sdirh |= 0x04;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = zp;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (ym >= 0) {
-                            this_s = mtsurfaces_[x + ym + z];
-                            upper_s = mtsurfaces_[x + ym + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[x + ym + zp]);
-                                sdirh |= 0x10;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x03) {
-                                nxtfp = &(mdpoints_[x + ym + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x10;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (yp < mmax_m_xy) {
-                            this_s = mtsurfaces_[x + yp + z];
-                            upper_s = mtsurfaces_[x + yp + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[x + yp + zp]);
-                                sdirh |= 0x01;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x03) {
-                                nxtfp = &(mdpoints_[x + yp + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x01;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                    case 0x04:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        cfp->bfNodeDesc |= m_fdSafeWalk;
-                        if (zm >= 0) {
-                            mdpoints_[x + y + zm].bfNodeDesc = m_fdNonWalkable;
-                            if (xp < mmax_x_) {
-                                this_s = mtsurfaces_[xp + y + zm];
-                                upper_s = mtsurfaces_[xp + y + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[xp + y + z]);
-                                    sdirm |= 0x04;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xp;
-                                        stodef.y = y;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (this_s == 0x04) {
-                                    nxtfp = &(mdpoints_[xp + y + zm]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x04;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xp;
-                                            stodef.y = y;
-                                            stodef.z = zm;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    } else
-                                        nxtfp->bfNodeDesc = m_fdNonWalkable;
-                                }
-                            }
-                            if (ym >= 0) {
-                                this_s = mtsurfaces_[x + ym + zm];
-                                upper_s = mtsurfaces_[x + ym + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    sdirm |= 0x10;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                            if (yp < mmax_m_xy) {
-                                this_s = mtsurfaces_[x + yp + zm];
-                                upper_s = mtsurfaces_[x + yp + z];
-                                if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                    nxtfp = &(mdpoints_[x + yp + z]);
-                                    sdirm |= 0x01;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else if (isStairs(this_s)) {
-                                    nxtfp = &(mdpoints_[x + yp + zm]);
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = zm;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                }
-                            }
-                        }
-
-                        if (xm >= 0) {
-                            nxtfp = &(mdpoints_[xm + y + zp]);
-                            this_s = mtsurfaces_[xm + y + z];
-                            upper_s = mtsurfaces_[xm + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                sdirh |= 0x40;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if(upper_s == 0x04 && (zp + mmax_m_xy) < mmax_m_all) {
-                                if(sWalkable(upper_s, mtsurfaces_[
-                                    xm + y + (zp + mmax_m_xy)]))
-                                {
-                                    sdirh |= 0x40;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = xm;
-                                        stodef.y = y;
-                                        stodef.z = zp;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (ym >= 0) {
-                            this_s = mtsurfaces_[x + ym + z];
-                            upper_s = mtsurfaces_[x + ym + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[x + ym + zp]);
-                                sdirh |= 0x10;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x04) {
-                                nxtfp = &(mdpoints_[x + ym + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x10;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = ym;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-
-                        if (yp < mmax_m_xy) {
-                            this_s = mtsurfaces_[x + yp + z];
-                            upper_s = mtsurfaces_[x + yp + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s)) {
-                                nxtfp = &(mdpoints_[x + yp + zp]);
-                                sdirh |= 0x01;
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (this_s == 0x04) {
-                                nxtfp = &(mdpoints_[x + yp + z]);
-                                if (sWalkable(this_s, upper_s)) {
-                                    sdirm |= 0x01;
-                                    if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                        nxtfp->bfNodeDesc = m_fdDefReq;
-                                        stodef.x = x;
-                                        stodef.y = yp;
-                                        stodef.z = z;
-                                        vtodefine.push_back(stodef);
-                                    }
-                                } else
-                                    nxtfp->bfNodeDesc = m_fdNonWalkable;
-                            }
-                        }
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                    case 0x05:
-                    case 0x06:
-                    case 0x07:
-                    case 0x08:
-                    case 0x09:
-                    case 0x0B:
-                    case 0x0D:
-                    case 0x0E:
-                    case 0x0F:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        if (!((this_s > 0x05 && this_s < 0x0A) || this_s == 0x0B
-                            || this_s == 0x0F))
-                        {
-                            cfp->bfNodeDesc |= m_fdSafeWalk;
-                        }
-                        if (xm >= 0) {
-                            this_s = mtsurfaces_[xm + y + z];
-                            upper_s = mtsurfaces_[xm + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x20 | 0x40 | 0x80);
-                                nxtfp = &(mdpoints_[xm + y + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x20 | 0x80);
-                                if (this_s == 0x01 || this_s == 0x02
-                                    || this_s == 0x03)
-                                {
-                                    sdirl |= 0x40;
-                                }
-                                nxtfp = &(mdpoints_[xm + y + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x20 | 0x80);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x02 || upper_s == 0x04
-                                    || upper_s == 0x12)) {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
-                                    {
-                                        if (upper_s == 0x12)
-                                            sdirh |= 0x40;
-                                        else
-                                            sdirm |= 0x40;
-                                        nxtfp = &(mdpoints_[xm + y + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x20 | 0x80);
-
-                        if (xp < mmax_x_) {
-                            this_s = mtsurfaces_[xp + y + z];
-                            upper_s = mtsurfaces_[xp + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x02 | 0x04 | 0x08);
-                                nxtfp = &(mdpoints_[xp + y + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x02 | 0x08);
-                                if (this_s == 0x01 || this_s == 0x02
-                                    || this_s == 0x04)
-                                {
-                                    sdirl |= 0x04;
-                                }
-                                nxtfp = &(mdpoints_[xp + y + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x02 | 0x08);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x02
-                                    || upper_s == 0x03 || upper_s == 0x11))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                                    {
-                                        if (upper_s == 0x11)
-                                            sdirh |= 0x04;
-                                        else
-                                            sdirm |= 0x04;
-                                        nxtfp = &(mdpoints_[xp + y + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xp;
-                                            stodef.y = y;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x02 | 0x08);
-
-                        if(ym >= 0) {
-                            this_s = mtsurfaces_[x + ym + z];
-                            upper_s = mtsurfaces_[x + ym + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x08 | 0x10 | 0x20);
-                                nxtfp = &(mdpoints_[x + ym + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x08 | 0x20);
-                                if (this_s == 0x02 || this_s == 0x03 || this_s == 0x04){
-                                    sdirl |= 0x10;
-                                }
-                                nxtfp = &(mdpoints_[x + ym + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x08 | 0x20);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x03
-                                    || upper_s == 0x04 || upper_s == 0x11))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
-                                    {
-                                        if (upper_s == 0x11)
-                                            sdirh |= 0x10;
-                                        else
-                                            sdirm |= 0x10;
-                                        nxtfp = &(mdpoints_[x + ym + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x08 | 0x20);
-
-                        if (yp < mmax_m_xy) {
-                            this_s = mtsurfaces_[x + yp + z];
-                            upper_s = mtsurfaces_[x + yp + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x80 | 0x01 | 0x02);
-                                nxtfp = &(mdpoints_[x + yp + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x80 | 0x02);
-                                if (this_s == 0x01 || this_s == 0x03
-                                    || this_s == 0x04)
-                                {
-                                    sdirl |= 0x01;
-                                }
-                                nxtfp = &(mdpoints_[x + yp + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x80 | 0x02);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x02 || upper_s == 0x03
-                                    || upper_s == 0x04 || upper_s == 0x12))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
-                                    {
-                                        if (upper_s == 0x12)
-                                            sdirh |= 0x01;
-                                        else
-                                            sdirm |= 0x01;
-                                        nxtfp = &(mdpoints_[x + yp + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = yp;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x80 | 0x02);
-                        sdirm &= (0xFF ^ sdirmr);
-
-                        // edges
-
-                        if (xm >= 0) {
-                            if (ym >= 0 && (sdirm & 0x20) != 0) {
-                                nxtfp = &(mdpoints_[xm + ym + zp]);
-                                this_s = mtsurfaces_[xm + ym + z];
-                                upper_s = mtsurfaces_[xm + ym + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x20);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-
-                            if (yp < mmax_m_xy && (sdirm & 0x80) != 0) {
-                                nxtfp = &(mdpoints_[xm + yp + zp]);
-                                this_s = mtsurfaces_[xm + yp + z];
-                                upper_s = mtsurfaces_[xm + yp + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x80);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-                        }
-
-                        if (xp < mmax_x_) {
-                            if (ym >= 0 && (sdirm & 0x08) != 0) {
-                                nxtfp = &(mdpoints_[xp + ym + zp]);
-                                this_s = mtsurfaces_[xp + ym + z];
-                                upper_s = mtsurfaces_[xp + ym + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x08);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-
-                            if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
-                                nxtfp = &(mdpoints_[xp + yp + zp]);
-                                this_s = mtsurfaces_[xp + yp + z];
-                                upper_s = mtsurfaces_[xp + yp + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x02);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-                        }
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                    case 0x0A:
-                    case 0x0C:
-                    case 0x10:
-                        cfp->bfNodeDesc = m_fdNonWalkable;
-                        break;
-                    case 0x11:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        cfp->bfNodeDesc |= m_fdSafeWalk;
-                        if (zm >= 0) {
-                            mdpoints_[x + y + zm].bfNodeDesc = m_fdNonWalkable;
-                            if (xm >= 0) {
-                                this_s = mtsurfaces_[xm + y + zm];
-                                upper_s = mtsurfaces_[xm + y + z];
-                                if (isSurface(this_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x40;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                } else if (isStairs(upper_s) && upper_s != 0x04) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    this_s = upper_s;
-                                    upper_s = mtsurfaces_[xm + y + zp];
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x40;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                            if (ym >= 0) {
-                                this_s = mtsurfaces_[x + ym + zm];
-                                upper_s = mtsurfaces_[x + ym + z];
-                                if (isSurface(this_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x10;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                } else if (isStairs(upper_s) && upper_s != 0x01) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    this_s = upper_s;
-                                    upper_s = mtsurfaces_[x + ym + zp];
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x10;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                            if (yp < mmax_m_xy) {
-                                this_s = mtsurfaces_[x + yp + zm];
-                                upper_s = mtsurfaces_[x + yp + z];
-                                if (isSurface(this_s)) {
-                                    nxtfp = &(mdpoints_[x + yp + z]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x01;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = yp;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                } else if (isStairs(upper_s) && upper_s != 0x02) {
-                                    nxtfp = &(mdpoints_[x + yp + z]);
-                                    this_s = upper_s;
-                                    upper_s = mtsurfaces_[x + yp + zp];
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x01;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = yp;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (xp < mmax_x_) {
-                            this_s = mtsurfaces_[xp + y + z];
-                            upper_s = mtsurfaces_[xp + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x02 | 0x04 | 0x08);
-                                nxtfp = &(mdpoints_[xp + y + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x02 | 0x08);
-                                if (this_s == 0x01 || this_s == 0x02 || this_s == 0x04){
-                                    sdirl |= 0x04;
-                                }
-                                nxtfp = &(mdpoints_[xp + y + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x02 | 0x08);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x02
-                                    || upper_s == 0x03))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                                    {
-                                        sdirm |= 0x04;
-                                        nxtfp = &(mdpoints_[xp + y + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xp;
-                                            stodef.y = y;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x02 | 0x08);
-
-                        if(ym >= 0) {
-                            this_s = mtsurfaces_[x + ym + z];
-                            upper_s = mtsurfaces_[x + ym + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x08 | 0x10);
-                                nxtfp = &(mdpoints_[x + ym + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x08 | 0x20);
-                                if (this_s == 0x02 || this_s == 0x03 || this_s == 0x04) {
-                                    sdirl |= 0x10;
-                                }
-                                nxtfp = &(mdpoints_[x + ym + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = ym;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x08 | 0x20);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x03 || upper_s == 0x04)) {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
-                                    {
-                                        sdirm |= 0x10;
-                                        nxtfp = &(mdpoints_[x + ym + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x08);
-
-                        if (yp < mmax_m_xy) {
-                            this_s = mtsurfaces_[x + yp + z];
-                            upper_s = mtsurfaces_[x + yp + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x01 | 0x02);
-                                nxtfp = &(mdpoints_[x + yp + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x80 | 0x02);
-                                if (this_s == 0x01 || this_s == 0x03 || this_s == 0x04) {
-                                    sdirl |= 0x01;
-                                }
-                                nxtfp = &(mdpoints_[x + yp + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x80 | 0x02);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x02 || upper_s == 0x03
-                                    || upper_s == 0x04))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
-                                    {
-                                        sdirm |= 0x01;
-                                        nxtfp = &(mdpoints_[x + yp + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = yp;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x80 | 0x02);
-                        sdirm &= (0xFF ^ sdirmr);
-
-                        // edges
-                        if (xp < mmax_x_) {
-                            if (ym >= 0 && (sdirm & 0x08) != 0) {
-                                nxtfp = &(mdpoints_[xp + ym + zp]);
-                                this_s = mtsurfaces_[xp + ym + z];
-                                upper_s = mtsurfaces_[xp + ym + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x08);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = ym;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-
-                            if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
-                                nxtfp = &(mdpoints_[xp + yp + zp]);
-                                this_s = mtsurfaces_[xp + yp + z];
-                                upper_s = mtsurfaces_[xp + yp + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x02);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = yp;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-                        }
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                    case 0x12:
-                        cfp->bfNodeDesc = m_fdWalkable;
-                        cfp->bfNodeDesc |= m_fdSafeWalk;
-                        if (zm >= 0) {
-                            mdpoints_[x + y + zm].bfNodeDesc = m_fdNonWalkable;
-                            if (ym >= 0) {
-                                this_s = mtsurfaces_[x + ym + zm];
-                                upper_s = mtsurfaces_[x + ym + z];
-                                if (isSurface(this_s)) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x10;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                } else if (isStairs(upper_s) && upper_s != 0x01) {
-                                    nxtfp = &(mdpoints_[x + ym + z]);
-                                    this_s = upper_s;
-                                    upper_s = mtsurfaces_[x + ym + zp];
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x10;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = ym;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                            if (xm >= 0) {
-                                this_s = mtsurfaces_[xm + y + zm];
-                                upper_s = mtsurfaces_[xm + y + z];
-                                if (isSurface(this_s)) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x40;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                } else if (isStairs(upper_s) && upper_s != 0x04) {
-                                    nxtfp = &(mdpoints_[xm + y + z]);
-                                    this_s = upper_s;
-                                    upper_s = mtsurfaces_[xm + y + zp];
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x40;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                            if (xp < mmax_x_) {
-                                this_s = mtsurfaces_[xp + y + zm];
-                                upper_s = mtsurfaces_[xp + y + z];
-                                if (isSurface(this_s)) {
-                                    nxtfp = &(mdpoints_[xp + y + z]);
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x04;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xp;
-                                            stodef.y = y;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                } else if (isStairs(upper_s) && upper_s != 0x03) {
-                                    nxtfp = &(mdpoints_[xp + y + z]);
-                                    this_s = upper_s;
-                                    upper_s = mtsurfaces_[xp + y + zp];
-                                    if (sWalkable(this_s, upper_s)) {
-                                        sdirl |= 0x04;
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xp;
-                                            stodef.y = y;
-                                            stodef.z = z;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (xm >=0) {
-                            this_s = mtsurfaces_[xm + y + z];
-                            upper_s = mtsurfaces_[xm + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x40 | 0x80);
-                                nxtfp = &(mdpoints_[xm + y + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x20 | 0x80);
-                                if (this_s == 0x01 || this_s == 0x02 || this_s == 0x03){
-                                    sdirl |= 0x40;
-                                }
-                                nxtfp = &(mdpoints_[xm + y + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = y;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x20 | 0x80);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x02
-                                    || upper_s == 0x04))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
-                                    {
-                                        sdirm |= 0x40;
-                                        nxtfp = &(mdpoints_[xm + y + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xm;
-                                            stodef.y = y;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x20 | 0x80);
-
-                        if (xp < mmax_x_) {
-                            this_s = mtsurfaces_[xp + y + z];
-                            upper_s = mtsurfaces_[xp + y + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x02 | 0x04);
-                                nxtfp = &(mdpoints_[xp + y + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x02 | 0x08);
-                                if (this_s == 0x01 || this_s == 0x02
-                                    || this_s == 0x04)
-                                {
-                                    sdirl |= 0x04;
-                                }
-                                nxtfp = &(mdpoints_[xp + y + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = y;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x02 | 0x08);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x01 || upper_s == 0x02
-                                    || upper_s == 0x03))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                                    {
-                                        sdirm |= 0x04;
-                                        nxtfp = &(mdpoints_[xp + y + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = xp;
-                                            stodef.y = y;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x02 | 0x08);
-
-                        if (yp < mmax_m_xy) {
-                            this_s = mtsurfaces_[x + yp + z];
-                            upper_s = mtsurfaces_[x + yp + zp];
-                            if (isSurface(this_s) && sWalkable(this_s, upper_s))
-                            {
-                                sdirm |= (0x80 | 0x01 | 0x02);
-                                nxtfp = &(mdpoints_[x + yp + zp]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else if (isStairs(this_s) && sWalkable(this_s,
-                                upper_s))
-                            {
-                                sdirmr |= (0x80 | 0x02);
-                                if (this_s == 0x01 || this_s == 0x03 || this_s == 0x04) {
-                                    sdirl |= 0x01;
-                                }
-                                nxtfp = &(mdpoints_[x + yp + z]);
-                                if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = x;
-                                    stodef.y = yp;
-                                    stodef.z = z;
-                                    vtodefine.push_back(stodef);
-                                }
-                            } else {
-                                sdirmr |= (0x80 | 0x02);
-                                if ((zp + mmax_m_xy) < mmax_m_all
-                                    && (upper_s == 0x02 || upper_s == 0x03
-                                    || upper_s == 0x04))
-                                {
-                                    if (sWalkable(upper_s,
-                                        mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
-                                    {
-                                        sdirm |= 0x01;
-                                        nxtfp = &(mdpoints_[x + yp + zp]);
-                                        if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                            nxtfp->bfNodeDesc = m_fdDefReq;
-                                            stodef.x = x;
-                                            stodef.y = yp;
-                                            stodef.z = zp;
-                                            vtodefine.push_back(stodef);
-                                        }
-                                    }
-                                }
-                            }
-                        } else
-                            sdirmr |= (0x80 | 0x02);
-                        sdirm &= (0xFF ^ sdirmr);
-
-                        // edges
-                        if (yp < mmax_m_xy) {
-                            if (xm >= 0 && (sdirm & 0x80) != 0) {
-                                nxtfp = &(mdpoints_[xm + yp + zp]);
-                                this_s = mtsurfaces_[xm + yp + z];
-                                upper_s = mtsurfaces_[xm + yp + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x80);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xm;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-                            if (xp < mmax_x_ && (sdirm & 0x02) != 0) {
-                                nxtfp = &(mdpoints_[xp + yp + zp]);
-                                this_s = mtsurfaces_[xp + yp + z];
-                                upper_s = mtsurfaces_[xp + yp + zp];
-                                if (!(isSurface(this_s) && sWalkable(this_s,
-                                    upper_s)))
-                                {
-                                    sdirm &= (0xFF ^ 0x02);
-                                } else if (nxtfp->bfNodeDesc == m_fdNotDefined) {
-                                    nxtfp->bfNodeDesc = m_fdDefReq;
-                                    stodef.x = xp;
-                                    stodef.y = yp;
-                                    stodef.z = zp;
-                                    vtodefine.push_back(stodef);
-                                }
-                            }
-                        }
-
-                        cfp->dirm = sdirm;
-                        cfp->dirh = sdirh;
-                        cfp->dirl = sdirl;
-
-                        break;
-                }
-            } while (vtodefine.size());
-        }
-    }
-#if 0
-    unsigned int cw = 0;
-    for (int iz = 0; iz < mmax_z_; iz++) {
-        for (int iy = 0; iy < mmax_y_; iy++) {
-            for (int ix = 0; ix < mmax_x_; ix++) {
-                floodPointDesc *cfpp = &(mdpoints_[ix + iy * mmax_x_ + iz * mmax_m_xy]);
-
-                if ((cfpp->bfNodeDesc & m_fdWalkable) == m_fdWalkable)
-                    cw++;
-            }
-        }
-    }
-
-    printf("flood walkables %i\n", cw);
-#endif
-    return true;
-}
-
-void Mission::clrSurfaces() {
-
-    if(mtsurfaces_ != NULL) {
-        free(mtsurfaces_);
-        mtsurfaces_ = NULL;
-    }
-    if(mdpoints_ != NULL) {
-        free(mdpoints_);
-        mdpoints_ = NULL;
-    }
-    if(mdpoints_cp_ != NULL) {
-        free(mdpoints_cp_);
-        mdpoints_cp_ = NULL;
     }
 }
 
 /*!
- * Uses isometric coordinates transformation to find walkable tile,
- * starting from top.
- * \param mtp
- * \return True if walkable tile found
+ * Called if the tile at seedPt is not already classified.
+ * Then it seeds the flood fill queue, iterates over reachable tiles,
+ * resolves surface redirections (0x00/0x10 → lower level, 0x11/0x12 →
+ * upper level), and calls classifyTile() for each resolved node.
+ * @param seedPt Starting point for the flooding
+ * @note Surface type `0x0D` is not handled correctly (see in-source TODO).
  */
-bool Mission::getWalkable(TilePoint &mtp) {
-    bool gotit = false;
-    int bx, by, box, boy;
-    int bz = mmax_z_;
-    unsigned int cindx;
-    unsigned char twd;
+void Mission::floodFillFromSeed(const TilePoint &seedPt) {
+    int mmax_m_all = mmax_x_ * mmax_y_ * mmax_z_;
+    std::vector<WorldPoint> vtodefine;
+    mdpoints_[getTileIndex(seedPt)].flags = kPending;
+    WorldPoint seedWPt;
+    seedWPt.x = seedPt.tx;
+    seedWPt.y = seedPt.ty;
+    seedWPt.z = seedPt.tz;
+    vtodefine.push_back(seedWPt);
+
+    // TODO: tiles walkdata type 0x0D are quiet special, and they
+    // are not handled correctly, these correction and adjustings
+    // can create additional speed drain, as such I didn't
+    // implemented them as needed. To make it possible a patch
+    // required to walkdata and a lot of changes which I don't
+    // want to do.
+    // 0x10 appear above walking tile where train stops
+
     do {
-        bz--;
-        // using lowered Z, at start postion is at top of tile not at bottom
-        bx = mtp.tx * 256 + mtp.ox + 128 * (bz - 1);
-        box = bx % 256;
-        bx = bx / 256;
-        by = mtp.ty * 256 + mtp.oy + 128 * (bz - 1);
-        boy = by % 256;
-        by = by / 256;
-        if (bz >= mmax_z_ || bx >= mmax_x_ || by >= mmax_y_)
-            continue;
-        if (bz < 0 || bx < 0 || by < 0)
-            break;
-        cindx = bx + by * mmax_x_ + bz * mmax_m_xy;
-        if ((mdpoints_[cindx].bfNodeDesc & m_fdWalkable) == m_fdWalkable) {
-            twd = mtsurfaces_[cindx];
-            int dx = 0;
-            int dy = 0;
-            switch (twd) {
-                case 0x01:
-                    dy = ((boy + 128) * 2) / 3;
-                    dx = box + 128 - dy / 2;
-                    if (dx < 256) {
-                        gotit = true;
-                        box = dx;
-                        boy = dy;
-                    } else {
-                        if ((bx + 1) < mmax_x_) {
-                            cindx = (bx + 1) + by * mmax_x_ + bz * mmax_m_xy;
-                            if ((mdpoints_[cindx].bfNodeDesc & m_fdWalkable) == m_fdWalkable
-                                && mtsurfaces_[cindx] == 0x01)
-                            {
-                                gotit = true;
-                                bx++;
-                                box = dx - 256;
-                                boy = dy;
-                            }
-                        }
-                    }
-                    break;
-                case 0x02:
-                    if (boy < 128) {
-                        dy = boy * 2;
-                        dx = box + boy;
-                        if (dx < 256) {
-                            gotit = true;
-                            box = dx;
-                            boy = dy;
-                        } else {
-                            if ((bx + 1) < mmax_x_) {
-                                cindx = (bx + 1) + by * mmax_x_ + bz * mmax_m_xy;
-                                if ((mdpoints_[cindx].bfNodeDesc & m_fdWalkable) == m_fdWalkable
-                                    && mtsurfaces_[cindx] == 0x02)
-                                {
-                                    gotit = true;
-                                    bx++;
-                                    box = dx - 256;
-                                    boy = dy;
-                                }
-                            }
-                        }
-                    } else {
-                        // TODO : add check 0x01?
-                    }
-                    break;
-                case 0x03:
-                    if (box < 128) {
-                        dx = box * 2;
-                        dy = box + boy;
-                        if (dy < 256) {
-                            gotit = true;
-                            box = dx;
-                            boy = dy;
-                        } else {
-                            if ((by + 1) < mmax_y_) {
-                                cindx = bx + (by + 1) * mmax_x_ + bz * mmax_m_xy;
-                                if ((mdpoints_[cindx].bfNodeDesc & m_fdWalkable) == m_fdWalkable
-                                    && mtsurfaces_[cindx] == 0x03)
-                                {
-                                    gotit = true;
-                                    by++;
-                                    box = dx;
-                                    boy = dy - 256;
-                                }
-                            }
-                        }
-                    } else {
-                        // TODO : 0x04?
-                    }
-                    break;
-                case 0x04:
-                    dx = ((box + 128) * 2) / 3;
-                    dy = boy + 128 - dx / 2;
-                    if (dy < 256) {
-                        gotit = true;
-                        box = dx;
-                        boy = dy;
-                    } else {
-                        if ((by + 1) < mmax_y_) {
-                            cindx = bx + (by + 1) * mmax_x_ + bz * mmax_m_xy;
-                            if ((mdpoints_[cindx].bfNodeDesc & m_fdWalkable) == m_fdWalkable
-                                && mtsurfaces_[cindx] == 0x04)
-                            {
-                                gotit = true;
-                                by++;
-                                box = dx;
-                                boy = dy - 256;
-                            }
-                        }
-                    }
-                    break;
-                default:
-                    gotit = true;
-                    // TODO: 0x01 0x02 0x03 0x04?
-                break;
+        WorldPoint stodef = vtodefine.back();
+        vtodefine.pop_back();
+        int x = stodef.x;
+        int y = stodef.y * mmax_x_;
+        int z = stodef.z * mmax_m_xy;
+        //if (x == 50 && y / mmax_x_ == 27 && z / mmax_m_xy == 2)
+            //x = 50;
+        SurfaceType this_s = mtsurfaces_[x + y + z];
+        SurfaceType upper_s = SurfaceType::kEmpty;
+        FloodNode *pNode = &(mdpoints_[x + y + z]);
+        int zm = z - mmax_m_xy;
+        // if current is an Empty tile we will use lower tile
+        // to define it
+        if (this_s == SurfaceType::kEmpty) {
+            if (zm < 0) {
+                pNode->flags = kNonWalkable;
+                continue;
             }
-        } else if (bz - 1 >= 0) {
-            cindx = bx + by * mmax_x_ + (bz - 1) * mmax_m_xy;
-            if ((mdpoints_[cindx].bfNodeDesc & m_fdWalkable) == m_fdWalkable) {
-                twd = mtsurfaces_[cindx];
-                int dx = 0;
-                int dy = 0;
-                switch (twd) {
-                    case 0x01:
-                        dy = (boy * 2) / 3;
-                        dx = box - dy / 2;
-                        if (dx >= 0) {
-                            gotit = true;
-                            box = dx;
-                            boy = dy;
-                            bz--;
+            z = zm;
+            zm -= mmax_m_xy;
+            upper_s = this_s;
+            this_s = mtsurfaces_[x + y + z];
+            if (!SurfaceUtils::isTraversable(this_s, upper_s))
+                continue;
+        } else if (this_s == SurfaceType::kTrainPlatformNS || this_s == SurfaceType::kTrainPlatformEW) {
+            int zp_tmp = z + mmax_m_xy;
+            if (zp_tmp < mmax_m_all) {
+                // we are defining tile above current
+                pNode = &(mdpoints_[x + y + zp_tmp]);
+            } else
+                pNode->flags = kNonWalkable;
+        }
+        int xm = x - 1;
+        int ym = y - mmax_x_;
+        int xp = x + 1;
+        int yp = y + mmax_x_;
+        int zp = z + mmax_m_xy;
+        if (zp < mmax_m_all) {
+            upper_s = mtsurfaces_[x + y + zp];
+            if(!SurfaceUtils::isTraversable(this_s, upper_s)) {
+                pNode->flags = kNonWalkable;
+                continue;
+            }
+        } else {
+            pNode->flags = kNonWalkable;
+            continue;
+        }
+        classifyTile(x, y, z,
+                     xm, xp, ym, yp, zm, zp,
+                     this_s, mmax_m_all, pNode, vtodefine);
+    } while (vtodefine.size());
+}
+
+void Mission::enqueueIfUndefined(FloodNode *fp, int x, int y, int z,
+                                  std::vector<WorldPoint>& queue) {
+    if (fp->flags == kNone) {
+        fp->flags = kPending;
+        WorldPoint pt;
+        pt.x = x;
+        pt.y = y / mmax_x_;
+        pt.z = z / mmax_m_xy;
+        queue.push_back(pt);
+    }
+}
+
+/**
+ * Sets cfp->flags and the direction bitmasks (dirsSame/dirsAbove/dirsBelow) for
+ * the tile at (x, y, z) and enqueues any reachable neighbours.
+ * All coordinate parameters use the stride-multiplied convention:
+ * y = tyRaw*mmax_x_, z = tzRaw*mmax_m_xy.
+ * @param x     stride-multiplied x (raw tile index)
+ * @param y     stride-multiplied y
+ * @param z     stride-multiplied z
+ * @param xm    x - 1
+ * @param xp    x + 1
+ * @param ym    y - mmax_x_
+ * @param yp    y + mmax_x_
+ * @param zm    z - mmax_m_xy
+ * @param zp    z + mmax_m_xy
+ * @param this_s surface type of the current tile (already resolved)
+ * @param mmax_m_all total number of tiles (mmax_x_ * mmax_y_ * mmax_z_)
+ * @param cfp   flood-point descriptor to fill in (output)
+ * @param vtodefine flood-fill queue (modified in place)
+ */
+void Mission::classifyTile(int x, int y, int z,
+                           int xm, int xp, int ym, int yp, int zm, int zp,
+                           SurfaceType this_s, int mmax_m_all,
+                           FloodNode* cfp, std::vector<WorldPoint>& vtodefine) {
+    SurfaceType upper_s = SurfaceType::kEmpty;
+    FloodNode* nxtfp = nullptr;
+    unsigned char sdirm = 0x00;
+    unsigned char sdirh = 0x00;
+    unsigned char sdirl = 0x00;
+    unsigned char sdirmr = 0x00;
+
+    switch (this_s) {
+        case SurfaceType::kSlopeSN:
+            cfp->flags = kWalkable;
+            cfp->flags |= kSafeWalk;
+            if (zm >= 0) {
+                mdpoints_[x + y + zm].flags = kNonWalkable;
+                if (yp < mmax_m_xy) {
+                    this_s = mtsurfaces_[x + yp + zm];
+                    upper_s = mtsurfaces_[x + yp + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x01;
+                        nxtfp = &(mdpoints_[x + yp + z]);
+                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                    } else if (this_s == SurfaceType::kSlopeSN) {
+                        nxtfp = &(mdpoints_[x + yp + zm]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x01;
+                            nxtfp = &(mdpoints_[x + yp + zm]);
+                            enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
+                        } else
+                            nxtfp->flags = kNonWalkable;
+                    }
+                }
+                if (xm >= 0) {
+                    this_s = mtsurfaces_[xm + y + zm];
+                    upper_s = mtsurfaces_[xm + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        sdirm |= 0x40;
+                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[xm + y + zm]);
+                        enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
+                    }
+                }
+                if (xp < mmax_x_) {
+                    this_s = mtsurfaces_[xp + y + zm];
+                    upper_s = mtsurfaces_[xp + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[xp + y + z]);
+                        sdirm |= 0x04;
+                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[xp + y + zm]);
+                        enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
+                    }
+                }
+            }
+
+            if (ym >= 0) {
+                nxtfp = &(mdpoints_[x + ym + zp]);
+                this_s = mtsurfaces_[x + ym + z];
+                upper_s = mtsurfaces_[x + ym + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    sdirh |= 0x10;
+                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                } else if(upper_s == SurfaceType::kSlopeSN && (zp + mmax_m_xy) < mmax_m_all) {
+                    if(SurfaceUtils::isTraversable(upper_s, mtsurfaces_[
+                        x + ym + (zp + mmax_m_xy)]))
+                    {
+                        sdirh |= 0x10;
+                        enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (xm >= 0) {
+                this_s = mtsurfaces_[xm + y + z];
+                upper_s = mtsurfaces_[xm + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    sdirh |= 0x40;
+                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeSN) {
+                    nxtfp = &(mdpoints_[xm + y + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x40;
+                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (xp < mmax_x_) {
+                this_s = mtsurfaces_[xp + y + z];
+                upper_s = mtsurfaces_[xp + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    sdirh |= 0x04;
+                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeSN) {
+                    nxtfp = &(mdpoints_[xp + y + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x04;
+                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kSlopeNS:
+            cfp->flags = kWalkable;
+            cfp->flags |= kSafeWalk;
+            if (zm >= 0) {
+                mdpoints_[x + y + zm].flags = kNonWalkable;
+                if (ym >= 0) {
+                    this_s = mtsurfaces_[x + ym + zm];
+                    upper_s = mtsurfaces_[x + ym + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        sdirm |= 0x10;
+                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                    } else if (this_s == SurfaceType::kSlopeNS) {
+                        nxtfp = &(mdpoints_[x + ym + zm]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x10;
+                            enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
+                        } else
+                            nxtfp->flags = kNonWalkable;
+                    }
+                }
+                if (xm >= 0) {
+                    this_s = mtsurfaces_[xm + y + zm];
+                    upper_s = mtsurfaces_[xm + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        sdirm |= 0x40;
+                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[xm + y + zm]);
+                        enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
+                    }
+                }
+                if (xp < mmax_x_) {
+                    this_s = mtsurfaces_[xp + y + zm];
+                    upper_s = mtsurfaces_[xp + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[xp + y + z]);
+                        sdirm |= 0x04;
+                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[xp + y + zm]);
+                        enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
+                    }
+                }
+            }
+
+            if (yp < mmax_m_xy) {
+                nxtfp = &(mdpoints_[x + yp + zp]);
+                this_s = mtsurfaces_[x + yp + z];
+                upper_s = mtsurfaces_[x + yp + zp];
+                if(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    sdirh |= 0x01;
+                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                } else if(upper_s == SurfaceType::kSlopeNS && (zp + mmax_m_xy) < mmax_m_all) {
+                    if(SurfaceUtils::isTraversable(upper_s,  mtsurfaces_[
+                        x + yp + (zp + mmax_m_xy)]))
+                    {
+                        sdirh |= 0x01;
+                        enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (xm >= 0) {
+                this_s = mtsurfaces_[xm + y + z];
+                upper_s = mtsurfaces_[xm + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    sdirh |= 0x40;
+                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeNS) {
+                    nxtfp = &(mdpoints_[xm + y + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x40;
+                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (xp < mmax_x_) {
+                this_s = mtsurfaces_[xp + y + z];
+                upper_s = mtsurfaces_[xp + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    sdirh |= 0x04;
+                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeNS) {
+                    nxtfp = &(mdpoints_[xp + y + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x04;
+                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kSlopeEW:
+            cfp->flags = kWalkable;
+            cfp->flags |= kSafeWalk;
+            if (zm >= 0) {
+                mdpoints_[x + y + zm].flags = kNonWalkable;
+                if (xm >= 0) {
+                    this_s = mtsurfaces_[xm + y + zm];
+                    upper_s = mtsurfaces_[xm + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        sdirm |= 0x40;
+                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                    } else if (this_s == SurfaceType::kSlopeEW) {
+                        nxtfp = &(mdpoints_[xm + y + zm]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x40;
+                            enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
+                        } else
+                            nxtfp->flags = kNonWalkable;
+                    }
+                }
+                if (ym >= 0) {
+                    this_s = mtsurfaces_[x + ym + zm];
+                    upper_s = mtsurfaces_[x + ym + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        sdirm |= 0x10;
+                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[x + ym + zm]);
+                        enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
+                    }
+                }
+                if (yp < mmax_m_xy) {
+                    this_s = mtsurfaces_[x + yp + zm];
+                    upper_s = mtsurfaces_[x + yp + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[x + yp + z]);
+                        sdirm |= 0x01;
+                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[x + yp + zm]);
+                        enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
+                    }
+                }
+            }
+
+            if (xp < mmax_x_) {
+                nxtfp = &(mdpoints_[xp + y + zp]);
+                this_s = mtsurfaces_[xp + y + z];
+                upper_s = mtsurfaces_[xp + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    sdirh |= 0x04;
+                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                } else if(upper_s == SurfaceType::kSlopeEW && (zp + mmax_m_xy) < mmax_m_all) {
+                    if(SurfaceUtils::isTraversable(upper_s,
+                        mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
+                    {
+                        sdirh |= 0x04;
+                        enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (ym >= 0) {
+                this_s = mtsurfaces_[x + ym + z];
+                upper_s = mtsurfaces_[x + ym + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    sdirh |= 0x10;
+                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeEW) {
+                    nxtfp = &(mdpoints_[x + ym + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x10;
+                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (yp < mmax_m_xy) {
+                this_s = mtsurfaces_[x + yp + z];
+                upper_s = mtsurfaces_[x + yp + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    sdirh |= 0x01;
+                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeEW) {
+                    nxtfp = &(mdpoints_[x + yp + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x01;
+                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kSlopeWE:
+            cfp->flags = kWalkable;
+            cfp->flags |= kSafeWalk;
+            if (zm >= 0) {
+                mdpoints_[x + y + zm].flags = kNonWalkable;
+                if (xp < mmax_x_) {
+                    this_s = mtsurfaces_[xp + y + zm];
+                    upper_s = mtsurfaces_[xp + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[xp + y + z]);
+                        sdirm |= 0x04;
+                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                    } else if (this_s == SurfaceType::kSlopeWE) {
+                        nxtfp = &(mdpoints_[xp + y + zm]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x04;
+                            enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
+                        } else
+                            nxtfp->flags = kNonWalkable;
+                    }
+                }
+                if (ym >= 0) {
+                    this_s = mtsurfaces_[x + ym + zm];
+                    upper_s = mtsurfaces_[x + ym + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        sdirm |= 0x10;
+                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[x + ym + zm]);
+                        enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
+                    }
+                }
+                if (yp < mmax_m_xy) {
+                    this_s = mtsurfaces_[x + yp + zm];
+                    upper_s = mtsurfaces_[x + yp + z];
+                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        nxtfp = &(mdpoints_[x + yp + z]);
+                        sdirm |= 0x01;
+                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                    } else if (SurfaceUtils::isStairs(this_s)) {
+                        nxtfp = &(mdpoints_[x + yp + zm]);
+                        enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
+                    }
+                }
+            }
+
+            if (xm >= 0) {
+                nxtfp = &(mdpoints_[xm + y + zp]);
+                this_s = mtsurfaces_[xm + y + z];
+                upper_s = mtsurfaces_[xm + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    sdirh |= 0x40;
+                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                } else if(upper_s == SurfaceType::kSlopeWE && (zp + mmax_m_xy) < mmax_m_all) {
+                    if(SurfaceUtils::isTraversable(upper_s, mtsurfaces_[
+                        xm + y + (zp + mmax_m_xy)]))
+                    {
+                        sdirh |= 0x40;
+                        enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (ym >= 0) {
+                this_s = mtsurfaces_[x + ym + z];
+                upper_s = mtsurfaces_[x + ym + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    sdirh |= 0x10;
+                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeWE) {
+                    nxtfp = &(mdpoints_[x + ym + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x10;
+                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+
+            if (yp < mmax_m_xy) {
+                this_s = mtsurfaces_[x + yp + z];
+                upper_s = mtsurfaces_[x + yp + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
+                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    sdirh |= 0x01;
+                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                } else if (this_s == SurfaceType::kSlopeWE) {
+                    nxtfp = &(mdpoints_[x + yp + z]);
+                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                        sdirm |= 0x01;
+                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                    } else
+                        nxtfp->flags = kNonWalkable;
+                }
+            }
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kFloor:
+        case SurfaceType::kRoad:
+            cfp->flags = kWalkable;
+            if (this_s != SurfaceType::kRoad) {
+                cfp->flags |= kSafeWalk;
+            }
+            if (xm >= 0) {
+                this_s = mtsurfaces_[xm + y + z];
+                upper_s = mtsurfaces_[xm + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x20 | 0x40 | 0x80);
+                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x20 | 0x80);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
+                        || this_s == SurfaceType::kSlopeEW)
+                    {
+                        sdirl |= 0x40;
+                    }
+                    nxtfp = &(mdpoints_[xm + y + z]);
+                    enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                } else {
+                    sdirmr |= (0x20 | 0x80);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeWE
+                        || upper_s == SurfaceType::kTrainPlatformEW)) {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
+                        {
+                            if (upper_s == SurfaceType::kTrainPlatformEW)
+                                sdirh |= 0x40;
+                            else
+                                sdirm |= 0x40;
+                            nxtfp = &(mdpoints_[xm + y + zp]);
+                            enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                         }
-                        break;
-                    case 0x02:
-                        dy = (boy - 128) * 2;
-                        dx = (box + dy / 2) - 128;
-                        if (dy >= 0 && dx >= 0 && dx < 256) {
-                            gotit = true;
-                            box = dx;
-                            boy = dy;
-                            bz--;
+                    }
+                }
+            } else
+                sdirmr |= (0x20 | 0x80);
+
+            if (xp < mmax_x_) {
+                this_s = mtsurfaces_[xp + y + z];
+                upper_s = mtsurfaces_[xp + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x02 | 0x04 | 0x08);
+                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x02 | 0x08);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
+                        || this_s == SurfaceType::kSlopeWE)
+                    {
+                        sdirl |= 0x04;
+                    }
+                    nxtfp = &(mdpoints_[xp + y + z]);
+                    enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                } else {
+                    sdirmr |= (0x02 | 0x08);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
+                        || upper_s == SurfaceType::kSlopeEW || upper_s == SurfaceType::kTrainPlatformNS))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
+                        {
+                            if (upper_s == SurfaceType::kTrainPlatformNS)
+                                sdirh |= 0x04;
+                            else
+                                sdirm |= 0x04;
+                            nxtfp = &(mdpoints_[xp + y + zp]);
+                            enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                         }
-                        break;
-                    case 0x03:
-                        dx = (box - 128) * 2;
-                        dy = (boy + dx / 2) - 128;
-                        if (dx >= 0 && dy >= 0 && dy < 256) {
-                            gotit = true;
-                            box = dx;
-                            boy = dy;
-                            bz--;
+                    }
+                }
+            } else
+                sdirmr |= (0x02 | 0x08);
+
+            if(ym >= 0) {
+                this_s = mtsurfaces_[x + ym + z];
+                upper_s = mtsurfaces_[x + ym + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x08 | 0x10 | 0x20);
+                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x08 | 0x20);
+                    if (this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE){
+                        sdirl |= 0x10;
+                    }
+                    nxtfp = &(mdpoints_[x + ym + z]);
+                    enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                } else {
+                    sdirmr |= (0x08 | 0x20);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeEW
+                        || upper_s == SurfaceType::kSlopeWE || upper_s == SurfaceType::kTrainPlatformNS))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
+                        {
+                            if (upper_s == SurfaceType::kTrainPlatformNS)
+                                sdirh |= 0x10;
+                            else
+                                sdirm |= 0x10;
+                            nxtfp = &(mdpoints_[x + ym + zp]);
+                            enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                         }
-                        break;
-                    case 0x04:
-                        dx = (box * 2) / 3;
-                        dy = boy - dx / 2;
-                        if (dy >= 0) {
-                            gotit = true;
-                            box = dx;
-                            boy = dy;
-                            bz--;
+                    }
+                }
+            } else
+                sdirmr |= (0x08 | 0x20);
+
+            if (yp < mmax_m_xy) {
+                this_s = mtsurfaces_[x + yp + z];
+                upper_s = mtsurfaces_[x + yp + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x80 | 0x01 | 0x02);
+                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x80 | 0x02);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW
+                        || this_s == SurfaceType::kSlopeWE)
+                    {
+                        sdirl |= 0x01;
+                    }
+                    nxtfp = &(mdpoints_[x + yp + z]);
+                    enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                } else {
+                    sdirmr |= (0x80 | 0x02);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
+                        || upper_s == SurfaceType::kSlopeWE || upper_s == SurfaceType::kTrainPlatformEW))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
+                        {
+                            if (upper_s == SurfaceType::kTrainPlatformEW)
+                                sdirh |= 0x01;
+                            else
+                                sdirm |= 0x01;
+                            nxtfp = &(mdpoints_[x + yp + zp]);
+                            enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                         }
-                        break;
-                    default:
-                        break;
+                    }
+                }
+            } else
+                sdirmr |= (0x80 | 0x02);
+            sdirm &= (0xFF ^ sdirmr);
+
+            // edges
+
+            if (xm >= 0) {
+                if (ym >= 0 && (sdirm & 0x20) != 0) {
+                    nxtfp = &(mdpoints_[xm + ym + zp]);
+                    this_s = mtsurfaces_[xm + ym + z];
+                    upper_s = mtsurfaces_[xm + ym + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x20);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xm, ym, zp, vtodefine);
+                    }
                 }
 
+                if (yp < mmax_m_xy && (sdirm & 0x80) != 0) {
+                    nxtfp = &(mdpoints_[xm + yp + zp]);
+                    this_s = mtsurfaces_[xm + yp + z];
+                    upper_s = mtsurfaces_[xm + yp + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x80);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xm, yp, zp, vtodefine);
+                    }
+                }
+            }
+
+            if (xp < mmax_x_) {
+                if (ym >= 0 && (sdirm & 0x08) != 0) {
+                    nxtfp = &(mdpoints_[xp + ym + zp]);
+                    this_s = mtsurfaces_[xp + ym + z];
+                    upper_s = mtsurfaces_[xp + ym + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x08);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xp, ym, zp, vtodefine);
+                    }
+                }
+
+                if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
+                    nxtfp = &(mdpoints_[xp + yp + zp]);
+                    this_s = mtsurfaces_[xp + yp + z];
+                    upper_s = mtsurfaces_[xp + yp + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x02);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xp, yp, zp, vtodefine);
+                    }
+                }
+            }
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kNonWalkable:
+        case SurfaceType::kHandrailLight:
+        case SurfaceType::kEmpty:
+            cfp->flags = kNonWalkable;
+            break;
+        case SurfaceType::kTrainPlatformNS:
+            cfp->flags = kWalkable;
+            cfp->flags |= kSafeWalk;
+            if (zm >= 0) {
+                mdpoints_[x + y + zm].flags = kNonWalkable;
+                if (xm >= 0) {
+                    this_s = mtsurfaces_[xm + y + zm];
+                    upper_s = mtsurfaces_[xm + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s)) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x40;
+                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                        }
+                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeWE) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        this_s = upper_s;
+                        upper_s = mtsurfaces_[xm + y + zp];
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x40;
+                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                        }
+                    }
+                }
+                if (ym >= 0) {
+                    this_s = mtsurfaces_[x + ym + zm];
+                    upper_s = mtsurfaces_[x + ym + z];
+                    if (SurfaceUtils::isFlatSurface(this_s)) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x10;
+                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                        }
+                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeSN) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        this_s = upper_s;
+                        upper_s = mtsurfaces_[x + ym + zp];
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x10;
+                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                        }
+                    }
+                }
+                if (yp < mmax_m_xy) {
+                    this_s = mtsurfaces_[x + yp + zm];
+                    upper_s = mtsurfaces_[x + yp + z];
+                    if (SurfaceUtils::isFlatSurface(this_s)) {
+                        nxtfp = &(mdpoints_[x + yp + z]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x01;
+                            enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                        }
+                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeNS) {
+                        nxtfp = &(mdpoints_[x + yp + z]);
+                        this_s = upper_s;
+                        upper_s = mtsurfaces_[x + yp + zp];
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x01;
+                            enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                        }
+                    }
+                }
+            }
+
+            if (xp < mmax_x_) {
+                this_s = mtsurfaces_[xp + y + z];
+                upper_s = mtsurfaces_[xp + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x02 | 0x04 | 0x08);
+                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x02 | 0x08);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeWE){
+                        sdirl |= 0x04;
+                    }
+                    nxtfp = &(mdpoints_[xp + y + z]);
+                    enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                } else {
+                    sdirmr |= (0x02 | 0x08);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
+                        || upper_s == SurfaceType::kSlopeEW))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
+                        {
+                            sdirm |= 0x04;
+                            nxtfp = &(mdpoints_[xp + y + zp]);
+                            enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                        }
+                    }
+                }
+            } else
+                sdirmr |= (0x02 | 0x08);
+
+            if(ym >= 0) {
+                this_s = mtsurfaces_[x + ym + z];
+                upper_s = mtsurfaces_[x + ym + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x08 | 0x10);
+                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x08 | 0x20);
+                    if (this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
+                        sdirl |= 0x10;
+                    }
+                    nxtfp = &(mdpoints_[x + ym + z]);
+                    enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                } else {
+                    sdirmr |= (0x08 | 0x20);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeEW || upper_s == SurfaceType::kSlopeWE)) {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
+                        {
+                            sdirm |= 0x10;
+                            nxtfp = &(mdpoints_[x + ym + zp]);
+                            enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
+                        }
+                    }
+                }
+            } else
+                sdirmr |= (0x08);
+
+            if (yp < mmax_m_xy) {
+                this_s = mtsurfaces_[x + yp + z];
+                upper_s = mtsurfaces_[x + yp + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x01 | 0x02);
+                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x80 | 0x02);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
+                        sdirl |= 0x01;
+                    }
+                    nxtfp = &(mdpoints_[x + yp + z]);
+                    enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                } else {
+                    sdirmr |= (0x80 | 0x02);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
+                        || upper_s == SurfaceType::kSlopeWE))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
+                        {
+                            sdirm |= 0x01;
+                            nxtfp = &(mdpoints_[x + yp + zp]);
+                            enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                        }
+                    }
+                }
+            } else
+                sdirmr |= (0x80 | 0x02);
+            sdirm &= (0xFF ^ sdirmr);
+
+            // edges
+            if (xp < mmax_x_) {
+                if (ym >= 0 && (sdirm & 0x08) != 0) {
+                    nxtfp = &(mdpoints_[xp + ym + zp]);
+                    this_s = mtsurfaces_[xp + ym + z];
+                    upper_s = mtsurfaces_[xp + ym + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x08);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xp, ym, zp, vtodefine);
+                    }
+                }
+
+                if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
+                    nxtfp = &(mdpoints_[xp + yp + zp]);
+                    this_s = mtsurfaces_[xp + yp + z];
+                    upper_s = mtsurfaces_[xp + yp + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x02);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xp, yp, z, vtodefine);
+                    }
+                }
+            }
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kTrainPlatformEW:
+            cfp->flags = kWalkable;
+            cfp->flags |= kSafeWalk;
+            if (zm >= 0) {
+                mdpoints_[x + y + zm].flags = kNonWalkable;
+                if (ym >= 0) {
+                    this_s = mtsurfaces_[x + ym + zm];
+                    upper_s = mtsurfaces_[x + ym + z];
+                    if (SurfaceUtils::isFlatSurface(this_s)) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x10;
+                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                        }
+                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeSN) {
+                        nxtfp = &(mdpoints_[x + ym + z]);
+                        this_s = upper_s;
+                        upper_s = mtsurfaces_[x + ym + zp];
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x10;
+                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
+                        }
+                    }
+                }
+                if (xm >= 0) {
+                    this_s = mtsurfaces_[xm + y + zm];
+                    upper_s = mtsurfaces_[xm + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s)) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x40;
+                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                        }
+                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeWE) {
+                        nxtfp = &(mdpoints_[xm + y + z]);
+                        this_s = upper_s;
+                        upper_s = mtsurfaces_[xm + y + zp];
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x40;
+                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                        }
+                    }
+                }
+                if (xp < mmax_x_) {
+                    this_s = mtsurfaces_[xp + y + zm];
+                    upper_s = mtsurfaces_[xp + y + z];
+                    if (SurfaceUtils::isFlatSurface(this_s)) {
+                        nxtfp = &(mdpoints_[xp + y + z]);
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x04;
+                            enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                        }
+                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeEW) {
+                        nxtfp = &(mdpoints_[xp + y + z]);
+                        this_s = upper_s;
+                        upper_s = mtsurfaces_[xp + y + zp];
+                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
+                            sdirl |= 0x04;
+                            enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                        }
+                    }
+                }
+            }
+
+            if (xm >=0) {
+                this_s = mtsurfaces_[xm + y + z];
+                upper_s = mtsurfaces_[xm + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x40 | 0x80);
+                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x20 | 0x80);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW){
+                        sdirl |= 0x40;
+                    }
+                    nxtfp = &(mdpoints_[xm + y + z]);
+                    enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
+                } else {
+                    sdirmr |= (0x20 | 0x80);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
+                        || upper_s == SurfaceType::kSlopeWE))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
+                        {
+                            sdirm |= 0x40;
+                            nxtfp = &(mdpoints_[xm + y + zp]);
+                            enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
+                        }
+                    }
+                }
+            } else
+                sdirmr |= (0x20 | 0x80);
+
+            if (xp < mmax_x_) {
+                this_s = mtsurfaces_[xp + y + z];
+                upper_s = mtsurfaces_[xp + y + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x02 | 0x04);
+                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x02 | 0x08);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
+                        || this_s == SurfaceType::kSlopeWE)
+                    {
+                        sdirl |= 0x04;
+                    }
+                    nxtfp = &(mdpoints_[xp + y + z]);
+                    enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
+                } else {
+                    sdirmr |= (0x02 | 0x08);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
+                        || upper_s == SurfaceType::kSlopeEW))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
+                        {
+                            sdirm |= 0x04;
+                            nxtfp = &(mdpoints_[xp + y + zp]);
+                            enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
+                        }
+                    }
+                }
+            } else
+                sdirmr |= (0x02 | 0x08);
+
+            if (yp < mmax_m_xy) {
+                this_s = mtsurfaces_[x + yp + z];
+                upper_s = mtsurfaces_[x + yp + zp];
+                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
+                {
+                    sdirm |= (0x80 | 0x01 | 0x02);
+                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
+                    upper_s))
+                {
+                    sdirmr |= (0x80 | 0x02);
+                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
+                        sdirl |= 0x01;
+                    }
+                    nxtfp = &(mdpoints_[x + yp + z]);
+                    enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
+                } else {
+                    sdirmr |= (0x80 | 0x02);
+                    if ((zp + mmax_m_xy) < mmax_m_all
+                        && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
+                        || upper_s == SurfaceType::kSlopeWE))
+                    {
+                        if (SurfaceUtils::isTraversable(upper_s,
+                            mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
+                        {
+                            sdirm |= 0x01;
+                            nxtfp = &(mdpoints_[x + yp + zp]);
+                            enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
+                        }
+                    }
+                }
+            } else
+                sdirmr |= (0x80 | 0x02);
+            sdirm &= (0xFF ^ sdirmr);
+
+            // edges
+            if (yp < mmax_m_xy) {
+                if (xm >= 0 && (sdirm & 0x80) != 0) {
+                    nxtfp = &(mdpoints_[xm + yp + zp]);
+                    this_s = mtsurfaces_[xm + yp + z];
+                    upper_s = mtsurfaces_[xm + yp + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x80);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xm, yp, zp, vtodefine);
+                    }
+                }
+                if (xp < mmax_x_ && (sdirm & 0x02) != 0) {
+                    nxtfp = &(mdpoints_[xp + yp + zp]);
+                    this_s = mtsurfaces_[xp + yp + z];
+                    upper_s = mtsurfaces_[xp + yp + zp];
+                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
+                        upper_s)))
+                    {
+                        sdirm &= (0xFF ^ 0x02);
+                    } else {
+                        enqueueIfUndefined(nxtfp, xp, yp, zp, vtodefine);
+                    }
+                }
+            }
+
+            cfp->dirsSame = sdirm;
+            cfp->dirsAbove = sdirh;
+            cfp->dirsBelow = sdirl;
+
+            break;
+        case SurfaceType::kUnknown:
+            LOG(Log::k_FLG_GAME, "Mission", "classifyTile()", ("Unknown surface"));
+            break;
+    }
+}
+
+bool Mission::findReachableTileFromBase(TilePoint &basePt) {
+    for (int z = mmax_z_ - 1; z >= 0; z--) {
+        TilePoint candidate = p_map_->projectToZLevel(basePt, z);
+        
+        if (!p_map_->isWithinMapBounds(candidate)) {
+            if (candidate.tz < 0 || candidate.tx < 0 || candidate.ty < 0) {
+                break; // Out of bounds below/behind, stop searching
+            }
+            continue; // Out of bounds above/ahead, try next Z level
+        }
+        
+        int tileIndex = getTileIndex(candidate);
+        
+        // Try to find reachable position at current Z level
+        if (isTileReachable(tileIndex)) {
+            TilePoint adjusted = adjustPositionForSurface(candidate, tileIndex);
+            if (adjusted.isValid()) {
+                basePt = adjusted;
+                return true;
             }
         }
-    } while (bz != 0 && !gotit);
-    if (gotit) {
-        mtp.tx = bx;
-        mtp.ty = by;
-        mtp.tz = bz;
-        mtp.ox = box;
-        mtp.oy = boy;
+        
+        // Try to find walkable position on slope at Z-1 level
+        if (z > 0) {
+            TilePoint onLowerSlope = tryProjectOntoLowerSlope(candidate);
+            if (onLowerSlope.isValid()) {
+                basePt = onLowerSlope;
+                return true;
+            }
+        }
     }
-    return gotit;
+    
+    return false;
+}
+
+/**
+ * Adjusts the position within a tile based on its surface type (flat or sloped).
+ * Returns an invalid TilePoint if the position cannot be adjusted to be walkable.
+ */
+TilePoint Mission::adjustPositionForSurface(const TilePoint &point, int tileIndex) {
+    SurfaceType surfaceType = mtsurfaces_[tileIndex];
+    
+    switch (surfaceType) {
+        case SurfaceType::kSlopeSN:
+            return adjustForSlopeSN(point);
+        case SurfaceType::kSlopeNS:
+            return adjustForSlopeNS(point);
+        case SurfaceType::kSlopeEW:
+            return adjustForSlopeEW(point);
+        case SurfaceType::kSlopeWE:
+            return adjustForSlopeWE(point);
+        default:
+            // Flat surface or other walkable type - position is valid as-is
+            return point;
+    }
+}
+
+/**
+ * Adjusts position for South-to-North slope (rises northward).
+ */
+TilePoint Mission::adjustForSlopeSN(const TilePoint &point) {
+    int adjustedY = ((point.oy + 128) * 2) / 3;
+    int adjustedX = point.ox + 128 - adjustedY / 2;
+    
+    if (adjustedX < 256) {
+        // Position fits within current tile
+        return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
+    }
+    
+    // Position overflows to adjacent tile in +X direction
+    return tryAdjacentTile(point, +1, 0, adjustedX - 256, adjustedY, 
+                          SurfaceType::kSlopeSN);
+}
+
+/**
+ * Adjusts position for North-to-South slope (rises southward).
+ */
+TilePoint Mission::adjustForSlopeNS(const TilePoint &point) {
+    if (point.oy >= 128) {
+        // TODO: Southern half not implemented
+        return TilePoint::invalid();
+    }
+    
+    int adjustedY = point.oy * 2;
+    int adjustedX = point.ox + point.oy;
+    
+    if (adjustedX < 256) {
+        // Position fits within current tile
+        return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
+    }
+    
+    // Position overflows to adjacent tile in +X direction
+    return tryAdjacentTile(point, +1, 0, adjustedX - 256, adjustedY, 
+                          SurfaceType::kSlopeNS);
+}
+
+/**
+ * Adjusts position for East-to-West slope (rises westward).
+ */
+TilePoint Mission::adjustForSlopeEW(const TilePoint &point) {
+    if (point.ox >= 128) {
+        // TODO: Eastern half not implemented
+        return TilePoint::invalid();
+    }
+    
+    int adjustedX = point.ox * 2;
+    int adjustedY = point.ox + point.oy;
+    
+    if (adjustedY < 256) {
+        // Position fits within current tile
+        return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
+    }
+    
+    // Position overflows to adjacent tile in +Y direction
+    return tryAdjacentTile(point, 0, +1, adjustedX, adjustedY - 256, 
+                          SurfaceType::kSlopeEW);
+}
+
+/**
+ * Adjusts position for West-to-East slope (rises eastward).
+ */
+TilePoint Mission::adjustForSlopeWE(const TilePoint &point) {
+    int adjustedX = ((point.ox + 128) * 2) / 3;
+    int adjustedY = point.oy + 128 - adjustedX / 2;
+    
+    if (adjustedY < 256) {
+        // Position fits within current tile
+        return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
+    }
+    
+    // Position overflows to adjacent tile in +Y direction
+    return tryAdjacentTile(point, 0, +1, adjustedX, adjustedY - 256, 
+                          SurfaceType::kSlopeWE);
+}
+
+/**
+ * Tries to continue slope adjustment onto an adjacent tile.
+ */
+TilePoint Mission::tryAdjacentTile(const TilePoint &point, int deltaX, int deltaY,
+                                   int newOffsetX, int newOffsetY, 
+                                   SurfaceType expectedSurfaceType) {
+    int adjacentTx = point.tx + deltaX;
+    int adjacentTy = point.ty + deltaY;
+    
+    // Check if adjacent tile is within bounds
+    if ((deltaX > 0 && adjacentTx >= mmax_x_) || 
+        (deltaY > 0 && adjacentTy >= mmax_y_)) {
+        return TilePoint::invalid();
+    }
+    
+    int adjacentIndex = adjacentTx + adjacentTy * mmax_x_ + point.tz * mmax_m_xy;
+    
+    // Check if adjacent tile is reachable and has the same slope type
+    if (isTileReachable(adjacentIndex) && 
+        mtsurfaces_[adjacentIndex] == expectedSurfaceType) {
+        return TilePoint(adjacentTx, adjacentTy, point.tz, newOffsetX, newOffsetY);
+    }
+    
+    return TilePoint::invalid();
+}
+
+/**
+ * Attempts to project the point onto a slope at Z-1 level.
+ * This handles cases where the character is "above" a sloped surface.
+ */
+TilePoint Mission::tryProjectOntoLowerSlope(const TilePoint &point) {
+    int lowerZ = point.tz - 1;
+    if (lowerZ < 0) {
+        return TilePoint::invalid();
+    }
+    
+    int lowerIndex = point.tx + point.ty * mmax_x_ + lowerZ * mmax_m_xy;
+    
+    if (!isTileReachable(lowerIndex)) {
+        return TilePoint::invalid();
+    }
+    
+    SurfaceType surfaceType = mtsurfaces_[lowerIndex];
+    
+    switch (surfaceType) {
+        case SurfaceType::kSlopeSN:
+            return projectOntoSlopeSN(point, lowerZ);
+        case SurfaceType::kSlopeNS:
+            return projectOntoSlopeNS(point, lowerZ);
+        case SurfaceType::kSlopeEW:
+            return projectOntoSlopeEW(point, lowerZ);
+        case SurfaceType::kSlopeWE:
+            return projectOntoSlopeWE(point, lowerZ);
+        default:
+            return TilePoint::invalid();
+    }
+}
+
+/**
+ * Projects point onto South-to-North slope at lower Z level.
+ */
+TilePoint Mission::projectOntoSlopeSN(const TilePoint &point, int lowerZ) {
+    int projectedY = (point.oy * 2) / 3;
+    int projectedX = point.ox - projectedY / 2;
+    
+    if (projectedX >= 0) {
+        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
+    }
+    
+    return TilePoint::invalid();
+}
+
+/**
+ * Projects point onto North-to-South slope at lower Z level.
+ */
+TilePoint Mission::projectOntoSlopeNS(const TilePoint &point, int lowerZ) {
+    int projectedY = (point.oy - 128) * 2;
+    int projectedX = (point.ox + projectedY / 2) - 128;
+    
+    if (projectedY >= 0 && projectedX >= 0 && projectedX < 256) {
+        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
+    }
+    
+    return TilePoint::invalid();
+}
+
+/**
+ * Projects point onto East-to-West slope at lower Z level.
+ */
+TilePoint Mission::projectOntoSlopeEW(const TilePoint &point, int lowerZ) {
+    int projectedX = (point.ox - 128) * 2;
+    int projectedY = (point.oy + projectedX / 2) - 128;
+    
+    if (projectedX >= 0 && projectedY >= 0 && projectedY < 256) {
+        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
+    }
+    
+    return TilePoint::invalid();
+}
+
+/**
+ * Projects point onto West-to-East slope at lower Z level.
+ */
+TilePoint Mission::projectOntoSlopeWE(const TilePoint &point, int lowerZ) {
+    int projectedX = (point.ox * 2) / 3;
+    int projectedY = point.oy - projectedX / 2;
+    
+    if (projectedY >= 0) {
+        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
+    }
+    
+    return TilePoint::invalid();
 }
 
 bool Mission::getWalkableClosestByZ(TilePoint &mtp) {
@@ -2523,7 +2085,7 @@ bool Mission::getWalkableClosestByZ(TilePoint &mtp) {
     do {
         if (inc_z < mmax_z_) {
             if ((mdpoints_[mtp.tx + mtp.ty * mmax_x_
-                + inc_z * mmax_m_xy].bfNodeDesc & m_fdWalkable) == m_fdWalkable)
+                + inc_z * mmax_m_xy].flags & kWalkable) == kWalkable)
             {
                 mtp.tz = inc_z;
                 found = true;
@@ -2533,7 +2095,7 @@ bool Mission::getWalkableClosestByZ(TilePoint &mtp) {
         }
         if (dec_z >= 0) {
             if ((mdpoints_[mtp.tx + mtp.ty * mmax_x_
-                + dec_z * mmax_m_xy].bfNodeDesc & m_fdWalkable) == m_fdWalkable)
+                + dec_z * mmax_m_xy].flags & kWalkable) == kWalkable)
             {
                 mtp.tz = dec_z;
                 found = true;
@@ -2547,11 +2109,82 @@ bool Mission::getWalkableClosestByZ(TilePoint &mtp) {
 }
 
 /*!
-* This function looks for blockers - statics, vehicles, peds, weapons
-*/
+ * Inserts obj into every cell of grid whose tile overlaps the object's bounding box.
+ * Each object is in exactly the cells it occupies (1 cell for small objects, up to a
+ * few cells for large vehicles/statics).
+ */
+void Mission::insertIntoSpatialGrid(std::vector<std::vector<MapObject*>>& grid, MapObject* obj) {
+    int wx = obj->tileX() * 256 + obj->offX();
+    int wy = obj->tileY() * 256 + obj->offY();
+    int wz = obj->tileZ() * 128 + obj->offZ();
+
+    int tx_min = std::max(0, (wx - obj->sizeX()) / 256);
+    int tx_max = std::min(mmax_x_ - 1, (wx + obj->sizeX()) / 256);
+    int ty_min = std::max(0, (wy - obj->sizeY()) / 256);
+    int ty_max = std::min(mmax_y_ - 1, (wy + obj->sizeY()) / 256);
+    int tz_min = std::max(0, wz / 128);
+    int tz_max = std::min(mmax_z_ - 1, (wz + obj->sizeZ()) / 128);
+
+    for (int tz = tz_min; tz <= tz_max; ++tz) {
+        for (int ty = ty_min; ty <= ty_max; ++ty) {
+            for (int tx = tx_min; tx <= tx_max; ++tx) {
+                grid[tx + ty * mmax_x_ + tz * mmax_m_xy].push_back(obj);
+            }
+        }
+    }
+}
+
+/*!
+ * Rebuilds the dynamic spatial grid from the current positions of all mobile entities.
+ * Called once per tick, before any entity animation, so the grid reflects positions
+ * from the end of the previous tick (positional error < 1 tick, negligible).
+ */
+void Mission::buildDynamicSpatialGrid() {
+    dynamicSpatialGrid_.assign(mmax_x_ * mmax_y_ * mmax_z_, {});
+
+    for (PedInstance* pPed : peds_) {
+        if (pPed->isAlive() && !pPed->isInVehicle()) {
+            insertIntoSpatialGrid(dynamicSpatialGrid_, pPed);
+        }
+    }
+    for (Vehicle* pVehicle : vehicles_) {
+        insertIntoSpatialGrid(dynamicSpatialGrid_, pVehicle);
+    }
+    for (WeaponInstance* pWeapon : weaponsOnGround_) {
+        if (!pWeapon->hasOwner()) {
+            insertIntoSpatialGrid(dynamicSpatialGrid_, pWeapon);
+        }
+    }
+}
+
+/*!
+ * @brief Searches for the closest object blocking the ray between two world points.
+ *
+ * Uses a spatial grid to test only objects present in the tiles the ray traverses,
+ * rather than scanning all entities linearly. The stepping method mirrors
+ * checkBlockedByTile() (8 world-unit steps).
+ *
+ * Excluded from the search:
+ * - \p pOrigin itself (the shooter)
+ * - the vehicle \p pOrigin is currently riding, if any
+ * - Static objects whose isExcludedFromBlockers() returns true (e.g. open doors)
+ * - Dead peds
+ *
+ * If a blocker is found, \p pStartPt and \p pEndPt are updated to the intersection
+ * points with the blocker's bounding box, and \p dist is set to the distance from
+ * the original \p pStartPt to that intersection.
+ *
+ * @param pStartPt  Origin of the ray (world coordinates). Updated to the blocker
+ *                  entry point if a blocker is found.
+ * @param pEndPt    End of the ray (world coordinates). Updated to the blocker
+ *                  exit point if a blocker is found.
+ * @param dist      Distance from \p pStartPt to \p pEndPt. Updated to the distance
+ *                  to the closest blocker if one is found.
+ * @param pOrigin   The entity that initiated the ray (shooter). May be nullptr.
+ * @return Pointer to the closest blocking MapObject, or nullptr if none was found.
+ */
 MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pEndPt,
         double *dist, const ShootableMapObject *pOrigin) {
-    // TODO: calculating closest blocker first? (start point can be closer though)
     double inc_xyz[3];
     inc_xyz[0] = (pEndPt->x - pStartPt->x) / (*dist);
     inc_xyz[1] = (pEndPt->y - pStartPt->y) / (*dist);
@@ -2563,96 +2196,88 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
     double closest = *dist;
     MapObject *pBlocker = NULL;
 
-    for (const auto & s_blocker : statics_) {
-        if (s_blocker->isExcludedFromBlockers())
-            continue;
-        if (s_blocker->isBlocker(&copyStartPt, &copyEndPt, inc_xyz)) {
+    // if shooter is a Ped shooting from a vehicle, skip that vehicle
+    Vehicle *pShooterVehicle = NULL;
+    if (pOrigin && pOrigin->is(MapObject::kNaturePed)) {
+        const PedInstance *pPed = static_cast<const PedInstance *>(pOrigin);
+        pShooterVehicle = pPed->inVehicle(); // can be null
+    }
+
+    // Test one object against the ray and update the closest blocker if hit.
+    auto testObject = [&](MapObject* obj) {
+        if (static_cast<const MapObject*>(obj) == static_cast<const MapObject*>(pOrigin)) return;
+        if (obj == pShooterVehicle) return;
+        // Peds may have died since the grid was built this tick
+        if (obj->is(MapObject::kNaturePed)) {
+            PedInstance *pPed = static_cast<PedInstance*>(obj);
+            if (pPed->isDead()) return;
+            if (pPed->isOurAgent()) {
+                if (pOrigin && pOrigin->is(MapObject::kNaturePed) &&
+                    static_cast<const PedInstance*>(pOrigin)->isOurAgent()) {
+                        // no friendly fire
+                        return;
+                }
+            }
+        }
+        if (obj->isBlocker(&copyStartPt, &copyEndPt, inc_xyz)) {
             int cx = pStartPt->x - copyStartPt.x;
             int cy = pStartPt->y - copyStartPt.y;
             int cz = pStartPt->z - copyStartPt.z;
-            double dist_blocker = sqrt((double) (cx * cx + cy * cy + cz * cz));
+            double dist_blocker = sqrt((double)(cx * cx + cy * cy + cz * cz));
             if (closest == -1 || dist_blocker < closest) {
                 closest = dist_blocker;
-                pBlocker = s_blocker.get();
+                pBlocker = obj;
                 blockStartPt = copyStartPt;
                 blockEndPt = copyEndPt;
             }
             copyStartPt = *pStartPt;
             copyEndPt = *pEndPt;
         }
-    }
-    // if shooter is a Ped and is shooting from a vehicle,
-    // then skip that vehicle in the search
-    Vehicle *pShooterVehicle = NULL;
-    if (pOrigin && pOrigin->is(MapObject::kNaturePed)) {
-        const PedInstance *pPed = static_cast<const PedInstance *>(pOrigin);
-        pShooterVehicle = pPed->inVehicle(); // can be null
-    }
-    for (unsigned int i = 0; i < vehicles_.size(); ++i) {
-        Vehicle * pVehicle = vehicles_[i];
-        if (pVehicle != pShooterVehicle) {
-            if (pVehicle->isBlocker(&copyStartPt, &copyEndPt, inc_xyz)) {
-                int cx = pStartPt->x - copyStartPt.x;
-                int cy = pStartPt->y - copyStartPt.y;
-                int cz = pStartPt->z - copyStartPt.z;
-                double dist_blocker = sqrt((double) (cx * cx + cy * cy + cz * cz));
-                if (closest == -1 || dist_blocker < closest) {
-                    closest = dist_blocker;
-                    pBlocker = pVehicle;
-                    blockStartPt = copyStartPt;
-                    blockEndPt = copyEndPt;
-                }
-                copyStartPt = *pStartPt;
-                copyEndPt = *pEndPt;
+    };
+
+    // Test all objects present in a single grid cell.
+    auto testCell = [&](int idx) {
+        for (MapObject* obj : staticSpatialGrid_[idx]) testObject(obj);
+        for (MapObject* obj : dynamicSpatialGrid_[idx]) testObject(obj);
+    };
+
+    // Step along the ray (same stepping method as checkBlockedByTile) and visit
+    // each tile the ray crosses, testing only the objects present in that tile.
+    double sx = (double)pStartPt->x;
+    double sy = (double)pStartPt->y;
+    double sz = (double)pStartPt->z;
+    const double incrX = inc_xyz[0] * 8.0;
+    const double incrY = inc_xyz[1] * 8.0;
+    const double incrZ = inc_xyz[2] * 8.0;
+    const double dist_dec = 8.0;
+    double dist_close = *dist;
+    int oldtx = -1, oldty = -1, oldtz = -1;
+
+    while (dist_close > dist_dec) {
+        int ntx = (int)sx / 256;
+        int nty = (int)sy / 256;
+        int ntz = (int)sz / 128;
+        if (ntx != oldtx || nty != oldty || ntz != oldtz) {
+            if (ntx >= 0 && ntx < mmax_x_ && nty >= 0 && nty < mmax_y_
+                    && ntz >= 0 && ntz < mmax_z_) {
+                testCell(ntx + nty * mmax_x_ + ntz * mmax_m_xy);
             }
+            oldtx = ntx; oldty = nty; oldtz = ntz;
+        }
+        sx += incrX;
+        sy += incrY;
+        sz += incrZ;
+        dist_close -= dist_dec;
+    }
+    // Also test the end tile (may be missed by the stepping loop)
+    {
+        int ntx = pEndPt->x / 256, nty = pEndPt->y / 256, ntz = pEndPt->z / 128;
+        if (ntx >= 0 && ntx < mmax_x_ && nty >= 0 && nty < mmax_y_ && ntz >= 0 && ntz < mmax_z_
+                && (ntx != oldtx || nty != oldty || ntz != oldtz)) {
+            testCell(ntx + nty * mmax_x_ + ntz * mmax_m_xy);
         }
     }
 
-    for (PedInstance *pPed : peds_) {
-        // Skip same-group peds: bullets pass through friendlies.
-        bool isFriendly = false;
-        if (pOrigin && pOrigin->is(MapObject::kNaturePed)) {
-            PedInstance *pShooterPed = const_cast<PedInstance *>(
-                static_cast<const PedInstance *>(pOrigin));
-            isFriendly = (pShooterPed->objGroupID() == pPed->objGroupID());
-        }
-        if (pPed->isAlive() && pPed != pOrigin && !pPed->isInVehicle() && !isFriendly) {
-            if (pPed->isBlocker(&copyStartPt, &copyEndPt, inc_xyz)) {
-                int cx = pStartPt->x - copyStartPt.x;
-                int cy = pStartPt->y - copyStartPt.y;
-                int cz = pStartPt->z - copyStartPt.z;
-                double dist_blocker = sqrt((double) (cx * cx + cy * cy + cz * cz));
-                if (closest == -1 || dist_blocker < closest) {
-                    closest = dist_blocker;
-                    pBlocker = pPed;
-                    blockStartPt = copyStartPt;
-                    blockEndPt = copyEndPt;
-                }
-                copyStartPt = *pStartPt;
-                copyEndPt = *pEndPt;
-            }
-        }
-    }
-
-    for (unsigned int i = 0; i < weaponsOnGround_.size(); ++i) {
-        WeaponInstance *pWeapon = weaponsOnGround_[i];
-        if (!pWeapon->hasOwner()) {
-            if (pWeapon->isBlocker(&copyStartPt, &copyEndPt, inc_xyz)) {
-                int cx = pStartPt->x - copyStartPt.x;
-                int cy = pStartPt->y - copyStartPt.y;
-                int cz = pStartPt->z - copyStartPt.z;
-                double dist_blocker = sqrt((double) (cx * cx + cy * cy + cz * cz));
-                if (closest == -1 || dist_blocker < closest) {
-                    closest = dist_blocker;
-                    pBlocker = pWeapon;
-                    blockStartPt = copyStartPt;
-                    blockEndPt = copyEndPt;
-                }
-                copyStartPt = *pStartPt;
-                copyEndPt = *pEndPt;
-            }
-        }
-    }
     if (pBlocker != NULL) {
         *pStartPt = blockStartPt;
         *pEndPt = blockEndPt;
@@ -2671,11 +2296,11 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
  * \param distanceMax Maximum distance we cannot cross. If distanceMax is
  *   reached before pTargetPosW, then path is stopped.
  * \param pInitialDistance This is the distance between origin and initial target position
- * \return a bitmask indicating the type of result:
- *      - 0b(1) : target in range
- *      - 3b(8) : distanceMax is reached
- *      - 4b(16): blocker tile, "pTargetLoc" is set
- *      - 5b(32): out of visible reach
+ * \return a bitfield indicating the type of result:
+ *      - bit 0(kBMaskBlockerTargetInRange) : target in range
+ *      - bit 3(8) : distanceMax is reached
+ *      - bit 4(kBMaskBlockerBlockedByTile): blocker tile, "pTargetLoc" is set
+ *      - bit 5(kBMaskBlockerTargetOutOfMap): out of visible reach
  */
 uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *pTargetPosW,
                                   bool updateLoc, double distanceMax, double *pInitialDistance) {
@@ -2699,7 +2324,7 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
     double distanceToTarget = 0;
     distanceToTarget = sqrt((double)((tmpTargetWLoc.x - cx) * (tmpTargetWLoc.x - cx) + (tmpTargetWLoc.y - cy) * (tmpTargetWLoc.y - cy)
         + (tmpTargetWLoc.z - cz) * (tmpTargetWLoc.z - cz)));
-    uint8_t block_mask = 1;
+    uint8_t block_mask = kBMaskBlockerTargetInRange;
 
     if (pInitialDistance)
         *pInitialDistance = distanceToTarget;
@@ -2746,28 +2371,26 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
         int nx = (int)sx / 256;
         int ny = (int)sy / 256;
         int nz = (int)sz / 128;
-        unsigned char twd = mtsurfaces_[nx + ny * mmax_x_
-            + nz * mmax_m_xy];
-        if (oldx != nx || oldy != ny || oldz != nz
-            || (twd >= 0x01 && twd <= 0x04))
-        {
-            if (!(twd == 0x00 || twd == 0x0C || twd == 0x10)) {
+        SurfaceType surfType = mtsurfaces_[nx + ny * mmax_x_ + nz * mmax_m_xy];
+        
+        if (oldx != nx || oldy != ny || oldz != nz || SurfaceUtils::isStairs(surfType)) {
+            if (SurfaceUtils::isSolid(surfType)) {
                 bool is_blocked = false;
                 int offz = (int)sz % 128;
-                switch (twd) {
-                    case 0x01:
+                switch (surfType) {
+                    case SurfaceType::kSlopeSN:
                         if (offz <= (127 - (((int)sy % 256) >> 1)))
                             is_blocked = true;
                         break;
-                    case 0x02:
+                    case SurfaceType::kSlopeNS:
                         if (offz <= (((int)sy % 256) >> 1))
                             is_blocked = true;
                         break;
-                    case 0x03:
+                    case SurfaceType::kSlopeEW:
                         if (offz <= (((int)sx % 256) >> 1))
                             is_blocked = true;
                         break;
-                    case 0x04:
+                    case SurfaceType::kSlopeWE:
                         if (offz <= (127 - (((int)sx % 256) >> 1)))
                             is_blocked = true;
                         break;
@@ -2786,10 +2409,10 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
                     tmpTargetWLoc.z = (int)sz;
                     dist_close = sqrt(dsx * dsx + dsy * dsy + dsz * dsz);
                     // set mask to indicate path is blocked by a tile
-                    if (block_mask == 1)
-                        block_mask = 16;
+                    if (block_mask == kBMaskBlockerTargetInRange)
+                        block_mask = kBMaskBlockerBlockedByTile;
                     else
-                        block_mask |= 16;
+                        block_mask |= kBMaskBlockerBlockedByTile;
                     if (updateLoc) {
                         pTargetPosW->x = (int)sx;
                         pTargetPosW->y = (int)sy;
@@ -2815,14 +2438,10 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
  * \param originLoc
  * \param pTarget
  * \param pTargetPosW
- * \param setBlocker
- * \param checkTileOnly Check blockers only for map elements not objects.
- * \param maxr maximum distance we can run
  * \param distTo
- * \param pOrigin
  * \return mask where bits are:
  *   - 0b : target in range(1)
- *   - 1b : blocker is object, "t" is set(2)
+ *   - 1b : blocker is object, pTarget is set(2)
  *   - 2b : blocker object, "pn" is set(4)
  *   - 3b : reachable point set (8)
  *   - 4b : blocker tile, "pn" is set(16)
@@ -2830,9 +2449,8 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
  * NOTE: only if "pn" or "t" are not null, variables are set
 
 */
-uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc, ShootableMapObject ** pTarget,
-    WorldPoint *pTargetPosW, bool setBlocker, bool checkTileOnly, double maxr,
-    double * distTo, const ShootableMapObject *pOrigin)
+uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc,  const BlockerCriteria crits, 
+        ShootableMapObject **pTarget, WorldPoint *pTargetPosW, double * distTo)
 {
     // search for a tile blocking the path towards the target
     // tmpPosW will hold the updated position after that search
@@ -2843,17 +2461,17 @@ uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc, Sho
         tmpPosW = *pTargetPosW;
     }
 
-    uint8_t bfBlockerFound = checkBlockedByTile(originLoc, &tmpPosW, true, maxr, distTo);
+    uint8_t bfBlockerFound = checkBlockedByTile(originLoc, &tmpPosW, true, crits.maxr, distTo);
     if (bfBlockerFound == kBMaskBlockerTargetOutOfMap) {
         // coords are out of map limits
         return bfBlockerFound;
     }
 
-    if (setBlocker) {
+    if (crits.setBlocker) {
         *pTargetPosW = tmpPosW;
     }
 
-    if (checkTileOnly)
+    if (crits.checkTileOnly)
         return bfBlockerFound;
 
     WorldPoint tmpOrigin = originLoc;
@@ -2865,13 +2483,13 @@ uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc, Sho
     int dy = tmpPosW.y - originLoc.y;
     int dz = tmpPosW.z - originLoc.z;
     double distToBlocker = sqrt((double)(dx * dx + dy * dy + dz * dz));
-    MapObject *blockerObj = checkBlockedByObject(&tmpOrigin, &tmpEnd, &distToBlocker, pOrigin);
+    MapObject *blockerObj = checkBlockedByObject(&tmpOrigin, &tmpEnd, &distToBlocker, crits.pOrigin);
 
     if (blockerObj) {
-        if (bfBlockerFound == 1)
+        if (bfBlockerFound == kBMaskBlockerTargetInRange)
             bfBlockerFound = 0;
 
-        if (setBlocker) {
+        if (crits.setBlocker) {
             if (pTargetPosW) {
                 *pTargetPosW = tmpOrigin;
                 bfBlockerFound |= kBMaskBlockerTargetPosUpdated;
@@ -2883,20 +2501,30 @@ uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc, Sho
         } else {
             if (pTarget && *pTarget) {
                 if (*pTarget != blockerObj)
-                    bfBlockerFound |= 6;
+                    bfBlockerFound |= kBMaskBlockerTargetObjectUpdated | kBMaskBlockerTargetPosUpdated;
                 else
-                    bfBlockerFound = 1;
+                    bfBlockerFound = kBMaskBlockerTargetInRange;
             } else
-                bfBlockerFound |= 6;
+                bfBlockerFound |= kBMaskBlockerTargetObjectUpdated | kBMaskBlockerTargetPosUpdated;
         }
     } else {
-        if (setBlocker) {
-            if (bfBlockerFound != 1 && pTarget)
-                *pTarget = NULL;
+        if (crits.setBlocker) {
+            if (bfBlockerFound != kBMaskBlockerTargetInRange && pTarget)
+                *pTarget = nullptr;
         }
     }
 
     return bfBlockerFound;
+}
+
+/*!
+ * Returns all dynamic objects present at tile tile this tick.
+ * The returned reference is valid until the next call to buildDynamicSpatialGrid().
+ * @param tile Tile coordinate
+ * @return Reference to the list of MapObject* at that tile in the dynamic grid.
+ */
+const std::vector<MapObject*>& Mission::getObjectsAtTile(const TilePoint & tile) const {
+    return dynamicSpatialGrid_[tile.tx + tile.ty * mmax_x_ + tile.tz * mmax_m_xy];
 }
 
 /*!
@@ -2912,73 +2540,69 @@ uint8_t Mission::getPathLengthBetween(PedInstance *pPed, ShootableMapObject* obj
     WorldPoint cur_xyz(pPed->position());
     cur_xyz.z += (pPed->sizeZ() >> 1);
     // TODO : it's not inRangeCPos that must be called but a method for path calculation
-    uint8_t res = checkIfBlockersInShootingLine(cur_xyz, &objectToReach, NULL, false, true, maxLength, length, pPed);
+    BlockerCriteria crits;
+    crits.checkTileOnly = true;
+    crits.maxr = maxLength;
+    crits.pOrigin = pPed;
+    uint8_t res = checkIfBlockersInShootingLine(cur_xyz, crits, &objectToReach, nullptr, length);
     return res == 1 ? 0 : 1;
-}
-
-constexpr bool isSolidSurface(SurfaceType type)
-{
-    return !(type == SurfaceType::Empty ||
-            type == SurfaceType::Type0C ||
-            type == SurfaceType::Type10);
 }
 
 SurfaceType Mission::surfaceAt(int x, int y, int z) const
 {
     if (x < 0 || y < 0 || z < 0 || x >= mmax_x_ || y >= mmax_y_ || z >= mmax_z_)
-        return SurfaceType::Unknown;
+        return SurfaceType::kUnknown;
 
-    return static_cast<SurfaceType>(mtsurfaces_[x + y * mmax_x_ + z * mmax_m_xy]);
+    return mtsurfaces_[x + y * mmax_x_ + z * mmax_m_xy];
 }
 
 
-bool Mission::getShootableTile(TilePoint *pLocT) {
+/*!
+ * Finds the first visible tile that the player has clicked on when shooting.
+ * Starts with the highest tile and decrease the tz coord until reaching zero.
+ * @param basePt 
+ * @return 
+ */
+bool Mission::findShootableTileFromBase(TilePoint &basePt) {
     bool gotIt = false;
-    int bx, by, box, boy;
-    int bz = mmax_z_;
+    TilePoint candidate;
 
-    while (bz-- > 0 && !gotIt) {
-        int bzm = bz - 1;
+    for (int tz = mmax_z_; (tz > 0 && !gotIt); tz--) {
+        int bzm = tz - 1;
 
-        bx = pLocT->tx * 256 + pLocT->ox + 128 * bzm;
-        by = pLocT->ty * 256 + pLocT->oy + 128 * bzm;
-        box = bx % 256;
-        boy = by % 256;
-        bx /= 256;
-        by /= 256;
+        candidate = p_map_->projectToZLevel(basePt, tz);
 
-        const SurfaceType twd = surfaceAt(bx, by, bzm);
+        const SurfaceType surfaceType = surfaceAt(candidate.tx, candidate.ty, bzm);
         int dx = 0, dy = 0;
 
-        if (twd == SurfaceType::Type01) {
-            dy = (boy * 2) / 3;
-            dx = box - dy / 2;
-            gotIt = (dx >= 0) || tryShiftX(bx, by, bzm, box, boy, -1, dx + 256, dy, SurfaceType::Type01);
-        } else if (twd == SurfaceType::Type02) {
-            dy = (boy - 128) * 2;
-            dx = (box + dy / 2) - 128;
+        if (surfaceType == SurfaceType::kSlopeSN) {
+            dy = (candidate.oy * 2) / 3;
+            dx = candidate.ox - dy / 2;
+            gotIt = (dx >= 0) || tryShiftX(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, -1, dx + 256, dy, SurfaceType::kSlopeSN);
+        } else if (surfaceType == SurfaceType::kSlopeNS) {
+            dy = (candidate.oy - 128) * 2;
+            dx = (candidate.ox + dy / 2) - 128;
             if (dy >= 0)
-                gotIt = (dx >= 0 && dx < 256) || tryShiftX(bx, by, bzm, box, boy, (dx < 0) ? -1 : 1, (dx + ((dx < 0) ? 256 : -256)), dy, SurfaceType::Type02);
-        } else if (twd == SurfaceType::Type03) {
-            dx = (box - 128) * 2;
-            dy = (boy + dx / 2) - 128;
+                gotIt = (dx >= 0 && dx < 256) || tryShiftX(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, (dx < 0) ? -1 : 1, (dx + ((dx < 0) ? 256 : -256)), dy, SurfaceType::kSlopeNS);
+        } else if (surfaceType == SurfaceType::kSlopeEW) {
+            dx = (candidate.ox - 128) * 2;
+            dy = (candidate.oy + dx / 2) - 128;
             if (dx >= 0)
-                gotIt = (dy >= 0 && dy < 256) || tryShiftY(bx, by, bzm, box, boy, (dy < 0) ? -1 : 1, dx, (dy + ((dy < 0) ? 256 : -256)), SurfaceType::Type03);
-        } else if (twd == SurfaceType::Type04) {
-            dx = (box * 2) / 3;
-            dy = boy - dx / 2;
-            gotIt = (dy >= 0) || tryShiftY(bx, by, bzm, box, boy, -1, dx, dy + 256, SurfaceType::Type04);
+                gotIt = (dy >= 0 && dy < 256) || tryShiftY(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, (dy < 0) ? -1 : 1, dx, (dy + ((dy < 0) ? 256 : -256)), SurfaceType::kSlopeEW);
+        } else if (surfaceType == SurfaceType::kSlopeWE) {
+            dx = (candidate.ox * 2) / 3;
+            dy = candidate.oy - dx / 2;
+            gotIt = (dy >= 0) || tryShiftY(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, -1, dx, dy + 256, SurfaceType::kSlopeWE);
         } else {
-            gotIt = isSolidSurface(twd);
+            gotIt = SurfaceUtils::isSolid(surfaceType);
         }
 
         if (!gotIt)
-            gotIt = tryNeighbourAdjustments(bx, by, bzm, box, boy);
+            gotIt = tryNeighbourAdjustments(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy);
     }
 
     if (gotIt) {
-        TilePoint tempTile(bx, by, bz, box, boy);
-        finalizeTile(tempTile, pLocT);
+        finalizeTile(candidate, basePt);
     }
 
     return gotIt;
@@ -3010,15 +2634,15 @@ bool Mission::tryShiftY(int bx, int &by, int bzm, int &box, int &boy, int shift,
 bool Mission::tryNeighbourAdjustments(int &bx, int &by, int bzm, int &box, int &boy) {
     auto check = [&](int offsetX, int offsetY) -> bool {
         const SurfaceType twd = surfaceAt(bx + offsetX, by + offsetY, bzm);
-        if (twd == SurfaceType::Type01 || twd == SurfaceType::Type04) {
-            int dx = (twd == SurfaceType::Type01) ? ((boy + 256 * (offsetY != 0)) * 2) / 3 : ((box + 256 * (offsetX != 0)) * 2) / 3;
-            int dy = (twd == SurfaceType::Type01) ? (box + 256 * (offsetX != 0)) - dx / 2 : (boy + 256 * (offsetY != 0)) - dx / 2;
+        if (twd == SurfaceType::kSlopeSN || twd == SurfaceType::kSlopeWE) {
+            int dx = (twd == SurfaceType::kSlopeSN) ? ((boy + 256 * (offsetY != 0)) * 2) / 3 : ((box + 256 * (offsetX != 0)) * 2) / 3;
+            int dy = (twd == SurfaceType::kSlopeSN) ? (box + 256 * (offsetX != 0)) - dx / 2 : (boy + 256 * (offsetY != 0)) - dx / 2;
 
             if (dx >= 0 && dx < 256 && dy >= 0 && dy < 256) {
                 bx += offsetX;
                 by += offsetY;
-                box = (twd == SurfaceType::Type01) ? dy : dx;
-                boy = (twd == SurfaceType::Type01) ? dx : dy;
+                box = (twd == SurfaceType::kSlopeSN) ? dy : dx;
+                boy = (twd == SurfaceType::kSlopeSN) ? dx : dy;
                 return true;
             }
         }
@@ -3028,25 +2652,25 @@ bool Mission::tryNeighbourAdjustments(int &bx, int &by, int bzm, int &box, int &
     return check(-1, 0) || check(0, -1) || check(-1, -1);
 }
 
-void Mission::finalizeTile(TilePoint tempTile, TilePoint *pLocT) {
+void Mission::finalizeTile(TilePoint tempTile, TilePoint &pLocT) {
     SurfaceType twd = surfaceAt(tempTile.tx, tempTile.ty, tempTile.tz - 1);
 
     switch (twd)
     {
-    case SurfaceType::Type01:
-        pLocT->oz = 127 - (tempTile.oy >> 1);
+    case SurfaceType::kSlopeSN:
+        pLocT.oz = 127 - (tempTile.oy >> 1);
         --tempTile.tz;
         break;
-    case SurfaceType::Type02:
-        pLocT->oz = tempTile.oy >> 1;
+    case SurfaceType::kSlopeNS:
+        pLocT.oz = tempTile.oy >> 1;
         --tempTile.tz;
         break;
-    case SurfaceType::Type03:
-        pLocT->oz = tempTile.ox >> 1;
+    case SurfaceType::kSlopeEW:
+        pLocT.oz = tempTile.ox >> 1;
         --tempTile.tz;
         break;
-    case SurfaceType::Type04:
-        pLocT->oz = 127 - (tempTile.ox >> 1);
+    case SurfaceType::kSlopeWE:
+        pLocT.oz = 127 - (tempTile.ox >> 1);
         --tempTile.tz;
         break;
     default:
@@ -3054,37 +2678,36 @@ void Mission::finalizeTile(TilePoint tempTile, TilePoint *pLocT) {
         break;
     }
 
-    pLocT->tx = tempTile.tx;
-    pLocT->ty = tempTile.ty;
-    pLocT->tz = tempTile.tz;
-    pLocT->ox = tempTile.ox;
-    pLocT->oy = tempTile.oy;
+    pLocT.tx = tempTile.tx;
+    pLocT.ty = tempTile.ty;
+    pLocT.tz = tempTile.tz;
+    pLocT.ox = tempTile.ox;
+    pLocT.oy = tempTile.oy;
 
     assert(tempTile.tz >= 0);
 }
 
-void Mission::finalizeDefault(TilePoint &tempTile, TilePoint *pLocT) {
+void Mission::finalizeDefault(TilePoint &tempTile, TilePoint &pLocT) {
     SurfaceType twd = surfaceAt(tempTile.tx, tempTile.ty, tempTile.tz);
-    if (isSolidSurface(twd))
+    if (SurfaceUtils::isSolid(twd))
     {
-        pLocT->oz = (tempTile.ox > 192 || tempTile.oy > 192) ? (((tempTile.ox >= tempTile.oy) ? (256 - tempTile.ox) : (256 - tempTile.oy)) << 1) : 128;
-        tempTile.tx = (pLocT->tx * 256 + pLocT->ox + 128 * (tempTile.tz - 1) + pLocT->oz) / 256;
-        tempTile.ox = (pLocT->tx * 256 + pLocT->ox + 128 * (tempTile.tz - 1) + pLocT->oz) % 256;
-        tempTile.ty = (pLocT->ty * 256 + pLocT->oy + 128 * (tempTile.tz - 1) + pLocT->oz) / 256;
-        tempTile.oy = (pLocT->ty * 256 + pLocT->oy + 128 * (tempTile.tz - 1) + pLocT->oz) % 256;
-        tempTile.tz += pLocT->oz / 128;
-        pLocT->oz %= 128;
+        pLocT.oz = (tempTile.ox > 192 || tempTile.oy > 192) ? (((tempTile.ox >= tempTile.oy) ? (256 - tempTile.ox) : (256 - tempTile.oy)) << 1) : 128;
+        tempTile.tx = (pLocT.tx * 256 + pLocT.ox + 128 * (tempTile.tz - 1) + pLocT.oz) / 256;
+        tempTile.ox = (pLocT.tx * 256 + pLocT.ox + 128 * (tempTile.tz - 1) + pLocT.oz) % 256;
+        tempTile.ty = (pLocT.ty * 256 + pLocT.oy + 128 * (tempTile.tz - 1) + pLocT.oz) / 256;
+        tempTile.oy = (pLocT.ty * 256 + pLocT.oy + 128 * (tempTile.tz - 1) + pLocT.oz) % 256;
+        tempTile.tz += pLocT.oz / 128;
+        pLocT.oz %= 128;
     }
     else
     {
-        pLocT->oz = 0;
+        pLocT.oz = 0;
     }
 }
 
-bool Mission::isTileSolid(int x, int y, int z, int ox, int oy, int oz) {
-    bool solid = true;
-    uint8_t twd = mtsurfaces_[x + y * mmax_x_ + z * mmax_m_xy];
-    switch (twd) {
+/*bool Mission::isTileSolid(const TilePoint &point) {
+    SurfaceType surface = surfaceAt(point.tx, point.ty, point.tz);
+    switch (surface) {
         case 0x00:
         case 0x0C:
         case 0x10:
@@ -3106,11 +2729,25 @@ bool Mission::isTileSolid(int x, int y, int z, int ox, int oy, int oz) {
             if (oz > (127 - (ox >> 1)))
                 solid = false;
             break;
+        case SurfaceType::kRoadMark:
+            return true;
         default:
-            break;
+            return false;
     }
+}*/
 
-    return solid;
+/**
+ * Gets the linear index for a tile in the map arrays.
+ */
+int Mission::getTileIndex(const TilePoint &point) const {
+    return point.tx + point.ty * mmax_x_ + point.tz * mmax_m_xy;
+}
+
+/**
+ * Checks if a tile at the given index is marked as reachable (ie walkable and with a path to it).
+ */
+bool Mission::isTileReachable(int tileIndex) const {
+    return (mdpoints_[tileIndex].flags & kWalkable) == kWalkable;
 }
 
 }

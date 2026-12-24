@@ -53,6 +53,7 @@ void WeaponHolder::addWeapon(WeaponInstance *w) {
         if (it == weapons_.end()) {
             w->setDrawable(false);
             weapons_.push_back(w);
+            handleWeaponAdded(w);
         }
     }
 }
@@ -86,6 +87,7 @@ void WeaponHolder::removeWeapon(WeaponInstance *wi) {
 
     if (std::erase(weapons_, wi)) {
         wi->setOwner(NULL);
+        handleWeaponRemoved(wi);
     }
 }
 
@@ -270,6 +272,17 @@ void WeaponHolder::selectShootingWeaponWithAmmo() {
         crit.use_ranks = true;
         selectRequiredWeapon(crit);
     }
+}
+
+void WeaponHolder::selectShootingWeaponWithAmmoIfEmptyHanded() {
+    if (isAnyWeaponSelected()
+            && (!selectedWeapon_->canShoot() || selectedWeapon_->ammoRemaining() > 0)) {
+        return;
+    }
+    WeaponSelectCriteria crit;
+    crit.desc = WeaponSelectCriteria::kCritLoadedShoot;
+    crit.use_ranks = true;
+    selectRequiredWeapon(crit);
 }
 
 void WeaponHolder::selectShootingWeaponWithSameTypeFirst(WeaponInstance *pLeaderWeapon) {

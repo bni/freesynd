@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2013, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -25,6 +25,7 @@
 
 #include "fs-kernel/model/shot.h"
 
+#include <algorithm>
 #include <map>
 
 #include "fs-engine/sound/soundmanager.h"
@@ -34,9 +35,44 @@
 
 namespace fs_knl {
 
+WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
+    const WorldPoint &targetLocW, double angleDegrees) {
+    if (angleDegrees <= 0.0)
+        return targetLocW;
+
+    double dtx = (double)(targetLocW.x - originLocW.x);
+    double dty = (double)(targetLocW.y - originLocW.y);
+    double dtz = (double)(targetLocW.z - originLocW.z);
+    double dist = sqrt(dtx * dtx + dty * dty + dtz * dtz);
+    if (dist == 0.0)
+        return targetLocW;
+
+    double angle = angleDegrees / (180.0 / fs_utl::kPI);
+    double angx = acos(dtx / dist);
+    double angy = acos(dty / dist);
+    double angz = acos(dtz / dist);
+
+    double setSign = (rand() % 100 < 50) ? -1.0 : 1.0;
+    double diffAng = (angle * (double)(rand() % 100) / 200.0) * setSign;
+    angx += diffAng;
+    angle -= fabs(diffAng);
+
+    setSign = (rand() % 100 < 50) ? -1.0 : 1.0;
+    diffAng = (angle * (double)(rand() % 100) / 200.0) * setSign;
+    angy += diffAng;
+    angle -= fabs(diffAng);
+
+    setSign = (rand() % 100 < 50) ? -1.0 : 1.0;
+    angz += (angle * (double)(rand() % 100) / 200.0) * setSign;
+
+    WorldPoint deviatedLocW;
+    deviatedLocW.x = std::max(0, originLocW.x + (int)(cos(angx) * dist));
+    deviatedLocW.y = std::max(0, originLocW.y + (int)(cos(angy) * dist));
+    deviatedLocW.z = std::max(0, originLocW.z + (int)(cos(angz) * dist));
+    return deviatedLocW;
+}
+
 void InstantImpactShot::inflictDamage(Mission *pMission) {
-    WorldPoint originLocW(dmg_.d_owner->position()); // origin of shooting
-    /*printf("Origin loc %d %d %d\n", originLocW.x, originLocW.y, originLocW.z);*/
     // get how much impacts does the weapon generate
     int nbImpacts = dmg_.pWeapon->getClass()->impactsPerAmmo();
 
@@ -49,18 +85,16 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
 
         if (nbImpacts > 1) {
             // When multiple impacts, they're spread
-            diffuseImpact(pMission, originLocW, &impactPosW);
-            /*if (impactPosW.z < originLocW.z) {
-                printf("Impact %d below Z\n", i);
-            }
-            printf("Impact %d apres diffuse %d %d %d\n", i, impactPosW.x, impactPosW.y, impactPosW.z);*/
+            diffuseImpact(pMission, dmg_.originLocW, &impactPosW);
         }
 
         // Verify if shot hit something or was blocked by a tile
+        Mission::BlockerCriteria crits;
+        crits.setBlocker = true;
+        crits.maxr = dmg_.pWeapon->range();
+        crits.pOrigin = dmg_.d_owner;
         ShootableMapObject *pTargetHit = NULL;
-        pMission->checkIfBlockersInShootingLine(
-            originLocW, &pTargetHit, &impactPosW, true, false, dmg_.pWeapon->range(), NULL, dmg_.d_owner);
-        /*printf("Impact %d apres checkIfBlockers %d %d %d\n", i, impactPosW.x, impactPosW.y, impactPosW.z);*/
+        pMission->checkIfBlockersInShootingLine(dmg_.originLocW, crits, &pTargetHit, &impactPosW);
 
         if (pTargetHit != NULL) {
             hitsByObject[pTargetHit] = hitsByObject[pTargetHit] + 1;
@@ -214,9 +248,9 @@ void InstantImpactShot::createImpactAnimation(Mission *pMission, ShootableMapObj
             dmg_.pWeapon->getClass()->impactAnims()->groundHit);
 
         if (impactAnimId != SFXObject::sfxt_Unknown) {
-            auto sfx = std::make_unique<SFXObject>(pMission->get_map(), impactAnimId);
+            auto sfx = std::make_unique<SFXObject>(pMission->map(), impactAnimId);
             sfx->setPosition(impactPosW);
-            sfx->correctZ(pMission->get_map()->maxZ());
+            sfx->correctZ(pMission->map()->maxTz());
             pMission->addSfxObject(std::move(sfx));
         }
 }
@@ -294,9 +328,9 @@ void Explosion::inflictDamage(Mission *pMission) {
             updateStat = false;
         }
         // draw a explosion ball above each object that was hit
-        auto sfx = std::make_unique<SFXObject>(pMission->get_map(), SFXObject::sfxt_ExplosionBall);
+        auto sfx = std::make_unique<SFXObject>(pMission->map(), SFXObject::sfxt_ExplosionBall);
         sfx->setPosition(smo->position());
-        sfx->correctZ(pMission->get_map()->maxZ());
+        sfx->correctZ(pMission->map()->maxTz());
         pMission->addSfxObject(std::move(sfx));
     }
     // create the ring of fire around the origin of explosion
@@ -319,9 +353,9 @@ void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, doubl
     // TODO: exclude flames on water, put these flames to the ground,
     // don't draw in air(, stairs problem?)
     double angle_inc = fs_utl::kPI;
-    const uint8 waves = (int)dmg_rng / 144 + 1;
+    const uint8_t waves = (int)dmg_rng / 144 + 1;
 
-    for (uint8 i = 0; i < waves; i++) {
+    for (uint8_t i = 0; i < waves; i++) {
         double base_angle = 0.0;
         if (rand() % 100 > 74)
             base_angle += angle_inc;
@@ -335,9 +369,9 @@ void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, doubl
             flamePosW.y = base_pos.y + (int)y;
             flamePosW.z = base_pos.z;
 
-            uint8 block_mask = pMission->checkBlockedByTile(*pOrigin, &flamePosW, true, dmg_rng);
+            uint8_t block_mask = pMission->checkBlockedByTile(*pOrigin, &flamePosW, true, dmg_rng);
             if (block_mask != 32) {
-                auto sfx = std::make_unique<SFXObject>(pMission->get_map(),
+                auto sfx = std::make_unique<SFXObject>(pMission->map(),
                                                         rngDmgAnim_, true, 100 * (rand() % 16));
                 sfx->setPosition(flamePosW);
                 pMission->addSfxObject(std::move(sfx));
@@ -371,7 +405,7 @@ void Explosion::getAllShootablesWithinRange(Mission *pMission,
 
     for (size_t i = 0; i < pMission->numStatics(); ++i) {
         Static *st = pMission->statics(i);
-        if (!st->isExcludedFromBlockers() && st->isAlive() && st->isCloseTo(originLocW, dmg_.range)) {
+        if (st->canBlock() && st->isAlive() && st->isCloseTo(originLocW, dmg_.range)) {
             WorldPoint staticPosW(st->position());
             if (pMission->checkBlockedByTile(originLocW, &staticPosW, false, dmg_.range) == 1) {
                 objInRangeVec.push_back(st);
@@ -526,10 +560,15 @@ bool ProjectileShot::moveProjectile(uint32_t elapsed, Mission *pMission) {
         }
     }
 
+
+    Mission::BlockerCriteria crits;
+    crits.setBlocker = true;
     // maxr here is set to maximum that projectile can fly from its
     // current position
-    uint8 block_mask = pMission->checkIfBlockersInShootingLine(
-        curPosW_, &pShootableHit_, &nextPosW, true, false, distanceMax_ - currentDistance_, NULL, dmg_.d_owner);
+    crits.maxr = distanceMax_ - currentDistance_;
+    crits.pOrigin = dmg_.d_owner;
+    uint8_t block_mask = pMission->checkIfBlockersInShootingLine(curPosW_, crits,
+                                                                    &pShootableHit_, &nextPosW);
 
     if (block_mask == 1) {
         // Projectile has reached initial target
@@ -596,7 +635,7 @@ void GaussGunShot::drawTrace(Mission *pMission) {
                 if (t.z > (pMission->mmax_z_ - 1) * 128)
                     t.z = (pMission->mmax_z_ - 1) * 128;
 
-                auto sfx = std::make_unique<SFXObject>(pMission->get_map(), 
+                auto sfx = std::make_unique<SFXObject>(pMission->map(), 
                                 dmg_.pWeapon->getClass()->impactAnims()->trace_anim);
                 sfx->setPosition(t);
                 pMission->addSfxObject(std::move(sfx));
@@ -609,7 +648,7 @@ FlamerShot::FlamerShot(Mission *pMission, const DamageToInflict &dmg) :
         ProjectileShot(dmg) {
     // We create a SFXObjet
     auto sfx = std::make_unique<SFXObject>(
-        pMission->get_map(),
+        pMission->map(),
         dmg_.pWeapon->getClass()->impactAnims()->trace_anim
     );
 

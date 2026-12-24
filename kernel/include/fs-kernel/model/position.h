@@ -105,10 +105,32 @@ public:
                 && otherTp.oz == oz;
     }
 
+    /*!
+     * Return true if this point matches the other
+     * but only for tx, ty and tz coords.
+     */
+    bool isSameTile(const TilePoint &otherTp) {
+        return otherTp.tx == tx
+                && otherTp.ty == ty
+                && otherTp.tz == tz;
+    }
+
     bool operator<(const TilePoint &other) const {
         int a = tx | (ty << 16);
         int b = other.tx | (other.ty << 16);
         return a < b;
+    }
+
+    // Returns an invalid tile point (used to indicate failure)
+    static TilePoint invalid() {
+        TilePoint p;
+        p.tx = -1;
+        return p;
+    }
+    
+    // Check if this tile point is valid
+    bool isValid() const {
+        return tx >= 0;
     }
 
     void toString(std::string *buffer) const {

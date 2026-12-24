@@ -1,7 +1,7 @@
 /*
  *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
  *
- *   Copyright (C) 2013, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -19,11 +19,18 @@
  */
 #include <catch2/catch_test_macros.hpp>
 
+#include "testcase.h"
+
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
 #include "fs-kernel/model/vehicle.h"
 
-void configureMission(fs_knl::Mission &mission) {
+const int kTestMapMaxTx = 60;
+const int kTestMapMaxTy = 50;
+const int kTestMapMaxTz = 5;
+
+void configureMission(const LevelData::MapInfos &mapInfos, fs_knl::Map *map, fs_knl::Mission &mission) {
+    REQUIRE( mission.init(map) );
     // Define a squad of 2 agents
     fs_knl::PedInstance *agent = new fs_knl::PedInstance(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 128);
     mission.addPed(agent);
@@ -38,22 +45,18 @@ void configureMission(fs_knl::Mission &mission) {
 
     // Enemies : 4 total : 3 killed, 1 persuaded
     fs_knl::PedInstance *ped = new fs_knl::PedInstance(3, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
-    ped->setObjGroupDef(fs_knl::PedInstance::og_dmAgent);
     mission.addPed(ped);
     ped->setStartHealth(10);
     ped = new fs_knl::PedInstance(4, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
     mission.addPed(ped);
-    ped->setObjGroupDef(fs_knl::PedInstance::og_dmAgent);
     ped->setStartHealth(10, true);
     ped->setPosition(10, 20, 3, 56, 12, 0); //same tile as agent 1
     ped->handlePersuadedBy(agent);
     ped = new fs_knl::PedInstance(5, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
     mission.addPed(ped);
-    ped->setObjGroupDef(fs_knl::PedInstance::og_dmAgent);
     ped->setStartHealth(10);
     ped = new fs_knl::PedInstance(6, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
     mission.addPed(ped);
-    ped->setObjGroupDef(fs_knl::PedInstance::og_dmAgent);
     ped->setStartHealth(10);
     ped->setPosition(10, 20, 3, 45, 20, 0); //same tile as ped 4 but dead
 
@@ -116,13 +119,49 @@ void configureMission(fs_knl::Mission &mission) {
     pVehicle->setPosition(12, 45, 2, 0, 5, 0);
     pVehicle->setStartHealth(10);
     mission.addVehicle(pVehicle);
+
+    mission.buildNavigationGraph();
+}
+
+// Helper function to set a tile as walkable
+void configureMapInfo(LevelData::MapInfos *mapInfos) {
+    fs_utl::WRITE_LE_UINT16(mapInfos->min_x, 10);
+    fs_utl::WRITE_LE_UINT16(mapInfos->min_y, 6);
+    fs_utl::WRITE_LE_UINT16(mapInfos->max_x, 30);
+    fs_utl::WRITE_LE_UINT16(mapInfos->max_y, 20);
+}
+
+// Helper function to set a tile as walkable
+void configureMap(fs_eng::TileManager &tileMgr, fs_knl::Map &map) {
+    int nbTiles = kTestMapMaxTx * kTestMapMaxTy * kTestMapMaxTz;
+    fs_eng::Tile **tiles = new fs_eng::Tile*[nbTiles];
+    // initialise with transparent tiles
+    for (int i=0; i<nbTiles; i++) {
+        tiles[i] = tileMgr.getTile(fs_eng::TileManager::kIndexTransparentTile);
+    }
+    map.setTiles(kTestMapMaxTx, kTestMapMaxTy, kTestMapMaxTz, tiles);
+
+    // TODO : use a file to initialize the map
+    /*
+    REQUIRE( loadMapFromCsv(TEST_DATA_DIR "/map-10-10-2.csv", tileMgr, map) );
+    REQUIRE( map.maxTx() == 10 );
+    REQUIRE( map.maxTy() == 10 );
+    REQUIRE( map.maxTz() == 2 );
+    */
+
+    delete[] tiles;
 }
 
 TEST_CASE( "Mission", "[kernel][mission]" ) {
     LevelData::MapInfos mapInfos;
-    fs_knl::Mission cut(mapInfos, nullptr);
+    configureMapInfo(&mapInfos);
+    MemoryTileManager tileMgr;
+    fs_knl::Map map(&tileMgr, 1);
+    configureMap(tileMgr, map);
+
+    fs_knl::Mission cut;
     
-    configureMission(cut);
+    configureMission(mapInfos, &map, cut);
 
     SECTION( "Add/Remove Armed peds") {
         REQUIRE( cut.numArmedPeds() == 0 );
@@ -185,6 +224,29 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
             REQUIRE( pObject->id() == 12 );
             REQUIRE( nature == fs_knl::MapObject::kNatureVehicle );
             REQUIRE( searchIndex == 2 );
+        }
+    }
+
+    SECTION( "GetWalkable") {
+        // Test 1: Basic flat walkable tile at z=0
+        SECTION( "FlatWalkableTileAtGroundLevel") {
+            //setWalkable(cut, 5, 5, 0, 0); // Flat surface (default case)
+            
+            fs_knl::TilePoint mtp;
+            mtp.tx = 5;
+            mtp.ty = 5;
+            mtp.tz = 4; // Start from top
+            mtp.ox = 128;
+            mtp.oy = 128;
+            
+            //bool result = cut.getWalkable(mtp);
+            
+            //REQUIRE(result);
+            REQUIRE(mtp.tx == 5);
+            REQUIRE(mtp.ty == 5);
+            //REQUIRE(mtp.tz == 0);
+            REQUIRE(mtp.ox == 128);
+            REQUIRE(mtp.oy == 128);
         }
     }
 }

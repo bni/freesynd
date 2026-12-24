@@ -138,9 +138,34 @@ class MapRenderer {
 public:
     MapRenderer() : pool_(10) {}
 
+    //! Initialize the renderer
     void init(fs_knl::Mission *pMission, SquadSelection *pSelection);
 
-    void render(const Point2D &worldPos);
+    void render();
+
+    //! Scroll the map horizontally.
+    void scrollOnX(int scrollAmount);
+    //! Scroll the map vertically.
+    void scrollOnY(int scrollAmount);
+
+    /*!
+     * @brief Pans the map freely by the given amounts.
+     * Unlike scrollOnX()/scrollOnY(), the viewport may leave the map and
+     * show the black area around it. It stops only when the map has
+     * completely left the viewport.
+     * @param dx Horizontal panning in pixels
+     * @param dy Vertical panning in pixels
+     * @return true if the viewport was moved
+     */
+    bool panBy(int dx, int dy);
+
+    //! Centers the map on the given ped
+    void centerMapOnPed(fs_knl::PedInstance *pPed);
+
+    //! Return true if the mouse is over given object
+    bool isMouseHovering(const Point2D &mousePt, const fs_knl::MapObject &mapObject, const Point2D &padTopLeft, const Point2D &padBotRight);
+    //! Return the tilepoint under mouse
+    fs_knl::TilePoint getTilePointFromMouse(const Point2D &mousePt);
 
     //! The width of the left control panel in Gameplaymenu
     static const int kGameplayPanelWidth;
@@ -174,6 +199,11 @@ private:
     Pool<ObjectToDraw> pool_;
     /*! This map contains for each tile the list of objects to draw.*/
     std::map<int, ObjectToDraw *> objectsByTile_;
+
+    /*! This is a projection in 2D of a point on a the map. This point represents the top
+     * left corner of the game viewport and it moves inside the map's borders.
+     */
+    Point2D viewportOriginPt_;
 };
 
 #endif  // MENUS_MAPRENDERER_H_

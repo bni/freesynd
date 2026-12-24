@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2013, 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -23,6 +23,9 @@
  * 
  */
 
+#include <algorithm>
+#include <cmath>
+
 #include "fs-utils/common.h"
 #include "fs-utils/log/log.h"
 #include "fs-engine/gfx/animationmanager.h"
@@ -31,6 +34,7 @@
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/squad.h"
 #include "fs-kernel/model/shot.h"
+#include "fs-kernel/model/capability.h"
 #include "fs-kernel/mgr/agentmanager.h"
 #include "fs-kernel/mgr/missionmanager.h"
 #include "fs-kernel/ia/behaviour.h"
@@ -41,31 +45,34 @@ namespace fs_knl {
 // Constant definition
 //*************************************
 const int PedInstance::kAgentMaxHealth = 16;
-const int PedInstance::kDefaultShootReactionTime = 200;
+// Peds without the Arms baseline use the "no Arms" delay of the balance table
+const int PedInstance::kDefaultShootReactionTime =
+    static_cast<int>(capability::kArmsShotDelays[capability::kNoModIndex]);
 const uint32_t PedInstance::kPlayerGroupId = 1;
+const uint32_t PedInstance::kEnemyAgentGroupId = 2;
+const uint32_t PedInstance::kGuardGroupId = 3;
+const uint32_t PedInstance::kPoliceGroupId = 4;
+const uint32_t PedInstance::kCivilianGroupId = 5;
+const uint32_t PedInstance::kCriminalGroupId = 6;
 const int PedInstance::kAgentMaxSpeedWithOverweight = 64;
 
 PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, int maxSpeed) :
     ShootableMovableMapObject(anId, pMap, MapObject::kNaturePed, maxSpeed),
     type_(pedType),
-    desc_state_(PedInstance::pd_smUndefined),
-    hostile_desc_(PedInstance::pd_smUndefined),
-    obj_group_def_(PedInstance::og_dmUndefined),
-    old_obj_group_def_(PedInstance::og_dmUndefined),
-    obj_group_id_(0), old_obj_group_id_(0),
-    sight_range_(0), in_vehicle_(NULL),
+    in_vehicle_(nullptr),
+    baseMaxSpeed_(maxSpeed),
+    state_(kPedActionStateStanding),
+    obj_group_id_(0),
     owner_(NULL),
     adrenaline_(IPAStim::Adrenaline),
     perception_(IPAStim::Perception),
     intelligence_(IPAStim::Intelligence)
 {
-    hold_on_.wayFree = 0;
-    state_ = PedInstance::pa_smNone;
+    unblockPath();
     is_our_ = isOur;
 
-    tm_before_check_ = 1000;
-    base_mod_acc_ = 0.1;
-
+    baseAccuracy_ = getBaseAccuracyFor(pedType);
+    
     behaviour_.setOwner(this);
     currentAction_ = NULL;
     defaultAction_ = NULL;
@@ -81,6 +88,23 @@ PedInstance::~PedInstance() {
     destroyUseWeaponAction();
 }
 
+double PedInstance::getBaseAccuracyFor(PedType pedType) {
+    switch (pedType) {
+        case kPedTypeAgent:
+            return capability::kEyesAccuracies[capability::kNoModIndex];
+        case kPedTypeCivilian:
+            return 0.2;
+        case kPedTypePolice:
+            return 0.4;
+        case kPedTypeGuard:
+            return 0.45;
+        case kPedTypeCriminal:
+            return 0.2;
+        default:
+            return 0.2;
+    }
+}
+
 /*!
  * A ped cannot panic only if:
  * - he's immuned because he's an mission objective
@@ -92,157 +116,65 @@ bool PedInstance::isImmunedToPanic() {
     return panicImmuned_ || isInVehicle() || isPersuaded();
 }
 
-bool PedInstance::switchActionStateTo(uint32_t as) {
-    uint32_t prevState = state_;
-    switch(as) {
-        case pa_smNone:
-            //printf("Ped has undefined state");
-            break;
-        case pa_smStanding:
-            state_ &= (pa_smAll ^(pa_smFollowing
-                | pa_smInCar));
-            state_ |= pa_smStanding;
-            break;
-        case pa_smWalking:
-            state_ &= (pa_smAll ^(pa_smFollowing
-                | pa_smInCar));
-            state_ |= pa_smWalking;
-            break;
-        case pa_smWalkingBurning:
-            state_ = pa_smWalkingBurning;
-            break;
-        case pa_smHit:
-            state_ = pa_smHit;
-            break;
-        case pa_smHitByLaser:
-            state_ = pa_smHitByLaser;
-            break;
-        case pa_smHitByPersuadotron:
-            state_ = pa_smHitByPersuadotron;
-            break;
-        case pa_smFiring:
-            state_ |= pa_smFiring;
-            break;
-        case pa_smFollowing:
-            state_ &= (pa_smAll ^ (pa_smStanding | pa_smWalking));
-            state_ |= pa_smFollowing;
-            break;
-        case pa_smPickUp:
-            state_ = pa_smPickUp;
-            break;
-        case pa_smPutDown:
-            state_ = pa_smPutDown;
-            break;
-        case pa_smBurning:
-            state_ = pa_smBurning;
-            break;
-        case pa_smInCar:
-            state_ = pa_smStanding | pa_smInCar;
-            break;
-        case pa_smDead:
-            state_ = pa_smDead;
-            break;
-        case pa_smDying:
-            state_ = pa_smDying;
-            break;
-        case pa_smUnavailable:
-            state_ = pa_smUnavailable;
-            break;
-    }
-
-    return prevState != state_;
-}
-
-/*!
- * \return true if state has changed.
- */
-bool PedInstance::switchActionStateFrom(uint32_t as) {
-    uint32_t prevState = state_;
-    switch(as) {
-        case pa_smNone:
-            //printf("Ped has undefined state");
-            break;
-        case pa_smStanding:
-            //state_ &= pa_smAll ^ pa_smStanding;
-            printf("switchActionStateFrom : Ped %d cannot leave standing state\n", id_);
-            break;
-        case pa_smWalking:
-            state_ &= pa_smAll ^ pa_smWalking;
-            state_ |= pa_smStanding;
-            break;
-        case pa_smHit:
-        case pa_smHitByLaser:
-        case pa_smHitByPersuadotron:
-            state_ = pa_smStanding;
-            break;
-        case pa_smFiring:
-            state_ &= pa_smAll ^ pa_smFiring;
-            break;
-        case pa_smFollowing:
-            state_ &= pa_smAll ^ (pa_smFollowing | pa_smWalking);
-            state_ |= pa_smStanding;
-            break;
-        case pa_smPickUp:
-        case pa_smPutDown:
-            state_ = pa_smStanding;
-            break;
-        case pa_smBurning:
-            state_ &= pa_smAll ^ pa_smBurning;
-            break;
-        case pa_smWalkingBurning:
-            state_ = pa_smStanding;
-            break;
-        case pa_smInCar:
-            state_ &= pa_smAll ^ (pa_smStanding | pa_smInCar);
-            break;
-        case pa_smDead:
-            state_ = pa_smDead;
-#ifdef _DEBUG
-            printf("It's alive!\n");
-#endif
-            break;
-        case pa_smUnavailable:
-            state_ = pa_smUnavailable;
-            break;
-        default:
-            state_ = pa_smStanding;
-    }
-
-    return prevState != state_;
+bool PedInstance::isInPanic() {
+    // TODO : find a way to know if he's panicking
+    return false;
 }
 
 void PedInstance::synchDrawnAnimWithActionState(void) {
-    // TODO: complete
-    if ((state_ & pa_smUnavailable) != 0) {
-    } else if ((state_ & (pa_smWalking | pa_smFollowing)) != 0) {
-        if ((state_ & pa_smFiring) != 0) {
-        } else {
+    switch (state_) {
+        case kPedActionStateStanding:
+        case kPedActionStateWalking:
             playStandOrWalkAnimation();
-        }
-    } else if ((state_ & pa_smStanding) != 0) {
-        if ((state_ & pa_smFiring) != 0) {
+            break;
+        case kPedActionStateStandingFiring:
             playStandAndShootAnimation();
-        } else {
-            playStandOrWalkAnimation();
-        }
-    } else if ((state_ & pa_smPickUp) != 0) {
-        playPickupOrDropAnimation();
-    } else if ((state_ & pa_smPutDown) != 0) {
-        playPickupOrDropAnimation();
+            break;
+        case kPedActionStateWalkingFiring:
+            playWalkAndShootAnimation();
+            break;
+        default:
+            // Hit/PickUp/PutDown animations are triggered explicitly by their action.
+            break;
     }
-#ifdef _DEBUG
-    if (state_ ==  pa_smNone)
-        printf("synchDrawnAnimWithActionState : undefined state_ %d for ped %d\n", state_, id_);
-#endif
 }
 
 /*!
  * Set the given state as the new state.
  * Update corresponding animation.
- * \param as new state
+ * @param as new state
+ * @param forceSync Force a sync of animation even if state did not change
  */
-void PedInstance::goToState(uint32_t as) {
-    if(switchActionStateTo(as)) {
+void PedInstance::goToState(PedActionState as, bool forceSync) {
+    PedActionState prevState = state_;
+    switch(as) {
+        case kPedActionStateStanding:
+            state_ = kPedActionStateStanding;
+            break;
+        case kPedActionStateWalking:
+            state_ = (state_ == kPedActionStateStandingFiring) ?
+                kPedActionStateWalkingFiring : kPedActionStateWalking;
+            break;
+        case kPedActionStateHit:
+            state_ = kPedActionStateHit;
+            break;
+        case kPedActionStateFiring:
+            state_ = (state_ == kPedActionStateWalking) ?
+                kPedActionStateWalkingFiring : kPedActionStateStandingFiring;
+            break;
+        case kPedActionStatePickUp:
+            state_ = kPedActionStatePickUp;
+            break;
+        case kPedActionStatePutDown:
+            state_ = kPedActionStatePutDown;
+            break;
+        case kPedActionStateStandingFiring:
+        case kPedActionStateWalkingFiring:
+            // Not valid targets: reached only through kPedActionStateFiring.
+            break;
+    }
+
+    if(prevState != state_ || forceSync) {
         synchDrawnAnimWithActionState();
     }
 }
@@ -252,19 +184,42 @@ void PedInstance::goToState(uint32_t as) {
  * Update corresponding animation.
  * \param as new state
  */
-void PedInstance::leaveState(uint32_t as) {
-    if (switchActionStateFrom(as)) {
+void PedInstance::leaveState(PedActionState as) {
+    PedActionState prevState = state_;
+    switch(as) {
+        case kPedActionStateStanding:
+            break;
+        case kPedActionStateWalking:
+            state_ = (state_ == kPedActionStateWalkingFiring) ?
+                kPedActionStateStandingFiring : kPedActionStateStanding;
+            break;
+        case kPedActionStateHit:
+            state_ = kPedActionStateStanding;
+            break;
+        case kPedActionStateFiring:
+            state_ = (state_ == kPedActionStateWalkingFiring) ?
+                kPedActionStateWalking : kPedActionStateStanding;
+            break;
+        case kPedActionStatePickUp:
+        case kPedActionStatePutDown:
+            state_ = kPedActionStateStanding;
+            break;
+        default:
+            state_ = kPedActionStateStanding;
+    }
+
+    if (prevState != state_) {
         synchDrawnAnimWithActionState();
     }
 }
 
 /*!
- * @brief 
- * @param aState 
- * @return 
+ * @brief Return true if the ped is currently in the given state.
+ * @param aState The state to test.
+ * @return True if the ped's current state is exactly aState.
  */
-bool PedInstance::isState(uint32_t aState) {
-    return (state_ & aState) != 0;
+bool PedInstance::isState(PedActionState aState) {
+    return state_ == aState;
 }
 
 void PedInstance::setAnimations(uint16_t baseSpriteAnimationId) {
@@ -533,6 +488,12 @@ bool PedInstance::canAddUseWeaponAction(WeaponInstance *pWeapon) {
     return pWi != NULL && pWi->usesAmmo() && pWi->ammoRemaining() > 0;
 }
 
+bool PedInstance::isFiringAutonomously() {
+    // The type of the action tells its class
+    return pUseWeaponAction_ != nullptr && pUseWeaponAction_->type() == Action::kActTypeShoot &&
+        static_cast<ShootAction *>(pUseWeaponAction_)->kind() == kShotAutonomous;
+}
+
 /*!
  * Terminate the current action of using weapon.
  */
@@ -553,11 +514,20 @@ void PedInstance::stopShooting() {
 }
 
 /*!
+ * Terminate the shooting of the peds persuaded by this ped, when its shot or burst ends.
+ */
+void PedInstance::stopPersuadedPedsShooting() {
+    for (PedInstance *pPersuaded : persuadedSet_) {
+        pPersuaded->stopShooting();
+    }
+}
+
+/*!
  * Update the ped's shooting target.
  * \param aimedPt New target position
  */
 void PedInstance::updateShootingTarget(const WorldPoint &aimedPt) {
-    if (pUseWeaponAction_ != NULL && pUseWeaponAction_->type() == Action::kActTypeShoot) {
+    if (pUseWeaponAction_->type() == Action::kActTypeShoot) {
         ShootAction *pShoot = dynamic_cast<ShootAction *>(pUseWeaponAction_);
         pShoot->setAimedAt(aimedPt);
     }
@@ -566,17 +536,53 @@ void PedInstance::updateShootingTarget(const WorldPoint &aimedPt) {
 /*!
  * Returns the mean time between two shoots.
  * When a ped has shot, it takes time to shoot again : time to reload
- * the weapon + ped's reactivity time (influenced by IPA and Mods)
+ * the weapon + ped's reaction time. For agents, the reaction time is
+ * the Arms baseline moved by the Adrenaline intensity; a persuaded ped has a fixed
+ * reaction time, whatever its own Reactivity. The reload time never changes.
  * \param pWeapon The weapon used to shoot
  * \return Time to wait
  */
 int PedInstance::getTimeBetweenShoots(WeaponInstance *pWeapon) {
-    // Adrenaline speeds up reaction: multiplier > 1 means boosted, so divide.
-    // Intelligence provides a smaller bonus on top.
-    double reaction = static_cast<double>(kDefaultShootReactionTime)
-        / adrenaline_.getMultiplier()
-        / (1.0 + 0.2 * (intelligence_.getMultiplier() - 1.0));
-    return static_cast<int>(reaction) + pWeapon->getClass()->reloadTime();
+    int reactionTime = kDefaultShootReactionTime;
+
+    if (isPersuaded()) {
+        reactionTime = capability::kPersuadedReactionDelay;
+    } else if (type_ == kPedTypeAgent) {
+        // Adrenaline moves the Arms baseline toward a ceiling common to all agents
+        reactionTime = applyAdrenalineToDelay(getArmsShotDelay(), capability::kShotDelayCeiling);
+    }
+
+    return reactionTime + pWeapon->getClass()->reloadTime();
+}
+
+int PedInstance::getTimeBetweenAutonomousShots(WeaponInstance *pWeapon) const {
+    return getAutonomousReactionDelay() + pWeapon->getClass()->reloadTime();
+}
+
+int PedInstance::applyIntensityToDelay(float baseline, float ceiling, float intensity) {
+    return static_cast<int>(std::lround(capability::compute(baseline, ceiling,
+        capability::floorOfSmallerIsBetter(baseline), intensity)));
+}
+
+int PedInstance::applyAdrenalineToDelay(float baseline, float ceiling) const {
+    return applyIntensityToDelay(baseline, ceiling, adrenaline_.intensity());
+}
+
+int PedInstance::applyIntelligenceToDelay(float baseline, float ceiling) const {
+    return applyIntensityToDelay(baseline, ceiling, intelligence_.intensity());
+}
+
+uint32_t PedInstance::getHealthRegenerationPeriod() const {
+    if (!hasHealthRegeneration()) {
+        return 0;
+    }
+
+    const float baseline = getChestRegenerationPeriod();
+
+    // Inverted direction: calming the agent brings the period toward the common ceiling
+    return static_cast<uint32_t>(std::lround(capability::compute(baseline,
+        capability::kRegenerationPeriodCeiling, capability::floorOfSmallerIsBetter(baseline),
+        -adrenaline_.intensity())));
 }
 
 /*!
@@ -602,12 +608,14 @@ void PedInstance::commitSuicide() {
     }
 }
 
-void PedInstance::setEnergyActivated(bool isActivated) {
-    if (isActivated) {
-        fs_utl::setBitsWithMask(&desc_state_, pd_smShieldProtected);
-    } else {
-        desc_state_ &= pd_smAll ^ pd_smShieldProtected;
-    }
+/*!
+ * Energy Shield is activated when it is selected.
+ * @return true if energy shield is activated
+ */
+bool PedInstance::isEnergyShieldActivated() {
+    WeaponInstance *pWeapon = selectedWeapon();
+
+    return pWeapon && pWeapon->isInstanceOf(Weapon::EnergyShield);
 }
 
 bool isOnScreen(int scrollX, int scrollY, int x, int y) {
@@ -803,11 +811,6 @@ void PedInstance::drawSelectorAnim(const Point2D &screenPos) {
     }
 }
 
-bool PedInstance::inSightRange(MapObject *t) {
-
-    return this->isCloseTo(t, sight_range_);
-}
-
 /*!
  * Called before a weapon is selected to check if weapon can be selected.
  * \param wi The weapon to select
@@ -829,10 +832,6 @@ bool PedInstance::canSelectWeapon(WeaponInstance *pNewWeapon) {
  * \param wi The deselected weapon
  */
 void PedInstance::handleWeaponDeselected(WeaponInstance * wi) {
-    if (wi->isInstanceOf(Weapon::AccessCard)) {
-        rmEmulatedGroupDef(4, og_dmPolice);
-    }
-
     if (wi->isInstanceOf(Weapon::Persuadatron)) {
         behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtPersuadotronDeactivated);
     } else if (wi->canShoot() && (type_ != kPedTypePolice || isPersuaded())) {
@@ -853,9 +852,6 @@ void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * pre
     case Weapon::EnergyShield:
         addActionUseEnergyShield(wi);
         playStandOrWalkAnimation();
-        break;
-    case Weapon::AccessCard:
-        addEmulatedGroupDef(4, og_dmPolice);
         break;
     case Weapon::MediKit:
         if (previousWeapon != NULL &&
@@ -887,6 +883,41 @@ void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * pre
 }
 
 /*!
+ * Called when a mod has been added/upgraded.
+ * \param pNewMod The added mod
+ */
+void PedInstance::handleModAdded(Mod *pNewMod) {
+    if (type_ != kPedTypeAgent) {
+        FSERR(Log::k_FLG_GAME, "PedInstance", "handleModAdded", ("Mod has been added to a non agent Ped"))
+        return;
+    }
+
+    if (pNewMod->getType() == Mod::MOD_LEGS) {
+        updateMaxSpeed();
+    }
+
+    updateIPAHoldMultipliers();
+}
+
+/*!
+ * Called when all mods have been removed.
+ */
+void PedInstance::handleModsCleared() {
+    updateMaxSpeed();
+    updateIPAHoldMultipliers();
+}
+
+/*!
+ * Sets the hold multiplier of all three IPA levels according to the Heart mod.
+ */
+void PedInstance::updateIPAHoldMultipliers() {
+    const float holdMultiplier = getIPAHoldMultiplier();
+    adrenaline_.setHoldMultiplier(holdMultiplier);
+    perception_.setHoldMultiplier(holdMultiplier);
+    intelligence_.setHoldMultiplier(holdMultiplier);
+}
+
+/*!
  * Drops the weapon at given index on the ground.
  * \param index Index of weapon in the agent inventory.
  * \return the instance of dropped weapon
@@ -898,6 +929,7 @@ WeaponInstance * PedInstance::dropWeapon(uint8_t index) {
     WeaponInstance *pWeapon = removeWeaponAtIndex(index);
 
     if(pWeapon) {
+        pWeapon->setMap(map());
         pWeapon->setDrawable(true);
         pWeapon->setPosition(pos_);
         g_missionCtrl.mission()->addWeaponToGround(pWeapon);
@@ -912,9 +944,6 @@ WeaponInstance * PedInstance::dropWeapon(uint8_t index) {
  *
  */
 void PedInstance::dropAllWeapons() {
-    uint8_t twd = g_missionCtrl.mission()->mtsurfaces_[pos_.tx + g_missionCtrl.mission()->mmax_x_ * pos_.ty
-        + g_missionCtrl.mission()->mmax_m_xy * pos_.tz];
-
     while (weapons_.size()) {
         WeaponInstance *w = dropWeapon(0);
 
@@ -922,12 +951,12 @@ void PedInstance::dropAllWeapons() {
         int ox = rand() % 256;
         int oy = rand() % 256;
         w->setPosition(pos_.tx, pos_.ty, pos_.tz, ox, oy);
-        w->offzOnStairs(twd);
+        w->adjustPositionForSlope();
     }
 }
 
-bool PedInstance::wePickupWeapon() {
-    return (state_ & pa_smPickUp) != 0;
+bool PedInstance::pickupWeapon() {
+    return state_ == kPedActionStatePickUp;
 }
 
 Vehicle *PedInstance::inVehicle() const {
@@ -938,14 +967,22 @@ void PedInstance::putInVehicle(Vehicle * pVehicle)
 {
     setDrawable(false);
     in_vehicle_ = pVehicle;
-    switchActionStateTo(PedInstance::pa_smInCar);
 }
 
 void PedInstance::leaveVehicle() {
     setDrawable(true);
     setPosition(in_vehicle_->position());
-    in_vehicle_ = NULL;
-    switchActionStateFrom(state_ & PedInstance::pa_smInCar);
+    in_vehicle_ = nullptr;
+}
+
+bool PedInstance::isFollowing() {
+    if (currentAction_) {
+        Action::ActionType type = currentAction_->type();
+        return type == Action::ActionType::kActTypeFollow ||
+            type == Action::ActionType::kActTypeFollowToShoot;
+    }
+
+    return false;
 }
 
 /*!
@@ -954,26 +991,11 @@ void PedInstance::leaveVehicle() {
  * @return True if Ped has died due to damage received
  */
 bool PedInstance::takeDamage(DamageToInflict &damage) {
-    int finalDamage = damage.dvalue;
-
-    // Chest mod provides damage reduction (matches original affect_person armor check)
-    if (obj_group_def_ == PedInstance::og_dmAgent) {
-        Mod *pChest = slots_[Mod::MOD_CHEST];
-        if (pChest) {
-            // v1: 10% reduction, v2: 25% reduction, v3: 40% reduction
-            double reduction = 0.0;
-            switch (pChest->getVersion()) {
-                case Mod::MOD_V1: reduction = 0.10; break;
-                case Mod::MOD_V2: reduction = 0.25; break;
-                case Mod::MOD_V3: reduction = 0.40; break;
-            }
-            finalDamage = static_cast<int>(finalDamage * (1.0 - reduction));
-            if (finalDamage < 1)
-                finalDamage = 1;
-        }
+    int dvalue = damage.dvalue;
+    if (damage.dtype != kDmgTypePersuasion) {
+        dvalue = static_cast<int>(static_cast<float>(dvalue) * getDamageResistance());
     }
-
-    decreaseHealth(finalDamage);
+    decreaseHealth(dvalue);
     return isDead();
 }
 
@@ -982,20 +1004,11 @@ bool PedInstance::takeDamage(DamageToInflict &damage) {
  * \param d Damage description
  */
 void PedInstance::handleHit(DamageToInflict &d) {
-    // Original Syndicate: same-group members never damage each other.
-    // Self-damage (suicide/explosion) is still allowed.
-    if (d.d_owner != NULL && d.d_owner != this &&
-            d.d_owner->is(MapObject::kNaturePed)) {
-        PedInstance *pShooter = static_cast<PedInstance *>(d.d_owner);
-        if (pShooter->objGroupID() == objGroupID()) {
-            return;
-        }
-    }
     if (canTakeAction(fs_knl::Action::kActTypeHit)) {
         insertHitAction(d);
 
         // Alert behaviour
-        behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit);
+        behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit, d.d_owner);
     }
 }
 
@@ -1006,30 +1019,32 @@ void PedInstance::handleHit(DamageToInflict &d) {
  */
 void PedInstance::handleDeath(const DamageToInflict &damage) {
     clearDestination();
-    switchActionStateTo(PedInstance::pa_smDead);
-
+    
     switch (damage.dtype) {
         case kDmgTypeBullet:
-            //setDrawnAnim(PedInstance::ad_DieAnim);
             dropAllWeapons();
-            break;
-        /*case kDmgTypeLaser:
-            if (is_our_) {
-                setDrawnAnim(PedInstance::ad_DeadAgentAnim);
+            if (damage.d_owner == this) {
+                // It's a suicide by bullet so fall down
+                playDyingAnimation();
             } else {
-                setDrawnAnim(PedInstance::ad_NoAnimation);
+                playDeadAnimation();
             }
-            break;*/
-        case kDmgTypeExplosion:
-        case kDmgTypeBurn:
-            if (hasMinimumVersionOfMod(Mod::MOD_CHEST, Mod::MOD_V2) &&
-                damage.d_owner != this) {
-                //setDrawnAnim(PedInstance::ad_DieAnim);
+            break;
+        case kDmgTypeLaser:
+            if (is_our_) {
+                playDeadAgentAnimation();
                 dropAllWeapons();
             } else {
-                // was burning because not enough protected or suicide
-                // so die burning
-                //setDrawnAnim(PedInstance::ad_DieBurnAnim);
+                setDrawable(false);
+            }
+            break;
+        case kDmgTypeExplosion:
+        case kDmgTypeBurn:
+            // weapons are dropped only if ped had enough protection or don't die by suicide
+            if (hasMinimumVersionOfMod(Mod::MOD_CHEST, Mod::MOD_V2) && damage.d_owner != this) {
+                dropAllWeapons();
+            } else {
+                playDeadBurnAnimation();
             }
             break;
         default:
@@ -1044,128 +1059,12 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
     }
 }
 
-void PedInstance::addEnemyGroupDef(uint32_t eg_id, uint32_t eg_def) {
-    enemy_group_defs_.add(eg_id, eg_def);
-}
-
-void PedInstance::rmEnemyGroupDef(uint32_t eg_id, uint32_t eg_def) {
-    enemy_group_defs_.rm(eg_id, eg_def);
-}
-
-bool PedInstance::isInEnemyGroupDef(uint32_t eg_id, uint32_t eg_def) {
-    return enemy_group_defs_.isIn(eg_id, eg_def);
-}
-
-void PedInstance::addEmulatedGroupDef(uint32_t eg_id, uint32_t eg_def) {
-    emulated_group_defs_.add(eg_id, eg_def);
-}
-void PedInstance::rmEmulatedGroupDef(uint32_t eg_id, uint32_t eg_def) {
-    emulated_group_defs_.rm(eg_id, eg_def);
-}
-
-bool PedInstance::isInEmulatedGroupDef(uint32_t eg_id, uint32_t eg_def) {
-    return emulated_group_defs_.isIn(eg_id, eg_def);
-}
-
-bool PedInstance::isInEmulatedGroupDef(PedInstance::Mmuu32_t &r_egd,
-        bool id_only)
-{
-    if (id_only) {
-        return emulated_group_defs_.isIn_KeyOnly(r_egd);
-    }
-    return emulated_group_defs_.isIn_All(r_egd);
-}
-
-/*!
- * Returns true if the given object is considered hostile by this Ped.
- * If object is a Vehicle, check if it contains hostiles inside.
- * If it is another Ped, check if he is a friend or in a opposite group
- * \param obj The object whom hostility is being evaluated
- * \param hostile_desc_alt
- * \return true if object is considered hostile
- */
-bool PedInstance::isHostileTo(ShootableMapObject *obj,
-    unsigned int hostile_desc_alt)
-{
-    bool isHostile = false;
-
-    if (obj->nature() == MapObject::kNatureVehicle) {
-        Vehicle *pVehicle = static_cast<Vehicle *>(obj);
-        isHostile = pVehicle->containsHostilesForPed(
-            this, hostile_desc_alt);
-    } else if (obj->nature() == MapObject::kNaturePed) {
-        PedInstance *pPed = static_cast<PedInstance *>(obj);
-        if (!isFriendWith(pPed)) {
-            // Ped is not a declared friend, check its group
-            if ((pPed)->emulatedGroupDefsEmpty()) {
-                isHostile =
-                    isInEnemyGroupDef(pPed->objGroupID(), pPed->objGroupDef());
-            } else {
-                isHostile = pPed->isInEmulatedGroupDef(enemy_group_defs_);
-            }
-            if (!isHostile) {
-                if (hostile_desc_alt == PedInstance::pd_smUndefined)
-                    hostile_desc_alt = hostile_desc_;
-                isHostile = (pPed->descStateMasks() & hostile_desc_alt) != 0;
-            }
-        }
+bool PedInstance::isHitByBullet() {
+    if (isState(kPedActionStateHit)) {
+        return dynamic_cast<RecoilHitAction *>(currentAction_) != nullptr;
     }
 
-    return isHostile;
-}
-
-/*!
- * Friend can be neutral to be sure that object is hostile use
- * isHostileTo and check hostiles_found_(isInHostilesFound)
- * \param p
- * \return True if other ped is considered a friend.
- */
-bool PedInstance::isFriendWith(PedInstance *p) {
-    // Search ped in friends
-    if (friends_found_.find(p) != friends_found_.end())
-        return true;
-    if (p->isInEmulatedGroupDef(obj_group_id_, obj_group_def_)) {
-        if (obj_group_def_ == og_dmPolice
-            && !isPersuaded())
-        {
-            friends_not_seen_.insert(p);
-        }
-        return true;
-    }
-    if (friend_group_defs_.find(p->objGroupDef()) != friend_group_defs_.end())
-        return true;
-    return (p->objGroupID() == obj_group_id_);
-}
-
-void PedInstance::verifyHostilesFound(Mission *m) {
-    std::vector <ShootableMapObject *> rm_set;
-    WorldPoint cur_xyz(pos_);
-    int check_rng = sight_range_;
-
-    WeaponInstance *wi = selectedWeapon();
-    if (wi && wi->canShoot() && wi->range() > check_rng)
-        check_rng = wi->range();
-
-    // removing destroyed, friends, objects out of shot/sight range
-    for (Msmod_t::iterator it = hostiles_found_.begin();
-        it != hostiles_found_.end(); ++it)
-    {
-        ShootableMapObject *smo = it->first;
-        double distTo = 0;
-        if (smo->isDead() || (smo->nature() == MapObject::kNaturePed
-            && isFriendWith((PedInstance *)(smo)))
-            || (smo->nature() == MapObject::kNatureVehicle
-            && ((Vehicle *)smo)->containsHostilesForPed(this, hostile_desc_))
-            || (m->checkIfBlockersInShootingLine(cur_xyz, &smo, NULL, false, false,
-            check_rng, &distTo) != 1))
-        {
-            rm_set.push_back(smo);
-        }
-    }
-    while (!rm_set.empty()) {
-        hostiles_found_.erase(hostiles_found_.find(rm_set.back()));
-        rm_set.pop_back();
-    }
+    return false;
 }
 
 /*!
@@ -1214,66 +1113,88 @@ void PedInstance::setIPAAmount(IPAStim::IPAType ipaType, uint8_t percentage) {
 }
 
 /*!
- * Movement speed calculated from base speed, mods, weight of inventory,
- * ipa, etc.
+ * Triggers Panic Mode: the amount of each IPA level is pushed to the maximum.
+ * Nothing else changes, levels then evolve under the normal rules.
+ */
+void PedInstance::triggerPanicMode() {
+    if (isDead()) {
+        return;
+    }
+
+    adrenaline_.setAmount(IPAStim::kMaxAmount);
+    perception_.setAmount(IPAStim::kMaxAmount);
+    intelligence_.setAmount(IPAStim::kMaxAmount);
+}
+
+/*!
+ * Recomputes the max speed as the speed baseline given by the Legs mod.
+ * IPA and load penalty are applied dynamically in applySpeedModifier().
+ * Called whenever the Legs mod changes.
+ */
+void PedInstance::updateMaxSpeed() {
+    float speed_new = static_cast<float>(baseMaxSpeed_) * getLegsSpeedFactor();
+
+    setMaxSpeed(static_cast<int>(speed_new));
+}
+
+/*!
+ * @brief Applies the inventory weight penalty to a speed.
+ * @param speed The speed before the penalty
+ * @return The speed halved when overloaded, a fixed speed when heavily overloaded
+ */
+float PedInstance::applyLoadPenalty(float speed) {
+    int weight_max = getMaxWeight();
+    int weight_inv = getInventoryWeight();
+
+    if (weight_inv > weight_max) {
+        if ((weight_inv / weight_max) > 1)
+            return static_cast<float>(kAgentMaxSpeedWithOverweight);
+        return speed / 2;
+    }
+
+    return speed;
+}
+
+/*!
+ * Movement speed calculated from the (already Legs adjusted) max speed,
+ * further modified dynamically by panic, ipa, persuasion and inventory weight.
  */
 int PedInstance::applySpeedModifier(int speed) {
     if (isInPanic()) {
         return 256;
     }
 
-    // Original uses different base speeds: 0x10 (16) on foot, 0xc (12) in vehicle
-    bool inCar = isInVehicle();
-    int minSpeed = inCar ? 12 : 16;
+    float speed_new = static_cast<float>(speed);
 
-    float speed_new = static_cast<float>(speed) * getSpeedMultiplier();
-
-    int weight_max = getMaxWeight();
-    int weight_inv = getInventoryWeight();
-
-    if (weight_inv > weight_max) {
-        if ((weight_inv / weight_max) > 1)
-            speed_new = kAgentMaxSpeedWithOverweight;
-        else
-            speed_new /= 2;
-    }
-
-    // Enforce minimum speed after weight penalty (original: minimum 0x10 on foot)
-    if (speed_new < minSpeed)
-        speed_new = minSpeed;
-
-    if (obj_group_def_ == PedInstance::og_dmAgent)
+    if (type_ == kPedTypeAgent)
     {
-        // See the comments in the IPAStim class for details on the multiplier
-        // algorithm for adrenaline
-        speed_new *= adrenaline_.getMultiplier();
+        // Adrenaline moves the Legs baseline toward a ceiling common to all agents
+        speed_new = capability::compute(speed_new, getSpeedCeiling(),
+            capability::floorOfLargerIsBetter(speed_new), adrenaline_.intensity());
     }
 
     if (isPersuaded()) {
-        speed_new *= owner_->getSpeedOwnerBoost();
+        // Half of the persuader's Adrenaline moves the speed toward the persuader's ceiling
+        speed_new = capability::compute(speed_new, owner_->getSpeedCeiling(),
+            capability::floorOfLargerIsBetter(speed_new), owner_->getPersuadedSpeedIntensity());
     }
 
-    // Final minimum speed clamp (original enforces this after adrenaline)
-    if (speed_new < minSpeed)
-        speed_new = minSpeed;
-
-    return static_cast<int>(speed_new);
+    return static_cast<int>(applyLoadPenalty(speed_new));
 }
 
-// NOTE: returned value is *2, it should be should be corrected
-// during calculations with /2
-int PedInstance::getSpeedOwnerBoost()
+float PedInstance::getSpeedCeiling() const
 {
-    if (obj_group_def_ == PedInstance::og_dmAgent)
+    return static_cast<float>(baseMaxSpeed_) * capability::kSpeedCeilingFactor;
+}
+
+float PedInstance::getPersuadedSpeedIntensity() const
+{
+    if (type_ == kPedTypeAgent)
     {
-        float ipa_adr = adrenaline_.getMultiplier();
-        if (ipa_adr > 1.0)
-            return 4;
-        else if (ipa_adr < 1.0)
-            return 1;
+        return adrenaline_.intensity() / 2.0f;
     }
 
-    return 2;
+    return 0.0f;
 }
 
 /*!
@@ -1285,70 +1206,46 @@ int PedInstance::getSpeedOwnerBoost()
  */
 void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW) {
     // 1- Adjust Range
-    // Original game (person_use_weapon @ 0x31ec0) uses getrdist() which is
-    // 2D distance: sqrt(dx^2 + dy^2). Using 3D distance causes shots at
-    // different Z levels to be incorrectly range-clipped toward the shooter,
-    // making agents appear to shoot at their own feet.
     WorldPoint originLocW(pos_);
-    if (originLocW.z > (pMap_->maxZ() - 1) * 128)
+    if (originLocW.z > (pMap_->maxTz() - 1) * 128)
         return;
 
-    if (pAimedLocW->z > (pMap_->maxZ() - 1) * 128)
+    if (pAimedLocW->z > (pMap_->maxTz() - 1) * 128)
         return;
 
-    double dx = pAimedLocW->x - originLocW.x;
-    double dy = pAimedLocW->y - originLocW.y;
-    double d = sqrt(dx * dx + dy * dy);
+    double d = distanceToPosition(*pAimedLocW);
 
     if (d == 0)
         return;
 
     double maxr = (double) pWeaponClass->range();
     if (d >= maxr) {
-        // weapon's 2D range is less than the distance to aimed point
+        // weapon's range is less than the distance to aimed point
+        // so compute new aimed point that is clipped by the range
         double dist_k = maxr / d;
-        pAimedLocW->x = originLocW.x + (int)(dx * dist_k);
-        pAimedLocW->y = originLocW.y + (int)(dy * dist_k);
+        pAimedLocW->x = originLocW.x + (int)((pAimedLocW->x - originLocW.x) * dist_k);
+        pAimedLocW->y = originLocW.y + (int)((pAimedLocW->y - originLocW.y) * dist_k);
+        pAimedLocW->z = originLocW.z + (int)((pAimedLocW->z - originLocW.z) * dist_k);
     }
 
     // 2- Adjust Accuracy
-    // The original game uses deterministic angle-based aiming via arctan()
-    // rather than random scatter. Accuracy from mods and IPA affects the
-    // weapon's effective range and shot angle, not random displacement.
-    // The shotAngle property on weapons handles cone-of-fire spread already.
+    double accuracy = pWeaponClass->shotAcurracy();
+    getAccuracy(accuracy);
+    // accuracy now holds the fraction of the weapon's max angle used to
+    // randomize the shot (0 = precise, close to 1 = imprecise)
+    *pAimedLocW = computeAngularDeviation(originLocW, *pAimedLocW,
+        pWeaponClass->shotAngle() * accuracy);
 }
 
 void PedInstance::getAccuracy(double &base_acc)
 {
-    double base_mod = base_mod_acc_;
+    double base_mod = baseAccuracy_;
 
-    if (obj_group_def_ == PedInstance::og_dmAgent)
-    {
-        Mod *pMod = slots_[Mod::MOD_EYES];
-        if (pMod) {
-            base_mod += 0.006 * (pMod->getVersion() + 1);
-        }
-        pMod = slots_[Mod::MOD_BRAIN];
-       if (pMod) {
-            base_mod += 0.006 * (pMod->getVersion() + 1);
-        }
-        pMod = slots_[Mod::MOD_ARMS];
-        if (pMod) {
-            base_mod += 0.006 * (pMod->getVersion() + 1);
-        }
-        pMod = slots_[Mod::MOD_HEART];
-        if (pMod) {
-            base_mod += 0.006 * (pMod->getVersion() + 1);
-        }
-        pMod = slots_[Mod::MOD_LEGS];
-        if (pMod) {
-            base_mod += 0.006 * (pMod->getVersion() + 1);
-        }
-        // 0.59 max from here
-
-        base_mod -= 0.4 * (2.0 - perception_.getMultiplier());
-        base_mod += 0.4 * (2.0 - adrenaline_.getMultiplier());
-        // 0.99 max after adrenaline
+    if (type_ == kPedTypeAgent) {
+        // Perception moves the Eyes baseline toward a ceiling common to all agents
+        const float baseline = getEyesAccuracy();
+        base_mod = capability::compute(baseline, capability::kAccuracyCeiling,
+            capability::floorOfLargerIsBetter(baseline), perception_.intensity());
     }
 
     // NOTE :(1.0 - base_acc) is randomized and not dependent on anything
@@ -1357,6 +1254,95 @@ void PedInstance::getAccuracy(double &base_acc)
     // 0.7 * (1.0 - base_mod(here 0.5) + (1.0 - 0.7) = 0.65
     // the shot will be randomized at 65% of weapons max angle
     base_acc = base_acc * (1.0 - base_mod) + (1.0 - base_acc);
+}
+
+int PedInstance::getPerceptionRange() const {
+    if (type_ != kPedTypeAgent) {
+        return capability::kGuardPerceptionRange;
+    }
+
+    // Perception moves the Eyes baseline toward a ceiling common to all agents
+    const float baseline = getEyesPerceptionRange();
+    return static_cast<int>(std::lround(capability::compute(baseline,
+        capability::kPerceptionRangeCeiling, capability::floorOfLargerIsBetter(baseline),
+        perception_.intensity())));
+}
+
+int PedInstance::getNumberOfThreatsTracked() const {
+    if (type_ != kPedTypeAgent) {
+        return capability::kGuardThreatsTracked;
+    }
+
+    // Intelligence moves the Brain baseline toward a ceiling common to all agents
+    const float baseline = getBrainThreatsTracked();
+    const int nbThreats = static_cast<int>(std::floor(capability::compute(baseline,
+        capability::kThreatsTrackedCeiling, capability::floorOfLargerIsBetter(baseline),
+        intelligence_.intensity())));
+    return std::max(nbThreats, capability::kMinThreatsTracked);
+}
+
+int PedInstance::getDetectionRange() {
+    WeaponInstance *pWeapon = selectedWeapon();
+    if (pWeapon && pWeapon->canShoot()) {
+        return std::max(getPerceptionRange(), pWeapon->range());
+    }
+    return getPerceptionRange();
+}
+
+int PedInstance::getScanInterval() const {
+    if (type_ != kPedTypeAgent) {
+        return capability::kGuardScanInterval;
+    }
+
+    // Intelligence moves the Brain baseline toward a ceiling common to all agents
+    return applyIntelligenceToDelay(getBrainScanInterval(), capability::kScanIntervalCeiling);
+}
+
+int PedInstance::getAimingDelay() const {
+    if (type_ != kPedTypeAgent) {
+        return capability::kGuardAimingDelay;
+    }
+
+    // Adrenaline moves the Arms baseline toward a ceiling common to all agents
+    return applyAdrenalineToDelay(getArmsAimingDelay(), capability::kAimingDelayCeiling);
+}
+
+int PedInstance::getAutonomousReactionDelay() const {
+    if (isPersuaded()) {
+        return capability::kPersuadedReactionDelay;
+    }
+
+    if (type_ != kPedTypeAgent) {
+        return capability::kGuardAutonomousReactionDelay;
+    }
+
+    // Intelligence moves the Brain baseline toward a ceiling common to all agents
+    return applyIntelligenceToDelay(getBrainAutonomousReactionDelay(),
+        capability::kAutonomousReactionDelayCeiling);
+}
+
+int PedInstance::getAutonomyTier() const {
+    if (type_ != kPedTypeAgent) {
+        return capability::kNonAgentAutonomyTier;
+    }
+
+    // Intelligence moves the Brain baseline toward a ceiling common to all agents.
+    // That ceiling lies above the highest tier so that a better Brain needs less
+    // Intelligence to reach it; the result is then capped.
+    const float baseline = getBrainAutonomyTier();
+    const float tier = std::floor(capability::compute(baseline,
+        capability::kAutonomyTierComputationCeiling, capability::floorOfLargerIsBetter(baseline),
+        intelligence_.intensity()));
+    return static_cast<int>(std::min(tier, capability::kAutonomyTierCeiling));
+}
+
+PedInstance *PedInstance::autonomousTarget() {
+    PlayerAgentBehaviourComponent *pComp = behaviour_.component<PlayerAgentBehaviourComponent>();
+    // The component forgets its target only at its next execution after an order starts
+    if (pComp == nullptr || isCarryingOutOrder()) {
+        return nullptr;
+    }
+    return pComp->target();
 }
 
 bool PedInstance::hasAccessCard()
@@ -1412,11 +1398,7 @@ uint16_t PedInstance::getRequiredPointsToPersuade(PedType aType) {
  * Return true if this agent can persuade the given ped.
  * A ped can be persuaded if he's not already persuaded or
  * if its persuasion points are less or equal than the agent
- * total persuasion points plus a perception-based bonus.
- *
- * The original game (can_i_persuad_you @ 0x302a0) counts all nearby
- * peds' cybermod bits in the same sector and multiplies by a perception
- * factor. We approximate by adding a perception bonus to the point total.
+ * total persuasion points.
  * \param pOtherPed Ped to persuade.
  * \param persuadotronRange Distance under which a ped can be persuaded
  */
@@ -1430,12 +1412,7 @@ bool PedInstance::canPersuade(PedInstance *pOtherPed, const int persuadotronRang
     if (!pOtherPed->isPersuaded() && pOtherPed->isAlive() &&
             isCloseTo(pOtherPed, persuadotronRange)) {
         uint16_t points = getRequiredPointsToPersuade(pOtherPed->type());
-        // Perception bonus: brain mod + perception IPA boost effective persuasion power.
-        // Original uses offset 0x3c bits >> 9 as a persuasion power multiplier.
-        float perceptionBonus = perception_.getMultiplier();  // 0.5 to 2.0
-        uint16_t effectivePoints = static_cast<uint16_t>(
-            totalPersuasionPoints_ * perceptionBonus);
-        return points <= effectivePoints;
+        return points <= totalPersuasionPoints_;
     }
 
     return false;
@@ -1447,19 +1424,11 @@ bool PedInstance::canPersuade(PedInstance *pOtherPed, const int persuadotronRang
  */
 void PedInstance::handlePersuadedBy(PedInstance *pAgent) {
     pAgent->addPersuaded(this);
-    fs_utl::setBitsWithMask(&desc_state_, pd_smControlled);
     setObjGroupID(pAgent->objGroupID());
     owner_ = pAgent;
     setPanicImmuned();
 
     behaviour_.replaceAllcomponentsBy(new PersuadedBehaviourComponent());
-
-    /////////////////// Check if still useful ////////////
-    pAgent->cpyEnemyDefs(enemy_group_defs_);
-    friends_found_.clear();
-    hostiles_found_.clear();
-    hostile_desc_ = pAgent->hostileDesc();
-    //////////////////////////////////////////////////////
 }
 
 /*!
@@ -1485,7 +1454,11 @@ void PedInstance::addPersuaded(PedInstance *p) {
     }
 }
 
-void PedInstance::rmvPersuaded(PedInstance *p) {
+/*!
+ * Removes the given ped p from the list of persuaded peds
+ * @param p The PedInstance to remove
+ */
+void PedInstance::removePersuaded(PedInstance *p) {
     std::set <PedInstance *>::iterator it =  persuadedSet_.find(p);
     if (it != persuadedSet_.end())
         persuadedSet_.erase(it);
@@ -1500,7 +1473,7 @@ void PedInstance::rmvPersuaded(PedInstance *p) {
  */
 void PedInstance::updatePersuadedRelations(Squad *pSquad) {
     if (isPersuaded()) {
-        owner_->rmvPersuaded(this);
+        owner_->removePersuaded(this);
         owner_ = NULL;
     } else if (isOurAgent()) {
         // our agent is dead, assign all persuaded to another living agent
@@ -1534,6 +1507,39 @@ void PedInstance::dropPersuadedFromCar(Vehicle *pCar) {
             // default action is to follow owner
             (*it)->setCurrentActionWithSource(Action::kActionDefault);
     }
+}
+
+/*!
+ * @brief Tells whether the ped is a guard that has not been persuaded.
+ * @param pPed The ped to check
+ * @return true if pPed is a guard still in its original group
+ */
+static bool isUnpersuadedGuard(const PedInstance *pPed) {
+    return pPed->type() == PedInstance::kPedTypeGuard && !pPed->isPersuaded();
+}
+
+void PedInstance::recordThreat(PedInstance *pPed) {
+    recordedThreats_.insert(pPed);
+}
+
+bool PedInstance::isThreat(PedInstance *pPed) {
+    if (pPed == this || pPed->isDead() || isPersuaded() || !isCombatant()) {
+        return false;
+    }
+    if (pPed->objGroupID() == obj_group_id_) {
+        return false;
+    }
+    if (!pPed->isCombatant()) {
+        return pPed->isPersuaded() && recordedThreats_.contains(pPed);
+    }
+    // Guards take no part in the rivalry between syndicates: they fight only the player's group
+    if (isUnpersuadedGuard(this)) {
+        return pPed->objGroupID() == kPlayerGroupId;
+    }
+    if (isUnpersuadedGuard(pPed)) {
+        return obj_group_id_ == kPlayerGroupId;
+    }
+    return true;
 }
 
 }

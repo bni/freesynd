@@ -224,10 +224,10 @@ void Weapon::initFromConfig(WeaponType w_type, ConfigFile &conf) {
         anim_ = conf.read<int>(propName);
         propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "ammopershot");
         ammo_per_shot_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "timeforshot");
-        time_for_shot_ = conf.read<uint32_t>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "timereload");
-        time_reload_ = conf.read<int>(propName, 0);
+        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "bomb.explosiondelay");
+        explosionDelay_ = conf.read<uint32_t>(propName, 0);
+        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "reloadtime");
+        reloadTime_ = conf.read<int>(propName, 0);
         propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "damagerange");
         range_dmg_ = conf.read<int>(propName, 0);
         propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "shotangle");
@@ -244,9 +244,40 @@ void Weapon::initFromConfig(WeaponType w_type, ConfigFile &conf) {
         weight_ = conf.read<int>(propName);
         propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "auto.fire_rate");
         fireRate_ = conf.read<int>(propName, 0);
+        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "handling");
+        handlingClass_ = parseHandlingClass(conf.read<std::string>(propName, ""));
+        if (canShoot() && handlingClass_ == kHandlingNone) {
+            FSERR(Log::k_FLG_GAME, "Weapon", "initFromConfig", ("Shooting weapon %d has no handling class\n", w_type))
+        }
     } catch (...) {
         FSERR(Log::k_FLG_GAME, "Weapon", "initFromConfig", ("Cannot load weapon %d : %s\n", w_type, propName.c_str()))
     }
+}
+
+Weapon::HandlingClass Weapon::parseHandlingClass(const std::string &value) {
+    if (value == "light") {
+        return kHandlingLight;
+    } else if (value == "medium") {
+        return kHandlingMedium;
+    } else if (value == "heavy") {
+        return kHandlingHeavy;
+    } else if (!value.empty()) {
+        FSERR(Log::k_FLG_GAME, "Weapon", "parseHandlingClass", ("Unknown handling class : %s\n", value.c_str()))
+    }
+    return kHandlingNone;
+}
+
+float Weapon::aimingFactor() {
+    switch (handlingClass_) {
+        case kHandlingMedium:
+            return 1.5f;
+        case kHandlingHeavy:
+            return 2.0f;
+        case kHandlingNone:
+        case kHandlingLight:
+            return 1.0f;
+    }
+    return 1.0f;
 }
 
 int Weapon::calculateReloadingCost(int remaingAmmo) {
@@ -265,8 +296,8 @@ WeaponInstance *WeaponInstance::createInstance(Weapon *pWeaponClass, int remaini
 
 WeaponInstance::WeaponInstance(Weapon * pWeaponClass, uint16_t anId, Map *pMap, int remainingAmmo) :
         ShootableMapObject(anId, pMap, MapObject::kNatureWeapon),
-        bombSoundTimer(pWeaponClass->reloadTime()), bombExplosionTimer(pWeaponClass->timeForShot()),
-        flamerTimer_(180) {
+        bombSoundTimer(pWeaponClass->reloadTime()), bombExplosionTimer(pWeaponClass->explosionDelay()),
+        flamerTimer_(180), shieldTimer_(static_cast<uint32_t>(pWeaponClass->fireRate())) {
     pWeaponClass_ = pWeaponClass;
     ammo_remaining_ = remainingAmmo == -1 ? pWeaponClass->ammoCapacity() : remainingAmmo;
     pOwner_ = NULL;
@@ -302,38 +333,24 @@ void WeaponInstance::doUpdateState(uint32_t elapsed) {
             DamageToInflict dmg;
             fire(g_missionCtrl.mission(), dmg, elapsed);
         }
+    } else if (isInstanceOf(Weapon::EnergyShield) && activated_) {
+        if (consumeAmmoForEnergyShield(elapsed)) {
+            // no more ammo
+            deactivate();
+        }
     }
 }
 
-/**
- * Calculate amount of ammo consummed in the elapsed time
- * \param elapsed uint32_t
- * \return bool return true if there is no more ammo
- *
+/*!
+ * Consumes EnergyShield ammo at the weapon's fireRate() pace.
+ * At most one shot's worth of ammo is consumed per call, matching the
+ * single-fire-per-update idiom used by AutomaticShootAction::fireRateTimer_.
+ * \param elapsed uint32_t Time elapsed since last call, in milliseconds.
+ * \return bool True if there is no more ammo left.
  */
 bool WeaponInstance::consumeAmmoForEnergyShield(uint32_t elapsed) {
-    uint32_t timeForShot = pWeaponClass_->timeForShot();
-    shieldTimeUsed_ += elapsed;
-
-    if (ammo_remaining_ > 0 && shieldTimeUsed_ >= timeForShot) {
-        // here time for shot is the unit of time for spending ammo
-        // there's no time for reloading
-
-        int remainingShots = ammo_remaining_ / pWeaponClass_->ammoPerShot();
-        if (ammo_remaining_ % pWeaponClass_->ammoPerShot()) {
-            remainingShots++;
-        }
-
-        // effective shots is the number of shot we have to do due to elapsed time
-        int effectiveShots = shieldTimeUsed_ / timeForShot;
-        shieldTimeUsed_ %= timeForShot;
-
-        if (effectiveShots > remainingShots) {
-            effectiveShots = remainingShots;
-            shieldTimeUsed_ = 0;
-        }
-
-        ammo_remaining_ -= effectiveShots * pWeaponClass_->ammoPerShot();
+    if (shieldTimer_.update(elapsed) && ammo_remaining_ > 0) {
+        ammo_remaining_ -= pWeaponClass_->ammoPerShot();
         if (ammo_remaining_ < 0) {
             ammo_remaining_ = 0;
         }
@@ -354,6 +371,10 @@ void WeaponInstance::playSound() {
 
 void WeaponInstance::activate() {
     activated_ = true;
+    if (isInstanceOf(Weapon::EnergyShield) && pOwner_ != nullptr) {
+        shieldTimer_.reset();
+        playSound();
+    }
 }
 
 void WeaponInstance::deactivate() {
@@ -423,11 +444,6 @@ void WeaponInstance::fire(Mission *pMission, DamageToInflict &dmg, uint32_t elap
         deactivate();
         Explosion::createExplosion(pMission, this,
             (double)pWeaponClass_->rangeDmg(), pWeaponClass_->damagePerShot());
-    } else if (isInstanceOf(Weapon::EnergyShield)) {
-        pOwner_->setEnergyActivated(true);
-        shieldTimeUsed_ = 0;
-        // return now because ammo is decreased in UseEnergyShieldAction
-        return;
     } else {
         // For other weapons, damage are done immediatly because projectile speed
         // is too high to draw them

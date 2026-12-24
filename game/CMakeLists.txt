@@ -82,13 +82,8 @@ add_executable (freesynd MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 
 target_link_libraries (freesynd PRIVATE freesynd_warnings Freesynd::Utils Freesynd::Engine Freesynd::Kernel)
 
-# This option enables the calculation of the frame per second counter and
-# display
-option(FS_TRACK_FPS "Track FPS" OFF)
-
-if (FS_TRACK_FPS)
-    target_compile_definitions(freesynd PRIVATE "FS_TRACK_FPS")
-endif()
+target_link_libraries(freesynd PRIVATE Tracy::TracyClient)
+target_compile_definitions(freesynd PRIVATE TRACY_ENABLE)
 
 # We only define an install target if we're doing a release build.
 if (APPLE)

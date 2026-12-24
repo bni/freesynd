@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net> 
- *   Copyright (C) 2013, 2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2025-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -87,8 +87,6 @@ public:
     }
     //! Returns true if the vehicle contains one of our agent
     bool containsOurAgents();
-    //! Returns true if the vehicle contains peds considered hostile by the given ped
-    bool containsHostilesForPed(PedInstance *p, unsigned int hostile_desc_alt);
 
     /*!
      * @brief Build vehicle animations using the base animation.
@@ -127,7 +125,7 @@ public:
     bool initMovementToDestination(Mission *m, const TilePoint &destinationPt) override;
 
     //! @copydoc ShootableMovableMapObject::doMove()
-    bool doMove(uint32_t elapsed, Mission *m) override;
+    bool doMove(uint32_t elapsed) override;
 
     //! Adds the given ped to the list of passengers
     void addPassenger(PedInstance *p);
@@ -150,10 +148,27 @@ public:
 
     void handleHit(DamageToInflict &d);
 
+    // Intra-tile lane offsets (ox/oy range 0-255)
+    static const int kLaneOffsetLow  = 32;  ///< Position on the low side of the lane
+    static const int kLaneOffsetHigh = 200; ///< Position on the high side of the lane
+    static const int kLaneOffsetMiddle = 128;
+
+    // Pathfinding limits
+    static const int   kMaxWalkableSearchRadius = 16;       ///< Max tile search radius in findPathToNearestWalkableTile()
+    static const int   kPathfindingWatchdog     = 5000;     ///< Max A* search iterations before giving up
+    static const float kInfiniteDistance;                   ///< Sentinel "infinity" for distance comparisons
+
 protected:
-    bool findPathToNearestWalkableTile(const TilePoint &startPt, int *basex, int *basey, std::vector < TilePoint > *path2add);
-    uint16_t tileDir(int x, int y, int z);
-    bool dirWalkable(TilePoint *p, int x, int y, int z);
+    bool findPathToNearestWalkableTile(TilePoint &startPt, std::vector < TilePoint > &recoveryPath);
+    //! Return true if car is blocked by something
+    bool isBlocked();
+    //! Check for potential blockers on the road
+    virtual bool checkForBlockers(bool checkForCrossings);
+    //! In pathfinding, find possible tiles around p that can be crossed when leaving p
+    void expandCandidateNeighbours(const TilePoint &p, std::list<TilePoint> & candidateNeighbors);
+
+    //!
+    void addIntraTileOffsetsToPath();
 
 protected:
     //! Vehicle driver

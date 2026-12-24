@@ -84,7 +84,7 @@ private:
     */
     uint32_t time_for_click_;
     /*! True means data files will be verified.*/
-    bool test_files_{};
+    bool test_files_;
     /*! Language file. */
     ConfigFile  *language_;
     fs_eng::FS_Lang curr_language_;

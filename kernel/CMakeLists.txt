@@ -28,6 +28,7 @@ set(HEADER_LIST
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/pathsurfaces.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/leveldata.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/agent.h"
+    "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/capability.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/ipastim.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/mapobject.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/missionbriefing.h"
@@ -39,6 +40,7 @@ set(HEADER_LIST
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/map.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/mission.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/objectivedesc.h"
+    "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/pedactionstate.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/ped.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/train.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/vehicle.h"
@@ -48,6 +50,7 @@ set(HEADER_LIST
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/model/weaponholder.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/ia/actions.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/ia/behaviour.h"
+    "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/ia/trackedthreats.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/mgr/agentmanager.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/mgr/pedmanager.h"
     "${Freesynd_SOURCE_DIR}/kernel/include/fs-kernel/mgr/mapmanager.h"
@@ -81,6 +84,7 @@ set(SOURCE_LIST
     "${Freesynd_SOURCE_DIR}/kernel/src/model/weaponholder.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/ia/actions.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/ia/behaviour.cpp"
+    "${Freesynd_SOURCE_DIR}/kernel/src/ia/trackedthreats.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/mgr/agentmanager.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/mgr/pedmanager.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/mgr/mapmanager.cpp"
@@ -98,6 +102,9 @@ add_library(Freesynd::Kernel ALIAS fs_kernel)
 target_include_directories(fs_kernel PUBLIC include)
 
 target_link_libraries(fs_kernel PRIVATE freesynd_warnings Freesynd::Utils Freesynd::Engine )
+
+target_link_libraries(fs_kernel PRIVATE Tracy::TracyClient)
+target_compile_definitions(fs_kernel PUBLIC TRACY_ENABLE)
 
 # IDEs should put the headers in a nice place
 source_group(

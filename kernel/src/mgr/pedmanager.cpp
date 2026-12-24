@@ -76,10 +76,9 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
     if (gamdata.state == LevelData::kPeopleStateDead) {
         newped->playDeadAnimation();
         newped->setHealth(-1);
-        newped->switchActionStateTo(PedInstance::pa_smDead);
     } else {
         newped->setHealth(hp);
-        newped->goToState(PedInstance::pa_smStanding);
+        newped->goToState(kPedActionStateStanding, true);
     }
     // this is tile based Z we get, realword Z is in gamdata,
     // for correct calculations of viewpoint, target hit etc.
@@ -100,33 +99,47 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
     newped->initAllLevelsForIPAType(IPAStim::Perception,
         gamdata.percep_amount, gamdata.percep_dependency, gamdata.percep_effect);
 
-    if (isOurAgent) {
-        // We're loading one of our agents
-        Agent *pAg = g_agentMgr.squadMember(ped_idx);
-        initOurAgent(pAg, playerGroupId, newped);
-    } else {
-        unsigned int mt = newped->type();
-        newped->setObjGroupDef(mt);
-        if (mt == PedInstance::og_dmAgent) {
-            initEnemyAgent(newped);
-        } else if (mt == PedInstance::og_dmGuard) {
-            initGuard(newped);
-        } else if (mt == PedInstance::og_dmPolice) {
-            initPolice(newped);
-        } else if (mt == PedInstance::og_dmCivilian) {
-            initCivilian(newped);
-        } else if (mt == PedInstance::og_dmCriminal) {
-            initCriminal(newped);
-        }
-        newped->setSightRange(7 * 256);
-    }
+    // Our agents embody an agent of the squad
+    Agent *pAg = isOurAgent ? g_agentMgr.squadMember(ped_idx) : nullptr;
+    initPedByType(newped, pAg, playerGroupId);
 
     return newped;
 }
 
 /*!
- * @brief 
- * @param value 
+ * @brief Initializes the groups and the behaviour of the ped according to its type.
+ * @param pPed The ped to initialize
+ * @param pAgent The agent the ped embodies, or nullptr if the ped is not one of our agents
+ * @param playerGroupId Id of the group of our agents
+ */
+void PedManager::initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId) {
+    if (pAgent) {
+        initOurAgent(pAgent, playerGroupId, pPed);
+    } else {
+        switch (pPed->type()) {
+        case PedInstance::kPedTypeAgent:
+            initEnemyAgent(pPed);
+            break;
+        case PedInstance::kPedTypeGuard:
+            initGuard(pPed);
+            break;
+        case PedInstance::kPedTypePolice:
+            initPolice(pPed);
+            break;
+        case PedInstance::kPedTypeCivilian:
+            initCivilian(pPed);
+            break;
+        case PedInstance::kPedTypeCriminal:
+            initCriminal(pPed);
+            break;
+        }
+    }
+}
+
+/*!
+ * @brief Returns the ped type matching the given value of the mission data.
+ * @param value The type value read in the mission data
+ * @return Civilian when the value is unknown
  */
 PedInstance::PedType PedManager::getTypeFromValue(uint8_t value) {
     switch(value) {
@@ -180,21 +193,14 @@ void PedManager::initOurAgent(Agent *pAgent, unsigned int obj_group_id, PedInsta
         pPed->addWeapon(wi);
         wi->setOwner(pPed);
     }
-    *((ModOwner *)pPed) = *((ModOwner *)pAgent);
+    pAgent->transferMods(*pPed);
 
     pPed->setObjGroupID(obj_group_id);
-    pPed->setObjGroupDef(PedInstance::og_dmAgent);
-    pPed->addEnemyGroupDef(2);
-    pPed->addEnemyGroupDef(3);
-    // Scale sight range by Perception IPA (multiplier range 0.5–2.0)
-    pPed->setSightRange(static_cast<int>(7 * 256 * pPed->perception().getMultiplier()));
-    pPed->setTimeBeforeCheck(400);
-    pPed->setBaseModAcc(0.5);
 
     // Set components of behaviour for our agent
     pPed->behaviour().addComponent(new CommonAgentBehaviourComponent(pPed));
     pPed->behaviour().addComponent(new PersuaderBehaviourComponent());
-    pPed->behaviour().addComponent(new AgentDefenseBehaviourComponent());
+    pPed->behaviour().addComponent(new PlayerAgentBehaviourComponent());
 }
 
 /*!
@@ -206,19 +212,15 @@ void PedManager::initOurAgent(Agent *pAgent, unsigned int obj_group_id, PedInsta
 void PedManager::initEnemyAgent(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initEnemyAgent", ("Create enemy agent with id %d", pPed->id()))
 
-    pPed->setObjGroupID(2);
-    pPed->addEnemyGroupDef(1);
+    pPed->setObjGroupID(PedInstance::kEnemyAgentGroupId);
     // enemies get top version of mods
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_LEGS));
     pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_LEGS));
     pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_ARMS));
     pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_CHEST));
     pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_HEART));
     pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_EYES));
     pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_BRAIN));
-    pPed->setTimeBeforeCheck(400);
-    pPed->setBaseModAcc(0.5);
-
+    
     pPed->behaviour().addComponent(new PlayerHostileBehaviourComponent());
 }
 
@@ -231,11 +233,8 @@ void PedManager::initEnemyAgent(PedInstance *pPed) {
 void PedManager::initGuard(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initGuard", ("Create guard with id %d", pPed->id()))
 
-    pPed->setObjGroupID(3);
-    pPed->addEnemyGroupDef(1);
-    pPed->setTimeBeforeCheck(300);
-    pPed->setBaseModAcc(0.45);
-
+    pPed->setObjGroupID(PedInstance::kGuardGroupId);
+    
     pPed->behaviour().addComponent(new PlayerHostileBehaviourComponent());
 }
 
@@ -248,10 +247,8 @@ void PedManager::initGuard(PedInstance *pPed) {
 void PedManager::initPolice(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initPolice", ("Create police with id %d", pPed->id()))
 
-    pPed->setObjGroupID(4);
-    pPed->setTimeBeforeCheck(400);
-    pPed->setBaseModAcc(0.4);
-
+    pPed->setObjGroupID(PedInstance::kPoliceGroupId);
+    
     pPed->behaviour().addComponent(new PoliceBehaviourComponent());
 }
 
@@ -264,10 +261,7 @@ void PedManager::initPolice(PedInstance *pPed) {
 void PedManager::initCivilian(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initCivilian", ("Create civilian with id %d", pPed->id()))
 
-    pPed->setObjGroupID(5);
-    pPed->addEnemyGroupDef(6);
-    pPed->setTimeBeforeCheck(600);
-    pPed->setBaseModAcc(0.2);
+    pPed->setObjGroupID(PedInstance::kCivilianGroupId);
 
     pPed->behaviour().addComponent(new PanicComponent());
 }
@@ -281,9 +275,7 @@ void PedManager::initCivilian(PedInstance *pPed) {
 void PedManager::initCriminal(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initCriminal", ("Create criminal with id %d", pPed->id()))
 
-    pPed->setObjGroupID(6);
-    pPed->setTimeBeforeCheck(500);
-    pPed->setBaseModAcc(0.2);
+    pPed->setObjGroupID(PedInstance::kCriminalGroupId);
 }
 
 }

@@ -6,7 +6,7 @@
  *   Copyright (C) 2006  Trent Waddington <qg@biodome.org>
  *   Copyright (C) 2006  Tarjei Knapstad <tarjei.knapstad@gmail.com>
  *   Copyright (C) 2010  Bohdan Stelmakh <chamel@users.sourceforge.net>
- *   Copyright (C) 2013, 2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2013, 2025-2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
@@ -26,7 +26,6 @@
 #ifndef PED_H
 #define PED_H
 
-#include <map>
 #include <set>
 
 #include "fs-utils/common.h"
@@ -37,8 +36,10 @@
 #include "fs-kernel/model/weapon.h"
 #include "fs-kernel/model/weaponholder.h"
 #include "fs-kernel/model/ipastim.h"
+#include "fs-kernel/model/pedactionstate.h"
 #include "fs-kernel/ia/actions.h"
 #include "fs-kernel/ia/behaviour.h"
+#include "fs-kernel/ia/trackedthreats.h"
 
 namespace fs_knl {
 
@@ -97,6 +98,16 @@ public:
     static const int kDefaultShootReactionTime;
     //! Id of the group for the player's agents
     static const uint32_t kPlayerGroupId;
+    //! Id of the group for the enemy agents
+    static const uint32_t kEnemyAgentGroupId;
+    //! Id of the group for the guards
+    static const uint32_t kGuardGroupId;
+    //! Id of the group for the police
+    static const uint32_t kPoliceGroupId;
+    //! Id of the group for the civilians
+    static const uint32_t kCivilianGroupId;
+    //! Id of the group for the criminals
+    static const uint32_t kCriminalGroupId;
     //! Maximum speed an agent has when he carries too much weight
     static const int kAgentMaxSpeedWithOverweight;
     /*!
@@ -119,9 +130,14 @@ public:
     ///@{
 
     //! Returns true if the agent is one of us.
-    bool isOurAgent() { return is_our_; }
+    bool isOurAgent() const { return is_our_; }
     //! Return the type of Ped
-    PedType type() { return type_; }
+    PedType type() const { return type_; }
+    /*!
+     * @brief Tells whether this ped is a combatant, persuaded or not.
+     * @return true if the ped is an agent or a guard
+     */
+    bool isCombatant() const { return type_ == kPedTypeAgent || type_ == kPedTypeGuard; }
     //! Return the Adrenaline
     IPAStim & adrenaline() { return adrenaline_; }
     //! Return the Adrenaline
@@ -132,42 +148,28 @@ public:
 
     //! Returns the ped's behaviour
     Behaviour & behaviour() { return behaviour_; }
-    //! Return true if ped has escaped the map
-    bool hasEscaped() { return fs_utl::isBitsOnWithMask(desc_state_, pd_smEscaped); }
-    //! Indicate that the ped has escaped
-    void escape() { fs_utl::setBitsWithMask(&desc_state_, pd_smEscaped); }
+
+    /*!
+     * @brief Returns the threats this ped is aware of, nearest first.
+     * @return The ped's tracked threats
+     */
+    TrackedThreats & trackedThreats() { return trackedThreats_; }
+
+    /*!
+     * @brief Returns the threat this player's agent currently fires at on its own.
+     * A shot ordered by the player is not autonomous: an agent carrying out an order
+     * has no autonomous target.
+     * @return The autonomous target, or nullptr if the ped fires at no one on its own,
+     * carries out an order or is not one of the player's agents
+     */
+    PedInstance *autonomousTarget();
+    
     //! Return true if a ped can go in panic mode
     bool isImmunedToPanic();
     //! Tells the ped not to panic
     void setPanicImmuned() { panicImmuned_ = true; }
     //! Return true if the ped is currently in panic
-    bool isInPanic() { return inPanic_; }
-    void setInPanic(bool val) { inPanic_ = val; }
-
-    //! MapObject::state_
-    enum pedActionStateMasks {
-        pa_smNone = 0x0,
-        pa_smStanding = 0x0001,
-        pa_smWalking = 0x0002,
-        pa_smHit = 0x0004,
-        pa_smFiring = 0x0008,
-        pa_smFollowing = 0x0010,
-        pa_smPickUp = 0x0020,
-        pa_smPutDown = 0x0040,
-        pa_smBurning = 0x0080,
-        pa_smDying = 0x0100,
-        pa_smInCar = 0x0400,
-        pa_smHitByPersuadotron = 0x0800,
-        pa_smDead = 0x1000,
-        // this object should be ignored in all Ai procedures
-        pa_smUnavailable = 0x2000,
-        //! When a ped is hit by a laser
-        pa_smHitByLaser = 0x4000,
-        //! When a ped is walking and burning
-        pa_smWalkingBurning = 0x8000,
-        pa_smCheckExcluded = pa_smDead | pa_smUnavailable,
-        pa_smAll = 0xFFFF
-    };
+    bool isInPanic();
 
     /**
      * @name Animation
@@ -179,6 +181,8 @@ public:
     void setAnimations(uint16_t baseSpriteAnimationId);
 
     void draw(const Point2D &screenPos) override;
+
+    void drawSelectorAnim(const Point2D &screenPos);
 
     void playStandOrWalkAnimation();
     void playStandAndShootAnimation();
@@ -196,26 +200,18 @@ public:
     void playPersuadedAnimation();
     ///@}
 
-    void setSightRange(int new_sight_range) { sight_range_ = new_sight_range; }
-    int sightRange() { return sight_range_; }
-
     void showPath(int scrollX, int scrollY, fs_eng::FSColor color);
 
     /**
      * @name State management
      */
     ///@{
-    bool switchActionStateTo(uint32_t as);
-    bool switchActionStateFrom(uint32_t as);
-    void synchDrawnAnimWithActionState(void);
-
-    void drawSelectorAnim(const Point2D &screenPos);
-    //! Set state for ped (replace switchActionStateTo)
-    void goToState(uint32_t as);
-    //! Quit state for ped (replace switchActionStateFrom)
-    void leaveState(uint32_t as);
+    //! Set state for ped
+    void goToState(PedActionState as, bool forceSync = false);
+    //! Quit state for ped
+    void leaveState(PedActionState as);
     //! Return is current state is equal to given state
-    bool isState(uint32_t as);
+    bool isState(PedActionState as);
     ///@}
 
     /**
@@ -254,6 +250,13 @@ public:
     bool executeAction(uint32_t elapsed, Mission *pMission);
     //! Execute a weapon action if any
     bool executeUseWeaponAction(uint32_t elapsed, Mission *pMission);
+    /*!
+     * @brief Tells whether the ped is carrying out an order: one of its current
+     * actions, other than a hit, was given to it rather than scripted.
+     * For a player's agent, this is a player order: moving, picking up, shooting...
+     * @return true if the ped is carrying out an order
+     */
+    bool isCarryingOutOrder();
     //! Restart the actions of given source and set as current action
     void resetActions(Action::ActionSource source);
     //! Switch to the given source of action
@@ -275,8 +278,13 @@ public:
            GenericCar *pVehicle, const TilePoint &destination, bool appendAction);
     //! Return true if ped can use a weapon
     bool canAddUseWeaponAction(WeaponInstance *pWeapon = NULL);
-    //! Adds action to shoot somewhere
-    uint8_t addActionShootAt(const WorldPoint &aimedPt);
+    /*!
+     * @brief Adds action to shoot somewhere.
+     * @param aimedPt Where the ped must shoot
+     * @param kind Kind of the shot, which sets the delay before the next one
+     * @return kShootActionNotAdded if no action was added, else the type of shot
+     */
+    uint8_t addActionShootAt(const WorldPoint &aimedPt, ShotKind kind = kShotOrdered);
     //! Adds action to use medikit
     void addActionUseMedikit(WeaponInstance *pMedikit);
     //! Adds action to use Energy Shield
@@ -294,40 +302,70 @@ public:
     bool initMovementToDestination(Mission *m, const TilePoint &destinationPt) override;
 
     //! See ShootableMovableMapObject::doMove()
-    bool doMove(uint32_t elapsed, Mission *pMission) override;
+    bool doMove(uint32_t elapsed) override;
 
     uint8_t moveToDir(Mission *m, uint32_t elapsed, DirMoveType &dir_move,
         int dir = -1, int t_posx = -1, int t_posy = -1, int *dist = NULL,
         bool set_dist = false);
     ///@}
 
-    //*************************************
-    // Weapon management
-    //*************************************
-    WeaponInstance * dropWeapon(uint8_t index);
-    void dropAllWeapons();
-    bool wePickupWeapon();
-
     /**
-     * @name Shooting management
+     * @name Weapon & Shooting management
      */
     ///@{
+    WeaponInstance * dropWeapon(uint8_t index);
+    void dropAllWeapons();
+    bool pickupWeapon();
+
     //! Return true if ped is currently using a weapon (ie there's an active action)
     bool isUsingWeapon() { return pUseWeaponAction_ != NULL; }
+    /*!
+     * @brief Tells whether the ped is firing a shot or a burst it decided on its own.
+     * @return true if the ped's weapon action is an autonomous shot
+     */
+    bool isFiringAutonomously();
     //! Make the ped stop using weapon
     void stopUsingWeapon();
     //! Make the ped stop using a weapon that shoots
     void stopShooting();
+    /*!
+     * @brief Makes the peds persuaded by this ped stop shooting, when this ped's
+     * shot or burst ends: their bursts end with it.
+     */
+    void stopPersuadedPedsShooting();
     //! Update the ped's shooting target
     void updateShootingTarget(const WorldPoint &aimedPt);
     //! Adjust aimed point with user accuracy and weapon max range
     void adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW);
-    //! Gets the time before a ped can shoot again
+    /*!
+     * @brief Gets the time before a ped can shoot again.
+     * For agents, the reaction part is the Arms baseline moved by the Adrenaline
+     * intensity toward a common ceiling or twice the baseline; a persuaded ped
+     * uses the fixed persuaded reaction delay, whatever its own Reactivity; other
+     * peds use kDefaultShootReactionTime. The weapon reload time is never changed.
+     * @param pWeapon The weapon used to shoot
+     * @return Time to wait in milliseconds
+     */
     int getTimeBetweenShoots(WeaponInstance *pWeapon);
+    /*!
+     * @brief Gets the time before a ped firing on its own can shoot again:
+     * its autonomous reaction delay plus the weapon reload time.
+     * For an automatic weapon, it is the time between two bursts.
+     * @param pWeapon The weapon used to shoot
+     * @return Time to wait in milliseconds
+     */
+    int getTimeBetweenAutonomousShots(WeaponInstance *pWeapon) const;
+    /*!
+     * @brief Gets the time between two health regeneration steps.
+     * The Chest baseline is moved by the negated Adrenaline intensity: a calmed
+     * agent heals faster, down to a common ceiling, and a boosted one slower,
+     * up to twice the baseline.
+     * @return Period in milliseconds, 0 if ped does not have a Chest V2+
+     */
+    uint32_t getHealthRegenerationPeriod() const;
 
     //! Return true if ped has activated his energy shield
-    bool isEnergyShieldActivated() { return fs_utl::isBitsOnWithMask(desc_state_, pd_smShieldProtected); }
-    void setEnergyActivated(bool status);
+    bool isEnergyShieldActivated();
     ///@}
 
     /**
@@ -342,6 +380,8 @@ public:
     void handleHit(DamageToInflict &d) override;
     //! Method when a Ped is dead
     void handleDeath(const DamageToInflict &damage);
+    //! Return true if Ped is currently being hit by bullet
+    bool isHitByBullet();
     ///@}
 
     /**
@@ -349,7 +389,9 @@ public:
      */
     ///@{
     //! Return true if ped is persuaded
-    bool isPersuaded() { return fs_utl::isBitsOnWithMask(desc_state_, pd_smControlled); }
+    bool isPersuaded() const { return owner_ != nullptr; }
+    //! Return true if ped is persuaded by one of the player's agents
+    bool isPersuadedByPlayer() const { return owner_ != nullptr && owner_->isOurAgent(); }
     //! Returns true if this ped can persuade that ped
     bool canPersuade(PedInstance *pOtherPed, const int persuadotronRange);
     //! Return owner of persuaded
@@ -357,7 +399,7 @@ public:
     //! Adds given ped to the list of persuaded peds by this agent
     void addPersuaded(PedInstance *p);
     //! Removes given ped to the list of persuaded peds by this agent
-    void rmvPersuaded(PedInstance *p);
+    void removePersuaded(PedInstance *p);
     //! Method called when an agent persuads this ped
     void handlePersuadedBy(PedInstance *pAgent);
     //! Change the owner of the ped
@@ -367,13 +409,37 @@ public:
     void dropPersuadedFromCar(Vehicle *pCar);
     ///@}
 
-    bool inSightRange(MapObject *t);
+    /**
+     * @name Threats
+     */
+    ///@{
+    /*!
+     * @brief Tells whether the given ped is a threat to this ped.
+     * Only unpersuaded combatants (agents and guards) see threats, and a dead ped or a
+     * member of this ped's group is never one. A combatant of another group is a threat,
+     * except that unpersuaded guards take no part in the rivalry between syndicates:
+     * they are threats only to the player's group and see threats only in it.
+     * A persuaded non-combatant is a threat only to the observers that recorded it.
+     * @param pPed The ped that may be a threat
+     * @return true if pPed is a threat to this ped
+     */
+    bool isThreat(PedInstance *pPed);
+    /*!
+     * @brief Records a persuaded ped as a threat to this ped until the end of the mission.
+     * Other observers are not affected.
+     * @param pPed The persuaded ped that becomes a threat
+     */
+    void recordThreat(PedInstance *pPed);
+    ///@}
+
     Vehicle * inVehicle() const;
     //! Return true if this ped is inside a vehicle
     bool isInVehicle() { return in_vehicle_ != nullptr; }
 
     void putInVehicle(Vehicle *v);
     void leaveVehicle();
+    //! Return true if this ped is currently following someone
+    bool isFollowing();
 
     /**
      * @name IPA Management
@@ -384,6 +450,13 @@ public:
 
     //! Set the amount for the given IPA Type
     void setIPAAmount(IPAStim::IPAType type, uint8_t amount);
+
+    /*!
+     * @brief Triggers Panic Mode: sets the amount of all three IPA levels to 100.
+     * Effect and dependency are unchanged and then evolve under the normal rules.
+     * Does nothing if the ped is dead. Unrelated to civilian panic.
+     */
+    void triggerPanicMode();
     
     //! Update the state for each IPA
     void updateAllIPA(uint32_t elapsed) {
@@ -393,208 +466,103 @@ public:
     }
     ///@}
 
-    void setDescStateMasks(unsigned int desc_state) {
-        desc_state_ = desc_state;
-    }
-    unsigned int descStateMasks() { return desc_state_; }
-
-    void setHostileDesc(unsigned int hostile_desc) {
-        hostile_desc_ = hostile_desc;
-    }
-    unsigned int hostileDesc() { return hostile_desc_; }
-
-    void setObjGroupDef(unsigned int obj_group_def) {
-        obj_group_def_ = obj_group_def;
-    }
-    unsigned int objGroupDef() { return obj_group_def_; }
-
+    /*!
+     * @brief Sets the group of this ped.
+     * @param obj_group_id Id of the group
+     */
     void setObjGroupID(unsigned int obj_group_id) {
         obj_group_id_ = obj_group_id;
     }
-    unsigned int objGroupID() { return obj_group_id_; }
+    /*!
+     * @brief Returns the id of the group this ped fights for.
+     * @return The group id
+     */
+    unsigned int objGroupID() const { return obj_group_id_; }
 
-    void setTimeBeforeCheck(int32_t tm) { tm_before_check_ = tm; }
-    void setBaseModAcc(double mod_acc) { base_mod_acc_ = mod_acc; }
+    /*!
+     * @brief Returns the speed ceiling of this ped, common to all peds with the same base max speed.
+     * @return The base max speed x the speed ceiling factor of the capability table
+     */
+    float getSpeedCeiling() const;
 
-    class Mmuu32_t: public std::multimap<uint32_t, uint32_t> {
-    public:
-        Mmuu32_t() {}
-        ~Mmuu32_t() {}
-        void rm(uint32_t first, uint32_t second = 0) {
-            Mmuu32_t::iterator it = this->find(first);
-            if (it == this->end())
-                return;
-            if (second == 0) {
-                // removing all of this id
-                Mmuu32_t::iterator its = it;
-                do {
-                    ++it;
-                } while (it->first == first && it != this->end());
-                this->erase(its, it);
-            } else {
-                do {
-                    if (it->second == second) {
-                        this->erase(it);
-                        break;
-                    }
-                    ++it;
-                } while (it->first == first && it != this->end());
-            }
-        }
-        void add(uint32_t first, uint32_t second = 0) {
-            Mmuu32_t::iterator it = this->find(first);
-            if (it != this->end()) {
-                if (second == 0) {
-                    if (it->second != 0) {
-                        // non-zeros should be removed, second value equal zero
-                        // should be the only present
-                        this->rm(first);
-                        this->insert(std::pair<uint32_t, uint32_t>(first, second));
-                    }
-                } else {
-                    bool found = false;
-                    do {
-                        if (it->first != first)
-                            break;
-                        if (it->second == second) {
-                            found = true;
-                            break;
-                        }
-                        ++it;
-                    } while (it != this->end());
-                    if (!found)
-                        this->insert(std::pair<uint32_t, uint32_t>(first, second));
-                }
-            } else
-                this->insert(std::pair<uint32_t, uint32_t>(first, second));
-        }
-        bool isIn(uint32_t first, uint32_t second = 0) {
-            Mmuu32_t::iterator it = this->find(first);
-            bool found = false;
-            if (it != this->end()) {
-                if (second == 0 || it->second == 0)
-                    found = true;
-                else {
-                    do {
-                        if (it->second == second) {
-                            found = true;
-                            break;
-                        }
-                        ++it;
-                    } while (it != this->end() && it->first == first);
-                }
-            }
-            return found;
-        }
-        bool isIn_KeyOnly(Mmuu32_t &mm) {
-            if (mm.empty() || this->empty())
-                return false;
-            bool found = false;
-            Mmuu32_t::iterator it_this = this->begin();
-            uint32_t first_value = it_this->first;
-            do {
-                Mmuu32_t::iterator it_mm = mm.find(first_value);
-                found = it_mm != mm.end();
-                if (found)
-                    break;
-                if (it_this->first != first_value)
-                    first_value = it_this->first;
-                else {
-                    ++it_this;
-                    continue;
-                }
-            } while (it_this != this->end());
-            return found;
-        }
-        bool isIn_All(Mmuu32_t &mm) {
-            if (mm.empty() || this->empty())
-                return false;
-            bool found = false;
-            Mmuu32_t::iterator it_this = this->begin();
-            uint32_t first_value = it_this->first;
-            uint32_t second_value = it_this->second;
-            do {
-                Mmuu32_t::iterator it_mm = mm.find(first_value);
-                found = it_mm != mm.end();
-                if (found) {
-                    if (second_value == 0 || it_mm->second == 0)
-                        break;
-                    std::pair<Mmuu32_t::iterator, Mmuu32_t::iterator> rng =
-                        mm.equal_range(first_value);
-                    found = false;
-                    for (Mmuu32_t::iterator it = rng.first;
-                        it != rng.second; ++it)
-                    {
-                        if (it->second == second_value) {
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-                if (!found) {
-                    if (it_this->first != first_value) {
-                        first_value = it_this->first;
-                        second_value = it_this->second;
-                    } else {
-                        if (it_this->second != second_value)
-                            second_value = it_this->second;
-                        ++it_this;
-                        continue;
-                    }
-                }
-            } while (it_this != this->end());
-            return found;
-        }
-    };
+    /*!
+     * @brief Returns the IPA intensity applied to the speed of the peds persuaded by this ped.
+     * @return Half of the Adrenaline intensity for agents, 0 for other peds
+     */
+    float getPersuadedSpeedIntensity() const;
 
-    void addEnemyGroupDef(uint32_t eg_id, uint32_t eg_def = 0);
-    void rmEnemyGroupDef(uint32_t eg_id, uint32_t eg_def = 0);
-    bool isInEnemyGroupDef(uint32_t eg_id, uint32_t eg_def = 0);
-
-    void addEmulatedGroupDef(uint32_t eg_id, uint32_t eg_def = 0);
-    void rmEmulatedGroupDef(uint32_t eg_id, uint32_t eg_def = 0);
-    bool isInEmulatedGroupDef(uint32_t eg_id, uint32_t eg_def = 0);
-    bool isInEmulatedGroupDef(Mmuu32_t &r_egd,
-        bool id_only = true);
-    bool emulatedGroupDefsEmpty() { return emulated_group_defs_.size() == 0; }
-
-    typedef std::pair<ShootableMapObject *, double> Pairsmod_t;
-    typedef std::map <ShootableMapObject *, double> Msmod_t;
-    bool isInHostilesFound(ShootableMapObject * hostile_found) {
-        return hostiles_found_.find(hostile_found)
-            != hostiles_found_.end();
-    }
-    void verifyHostilesFound(Mission *m);
-    bool getHostilesFoundIt(Msmod_t::iterator &it_s, Msmod_t::iterator &it_e)
-    {
-        if (hostiles_found_.empty())
-            return false;
-        it_s = hostiles_found_.begin();
-        it_e = hostiles_found_.end();
-        return true;
-    }
-    //! Verify hostility between this Ped and the object
-    bool isHostileTo(ShootableMapObject *obj,
-        unsigned int hostile_desc_alt = 0);
-    //! Verify if this ped is friend with the given ped
-    bool isFriendWith(PedInstance *p);
-
-    enum objGroupDefMasks {
-        og_dmUndefined = 0x0,
-        og_dmPedestrian = 0x01,
-        og_dmCivilian = 0x01,
-        og_dmAgent = 0x02,
-        og_dmPolice = 0x04,
-        og_dmGuard = 0x08,
-        og_dmCriminal = 0x10
-    };
-
-    int getSpeedOwnerBoost();
-
+    /*!
+     * @brief Turns a weapon accuracy into the fraction of the weapon max angle used to randomize a shot.
+     * The ped's accuracy modifier is the per-type base accuracy; for agents, it is
+     * the Eyes baseline moved by the Perception intensity toward a common ceiling
+     * or toward half the baseline.
+     * @param base_acc In: the weapon accuracy. Out: the fraction, closer to 0 is more precise
+     */
     void getAccuracy(double &base_acc);
+
+    /*!
+     * @brief Returns the distance at which this ped spots threats without its weapon.
+     * For agents, it is the Eyes baseline moved by the Perception intensity toward
+     * a common ceiling or toward half the baseline. Guards and other non-agent
+     * peds have a fixed value.
+     * @return The perception range in distance units
+     */
+    int getPerceptionRange() const;
+
+    /*!
+     * @brief Returns how many threats this ped considers at the same time.
+     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
+     * a common ceiling or toward half the baseline, rounded down but never below 1.
+     * Guards and other non-agent peds have a fixed value.
+     * @return The number of threats tracked
+     */
+    int getNumberOfThreatsTracked() const;
+
+    /*!
+     * @brief Returns the distance up to which this ped spots threats.
+     * @return The larger of the perception range and the range of the shooting weapon in hand
+     */
+    int getDetectionRange();
+
+    /*!
+     * @brief Returns the time between two scans for threats.
+     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
+     * a common ceiling or toward twice the baseline. Guards and other non-agent
+     * peds have a fixed value.
+     * @return The scan interval in milliseconds
+     */
+    int getScanInterval() const;
+
+    /*!
+     * @brief Returns the time this ped takes to aim before firing on its own.
+     * For agents, it is the Arms baseline moved by the Adrenaline intensity toward
+     * a common ceiling or toward twice the baseline. Guards and other non-agent
+     * peds have a fixed value.
+     * @return The aiming delay in milliseconds, before the factor of the weapon's handling class
+     */
+    int getAimingDelay() const;
+
+    /*!
+     * @brief Returns the reaction part of the delay between two shots fired on its own.
+     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
+     * a common ceiling or toward twice the baseline. Guards and other non-agent
+     * peds have a fixed value, and persuaded peds another one.
+     * @return The autonomous reaction delay in milliseconds
+     */
+    int getAutonomousReactionDelay() const;
+
+    /*!
+     * @brief Returns the level of combat initiative this ped takes on its own.
+     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
+     * a common computation ceiling or toward half the baseline, rounded down, then
+     * capped at the highest tier.
+     * Guards and other non-agent peds are at tier 0.
+     * @return The autonomy tier, from 0 to 3
+     */
+    int getAutonomyTier() const;
+
     bool hasAccessCard();
 
-    void cpyEnemyDefs(Mmuu32_t &eg_defs) { eg_defs = enemy_group_defs_; }
     bool isArmed() { return selectedWeapon() != NULL; }
 
 protected:
@@ -607,6 +575,12 @@ protected:
     void handleWeaponDeselected(WeaponInstance * wi);
     //! See WeaponHolder::handleWeaponSelected()
     void handleWeaponSelected(WeaponInstance * wi, WeaponInstance * previousWeapon);
+    //! See ModOwner::handleModAdded()
+    void handleModAdded(Mod *pNewMod) override;
+    //! See ModOwner::handleModsCleared()
+    void handleModsCleared() override;
+    //! Sets the hold multiplier of all IPA levels from the Heart mod
+    void updateIPAHoldMultipliers();
 
     //! Called when a weapon has no ammo to select another one
     void handleSelectedWeaponHasNoAmmo();
@@ -624,92 +598,97 @@ protected:
     int applySpeedModifier(int speed) override;
 
 private:
+    //! Init the default accuracy based on ped type
+    double getBaseAccuracyFor(PedType pedType);
+    //! Recomputes the max speed as the speed baseline given by the Legs mod.
+    void updateMaxSpeed();
+    //! Applies the inventory weight penalty to a speed.
+    float applyLoadPenalty(float speed);
+    /*!
+     * @brief Moves a delay by an IPA intensity, toward a ceiling or toward twice the baseline.
+     * @param baseline The delay given by the mod, in milliseconds
+     * @param ceiling The delay common to all agents at intensity +1, in milliseconds
+     * @param intensity The IPA intensity, from -1 to +1
+     * @return The delay in milliseconds, twice the baseline at intensity -1
+     */
+    static int applyIntensityToDelay(float baseline, float ceiling, float intensity);
+    /*!
+     * @brief Moves a Reactivity delay by the Adrenaline intensity.
+     * @param baseline The delay given by the Arms mod, in milliseconds
+     * @param ceiling The delay common to all agents at intensity +1, in milliseconds
+     * @return The delay in milliseconds, twice the baseline at intensity -1
+     */
+    int applyAdrenalineToDelay(float baseline, float ceiling) const;
+    /*!
+     * @brief Moves a decision delay by the Intelligence intensity.
+     * @param baseline The delay given by the Brain mod, in milliseconds
+     * @param ceiling The delay common to all agents at intensity +1, in milliseconds
+     * @return The delay in milliseconds, twice the baseline at intensity -1
+     */
+    int applyIntelligenceToDelay(float baseline, float ceiling) const;
+
+    //! set animation based on current state
+    void synchDrawnAnimWithActionState(void);
+
     inline int getClosestDirs(int dir, int& closest, int& closer);
-    bool floodMap(Mission *m, const TilePoint &clippedDestPt, floodPointDesc *mdpmirror);
-    void removeTilesWithNoChildsFromBase(Mission *m, unsigned short blvl, std::vector <toSetDesc> &bv, std::vector <lvlNodesDesc> &bn, floodPointDesc *mdpmirror);
-    void removeTilesWithNoChildsFromTarget(Mission *m, unsigned short tlvl, std::vector <toSetDesc> &tv, std::vector <lvlNodesDesc> &tn, floodPointDesc *mdpmirror);
-    void createPath(Mission *m, floodPointDesc *mdpmirror, std::vector<TilePoint> &cdestpath);
+    bool floodMap(Mission *m, const TilePoint &clippedDestPt, FloodNode *mdpmirror);
+    void removeTilesWithNoChildsFromBase(Mission *m, unsigned short blvl, std::vector <FloodTile> &bv, std::vector <FloodLevelRange> &bn, FloodNode *mdpmirror);
+    void removeTilesWithNoChildsFromTarget(Mission *m, unsigned short tlvl, std::vector <FloodTile> &tv, std::vector <FloodLevelRange> &tn, FloodNode *mdpmirror);
+    void createPath(Mission *m, FloodNode *mdpmirror, std::vector<TilePoint> &cdestpath);
     void buildFinalDestinationPath(Mission *m, std::vector<TilePoint> &cdestpath, const TilePoint &destinationPt);
 
 protected:
-    enum pedDescStateMasks {
-        pd_smUndefined = 0x0,
-        //! Set when a ped has been persuaded
-        pd_smControlled = 0x0001,
-        //! Energy shield protects the ped
-        pd_smShieldProtected = 0x0010,
-        /*! When a mission's objective is to kill a ped and this ped has
-        escaped, this value is used to indicate he's escaped.*/
-        pd_smEscaped = 0x0080,
-        pd_smAll = 0xFFFF
-    };
-
     //! Type of Ped
     PedType type_;
 
+    //! This flag tells if this is our agent, assuming it's an agent.
+    bool is_our_;
+
+    //! Accuracy modifier given by the ped type, unused for agents whose modifier comes from Eyes and Perception
+    double baseAccuracy_;
+
+    //! Stores the current vehicle the ped is in. Null if not in vehicle.
+    Vehicle *in_vehicle_;
+
+    //! Base max speed for the ped's type, unaffected by mods or inventory weight.
+    int baseMaxSpeed_;
+
     /*! Ped's behaviour.*/
     Behaviour behaviour_;
-    /*! Current action*/
-    MovementAction *currentAction_;
+    /*! Threats this ped is aware of.*/
+    TrackedThreats trackedThreats_;
     /*!
-     * Default and Alternative actions define the behaviour of non player controlled peds.
-     * Default actions come from a mission file and alternative actions are used by ped
-     * to react in certain situations (like fight).
-     * Those actions are not deleted when finished.
+     * Default and Alternative actions are predefined sequences of actions for non player 
+     * controlled peds. Those actions are not deleted when finished.
+     * Default actions come from the original mission file.
      */
     MovementAction *defaultAction_;
+    /*!
+     * Alternative actions are used by ped to react in certain situations (like fight).
+     */
     MovementAction *altAction_;
+    //! The action currently performed by the ped (everything outside of using a weapon).
+    MovementAction *currentAction_;
     /*! Current action of using a weapon.*/
     UseWeaponAction *pUseWeaponAction_;
+    
     //! The list of animations for the ped
     PedAnimations animations_;
     //! State of the ped
-    uint32_t state_;
-    // (pedDescStateMasks)
-    uint32_t desc_state_;
-    // this inherits definition from desc_state_
-    // ((target checked)desc_state_ & hostile_desc_) != 0 kill him
-    uint32_t hostile_desc_;
-    Mmuu32_t enemy_group_defs_;
-    // if object is not hostile here, enemy_group_defs_ check
-    // is skipped, but not hostiles_found_ or desc_state_
-    Mmuu32_t emulated_group_defs_;
-    // not set anywhere but used
-    Mmuu32_t friend_group_defs_;
-    //! dicovered hostiles are set here, only within sight range
-    Msmod_t hostiles_found_;
-    //! used by police officers, for now friends forever mode
-    std::set <ShootableMapObject *> friends_found_;
-    //! from this list they will move to friends_found_ if in sight
-    std::set <ShootableMapObject *> friends_not_seen_;
-    //! defines group obj belongs to (objGroupDefMasks), not unique
-    uint32_t obj_group_def_;
-    uint32_t old_obj_group_def_;
-
-    //! a unique group identification number, 0 - all group IDs
+    PedActionState state_;
+    //! Id of the group the ped fights for; a persuaded ped takes its owner's
     uint32_t obj_group_id_;
-    uint32_t old_obj_group_id_;
-
-    //! time wait before checking environment (enemies, friends etc)
-    int32_t tm_before_check_;
-
-    //! base value that influences accuracy during fire
-    double base_mod_acc_;
-
-    int sight_range_;
-    Vehicle *in_vehicle_;
-    //! This flag tells if this is our agent, assuming it's an agent.
-    bool is_our_;
+    
     //! controller of ped - for persuaded
     PedInstance *owner_;
     //! Points obtained by agents for persuading peds
     uint16_t totalPersuasionPoints_;
     //! The group of peds that this ped has persuaded
     std::set <PedInstance *> persuadedSet_;
+    //! Persuaded peds that have become threats to this ped for the rest of the mission
+    std::set <PedInstance *> recordedThreats_;
     //! Tells whether the panic can react to panic or not
     bool panicImmuned_;
-    //! True when ped is actively panicking (set by PanicComponent)
-    bool inPanic_ = false;
     //! This field is used to select a weapon after medikit was used
     WeaponInstance *pSelectedWeaponBeforeMedikit_;
 

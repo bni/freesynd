@@ -34,10 +34,10 @@ MapObject::MapObject(uint16_t anId, Map *pMap, ObjectNature aNature):
     id_(anId), pMap_(pMap), nature_(aNature),
     size_x_(1), size_y_(1), size_z_(2),
     dir_(0),
-    animationPlayer_(createAnimationPlayer())
-{
-    isDrawable_ = true;
-}
+    animationPlayer_(createAnimationPlayer()),
+    isDrawable_(true),
+    isBlocking_(true)
+{}
 
 const char* MapObject::natureName() {
     switch (nature_) {
@@ -222,10 +222,14 @@ uint8_t MapObject::getDiscreteDirection(int numDirections) {
     return directionIndex;
 }
 
-/*
-* NOTE: inc_xyz should point to array of three elements of type
-* double for x,y,z
-*/
+/*!
+ * NOTE: inc_xyz should point to array of three elements of type
+ * double for x,y,z
+ * @param pStartPt 
+ * @param pEndPt 
+ * @param inc_xyz 
+ * @return 
+ */
 bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
                double * inc_xyz)
 {
@@ -239,6 +243,11 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
      * to their respective pStartPt, choose shortest, then longest between
      * them and recalculate position of entering of shot and exit point
      */
+
+    if (!isBlocking_) {
+        // Object blocking can be deactivate. By example, a door can be opened or closed
+        return false;
+    }
 
     // range_x check
     int range_x_h = pos_.tx * 256 + pos_.ox;
@@ -429,18 +438,19 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
     return true;
 }
 
-void MapObject::offzOnStairs(uint8_t twd) {
-    switch (twd) {
-        case 0x01:
+void MapObject::adjustPositionForSlope() {
+    fs_eng::Tile *pTile = map()->getTileAt(pos_);
+    switch (pTile->type()) {
+        case fs_eng::Tile::kSlopeSN:
             pos_.oz = 127 - (pos_.oy >> 1);
             break;
-        case 0x02:
+        case fs_eng::Tile::kSlopeNS:
             pos_.oz = pos_.oy >> 1;
             break;
-        case 0x03:
+        case fs_eng::Tile::kSlopeEW:
             pos_.oz = pos_.ox >> 1;
             break;
-        case 0x04:
+        case fs_eng::Tile::kSlopeWE:
             pos_.oz = 127 - (pos_.ox >> 1);
             break;
         default:
@@ -465,6 +475,33 @@ ShootableMovableMapObject::ShootableMovableMapObject(uint16_t anId, Map *pMap, O
     speed_ = 0;
     maxSpeed_ = maxSpeed;
     dist_to_pos_ = 0;
+}
+
+void ShootableMovableMapObject::blockPathWith(MapObject *blocker, bool terminatePath,
+                                          int tilex, int tiley, int tilez,
+                                          int xadj, int yadj) {
+    hold_on_.pathBlocker = blocker;
+    hold_on_.terminatePath = terminatePath;
+    hold_on_.tilex = tilex;
+    hold_on_.tiley = tiley;
+    hold_on_.tilez = tilez;
+    hold_on_.xadj = xadj;
+    hold_on_.yadj = yadj;
+}
+
+/*!
+ * @brief 
+ * @param pObject 
+ * @return 
+ */
+bool ShootableMovableMapObject::isBlockedBy(const MapObject *pObject) {
+    return (hold_on_.pathBlocker != nullptr && hold_on_.pathBlocker == pObject);
+}
+
+//! Unblock the object
+void ShootableMovableMapObject::unblockPath() {
+    hold_on_.pathBlocker = nullptr;
+    hold_on_.terminatePath = false;
 }
 
 /*!
