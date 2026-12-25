@@ -302,4 +302,56 @@ void WeaponHolder::selectMedikitOrShield(Weapon::WeaponType weaponType) {
         selectRequiredWeapon(criteria);
     }
 }
+
+namespace {
+/*!
+ * Preference of a shooting weapon for target selection, from the original
+ * choose_best_weapon table. Higher wins; -1 means the weapon is not selectable
+ * this way.
+ */
+int shootingWeaponPreference(Weapon::WeaponType type) {
+    switch (type) {
+        case Weapon::Pistol:
+            return 4;
+        case Weapon::GaussGun:
+            return 1;
+        case Weapon::Shotgun:
+            return 5;
+        case Weapon::Uzi:
+            return 7;
+        case Weapon::Minigun:
+            return 8;
+        case Weapon::Laser:
+            return 9;
+        case Weapon::Flamer:
+            return 6;
+        case Weapon::LongRange:
+            return 5;
+        default:
+            return -1;
+    }
+}
+}  // namespace
+
+WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) {
+    WeaponInstance *pBest = nullptr;
+    int bestPreference = -1;
+    for (WeaponInstance *pWeapon : weapons_) {
+        if (!pWeapon->canShoot() || pWeapon->ammoRemaining() <= 0) {
+            continue;
+        }
+        int preference = shootingWeaponPreference(pWeapon->getClass()->getType());
+        if (preference < 0 || distance > pWeapon->range()) {
+            continue;
+        }
+        if (preference > bestPreference) {
+            bestPreference = preference;
+            pBest = pWeapon;
+        }
+    }
+    if (pBest != nullptr) {
+        selectWeapon(pBest);
+    }
+    return pBest;
+}
 }

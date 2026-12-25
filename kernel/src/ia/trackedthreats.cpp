@@ -25,6 +25,7 @@
 
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/vehicle.h"
 
 namespace fs_knl {
 
@@ -106,12 +107,46 @@ void TrackedThreats::scan(Mission *pMission, PedInstance *pObserver) {
     const int detectionRange = pObserver->getDetectionRange();
     for (size_t i = 0; i < pMission->numPeds(); i++) {
         PedInstance *pPed = pMission->ped(i);
-        if (pPed != pObserver && pObserver->isThreat(pPed) && pObserver->isCloseTo(pPed, detectionRange)) {
+        if (pPed != pObserver && pObserver->isThreat(pPed) && pObserver->isCloseTo(pPed, detectionRange)
+                && hasLineOfSight(pMission, pObserver, pPed, detectionRange)) {
             threats_.push_back(pPed);
         }
     }
 
     rank(pMission, pObserver);
+}
+
+bool TrackedThreats::hasLineOfSight(Mission *pMission, PedInstance *pObserver, PedInstance *pTarget, int range) const {
+    WorldPoint origin(pObserver->position());
+    origin.z += pObserver->sizeZ() >> 1;
+    WorldPoint target(pTarget->position());
+
+    // A solid tile blocks sight.
+    {
+        WorldPoint tileTarget = target;
+        uint8_t tileMask = pMission->checkBlockedByTile(origin, &tileTarget, false, range, nullptr);
+        if (tileMask & (Mission::kBMaskBlockerBlockedByTile | Mission::kBMaskBlockerTargetOutOfMap)) {
+            return false;
+        }
+    }
+
+    // An object between the two blocks sight, unless it is the target itself or
+    // the vehicle carrying the target.
+    int dx = target.x - origin.x;
+    int dy = target.y - origin.y;
+    int dz = target.z - origin.z;
+    double dist = sqrt((double)(dx * dx + dy * dy + dz * dz));
+    if (dist == 0.0) {
+        return true;
+    }
+    WorldPoint start = origin;
+    WorldPoint end = target;
+    MapObject *pBlocker = pMission->checkBlockedByObject(&start, &end, &dist, pObserver);
+    if (pBlocker == nullptr || pBlocker == pTarget) {
+        return true;
+    }
+    Vehicle *pVehicle = pTarget->inVehicle();
+    return pVehicle != nullptr && pBlocker == pVehicle;
 }
 
 std::vector<PedInstance *> TrackedThreats::teammatesAggressors(Mission *pMission, PedInstance *pObserver) const {
@@ -142,6 +177,19 @@ TrackedThreats::Priority TrackedThreats::priorityOf(PedInstance *pPed, PedInstan
         return Priority::kTeammateAggressor;
     }
     return Priority::kOrdinary;
+}
+
+PedInstance *TrackedThreats::nearest(PedInstance *pObserver) const {
+    PedInstance *pNearest = nullptr;
+    double nearestDistance = 0.0;
+    for (PedInstance *pThreat : threats_) {
+        double distance = pObserver->distanceToPosition(WorldPoint(pThreat->position()));
+        if (pNearest == nullptr || distance < nearestDistance) {
+            pNearest = pThreat;
+            nearestDistance = distance;
+        }
+    }
+    return pNearest;
 }
 
 void TrackedThreats::rank(Mission *pMission, PedInstance *pObserver) {

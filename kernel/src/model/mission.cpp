@@ -322,8 +322,16 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
         pVehicle->animate(diff);
     }
 
-    for (fs_knl::WeaponInstance *pWeapon : weaponsOnGround_) {
+    for (auto it = weaponsOnGround_.begin(); it != weaponsOnGround_.end(); ) {
+        WeaponInstance *pWeapon = *it;
         pWeapon->animate(diff);
+        if (pWeapon->health() <= 0) {
+            // Destroyed by damage (or a spent time bomb): remove and free it.
+            delete pWeapon;
+            it = weaponsOnGround_.erase(it);
+        } else {
+            ++it;
+        }
     }
 
     for (auto & pStatics : statics_) {
@@ -2230,8 +2238,12 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
 
     // Test all objects present in a single grid cell.
     auto testCell = [&](int idx) {
-        for (MapObject* obj : staticSpatialGrid_[idx]) testObject(obj);
-        for (MapObject* obj : dynamicSpatialGrid_[idx]) testObject(obj);
+        if (idx >= 0 && static_cast<size_t>(idx) < staticSpatialGrid_.size()) {
+            for (MapObject* obj : staticSpatialGrid_[idx]) testObject(obj);
+        }
+        if (idx >= 0 && static_cast<size_t>(idx) < dynamicSpatialGrid_.size()) {
+            for (MapObject* obj : dynamicSpatialGrid_[idx]) testObject(obj);
+        }
     };
 
     // Step along the ray (same stepping method as checkBlockedByTile) and visit

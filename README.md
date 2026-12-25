@@ -16,11 +16,12 @@ Make it playable with modern controls and high-resolution screens.
 - Press key 1-4 to select agent. Double press key 1-4 to center on agent.
 - Syndicate Plus data files supported.
 - Accurate game logic verified against the original (In Progress)
+- Ported to SDL3, so will use Metal on macOS.
 
 All credits to the original FreeSynd authors and Bullfrog.
 
 ## Data files
-Only DOS versions data is supported.
+Only DOS versions data is supported. Data files from GOG works (SYNDICAT folder).
 
 Put each data set in the repository root and select the one to bundle with `FS_ORIGINAL_DATA`:
 
@@ -72,3 +73,10 @@ cmake --build build --target all -j 6
 
 ### Start with lots of cash and all weapons and mods unlocked
 ./FreeSynd -m 18 -c "STACKED"
+
+## TODO
+* Read GOG data files from "~/Library/Application Support/Syndicate"
+* Clean up freesynd.ini, freesynd.conf, macOS defaults config mess. Make it consistent across platforms.
+* American Revolt support
+* Rename the project to make it distinct from FreeSynd, still a fork but goals are different.
+* Optional bottom corners HUD layout

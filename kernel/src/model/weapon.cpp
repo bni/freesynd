@@ -466,13 +466,24 @@ void WeaponInstance::fire(Mission *pMission, DamageToInflict &dmg, uint32_t elap
 
 void WeaponInstance::handleHit(DamageToInflict & d)
 {
+    if (health_ <= 0) {
+        return;
+    }
+
     // When a bomb is hit, it explodes
-    if (isInstanceOf(Weapon::TimeBomb) && health_ > 0 &&
-        (d.dtype == kDmgTypeLaser || d.dtype == kDmgTypeBullet || d.dtype == kDmgTypeExplosion)) {
-        // we pass the given DamageToInflict just for the compiler
-        // as it is not used by the fire method for a Bomb
-        // same for elapsed
-        fire(g_missionCtrl.mission(), d, 0);
+    if (isInstanceOf(Weapon::TimeBomb)) {
+        if (d.dtype == kDmgTypeLaser || d.dtype == kDmgTypeBullet || d.dtype == kDmgTypeExplosion) {
+            // we pass the given DamageToInflict just for the compiler
+            // as it is not used by the fire method for a Bomb
+            // same for elapsed
+            fire(g_missionCtrl.mission(), d, 0);
+        }
+        return;
+    }
+
+    // Any combat damage destroys a weapon on the ground; persuasion does not.
+    if (d.dtype & (kDmgTypeBullet | kDmgTypeLaser | kDmgTypeBurn | kDmgTypeExplosion | kDmgTypeCollision)) {
+        setHealth(-1);
     }
 }
 }

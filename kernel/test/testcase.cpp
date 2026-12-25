@@ -176,6 +176,8 @@ MemoryTileManager::MemoryTileManager() : fs_eng::TileManager() {
     tiles_[0]   = new fs_eng::Tile(0,   false, fs_eng::Tile::kNone,        {0, 0});
     // Flat walkable tile
     tiles_[kTileIdGround] = new fs_eng::Tile(kTileIdGround, false, fs_eng::Tile::kGround, {0, 0});
+    // Solid wall tile
+    tiles_[kTileIdWall] = new fs_eng::Tile(kTileIdWall, false, fs_eng::Tile::kWall, {0, 0});
     // Road tile (kRoadNtoS id, kRoadSideEW type — isRoad() == true)
     tiles_[106] = new fs_eng::Tile(106, false, fs_eng::Tile::kRoadSideEW,  {0, 0});
     // Pedestrian crossing tiles (kRoadPedCross type — isRoad() and isPedCrossing() both true)
@@ -350,6 +352,11 @@ void MissionScenario::advance(uint32_t duration) {
         }
         mission_.handleTick(kTickDuration, kTickDuration);
     }
+}
+
+void MissionScenario::addWall(int tx, int ty, int tz) {
+    map_.patchMap(tx, ty, tz, MemoryTileManager::kTileIdWall);
+    mission_.buildNavigationGraph();
 }
 
 void MissionScenario::hit(fs_knl::PedInstance *pTarget, fs_knl::PedInstance *pShooter) {

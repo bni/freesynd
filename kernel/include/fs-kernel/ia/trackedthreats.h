@@ -130,6 +130,13 @@ public:
     PedInstance *aggressor() const { return pAggressor_; }
 
     /*!
+     * @brief Returns the tracked threat nearest to the observer.
+     * @param pObserver The ped that tracks the threats
+     * @return The nearest threat, or nullptr if no threat is tracked
+     */
+    PedInstance *nearest(PedInstance *pObserver) const;
+
+    /*!
      * @brief Makes the given threat the observer's aggressor and updates the list at once.
      * The previous aggressor, if any, becomes an ordinary threat.
      * The forget delay restarts, even if pShooter was already the aggressor.
@@ -152,6 +159,9 @@ public:
 private:
     //! Rebuilds the list from the threats within the observer's detection range
     void scan(Mission *pMission, PedInstance *pObserver);
+    //! Returns true if the straight line between the observer and the target is
+    //! clear of blocking tiles within the given range.
+    bool hasLineOfSight(Mission *pMission, PedInstance *pObserver, PedInstance *pTarget, int range) const;
     //! Removes the peds that are no longer threats to the observer
     void removeLostThreats(PedInstance *pObserver);
     //! Returns the aggressors of the other members of the tactical network, if the

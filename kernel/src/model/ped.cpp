@@ -1002,10 +1002,11 @@ bool PedInstance::takeDamage(DamageToInflict &damage) {
         return isDead();
     }
 
-    if (damage.dtype == kDmgTypeExplosion) {
-        // An explosion is lethal unless the chest armour absorbs most of it:
-        // armour levels 0 and 1 die instantly, level 2 loses 8 points and
-        // level 3 loses 4.
+    if (damage.dtype == kDmgTypeExplosion || damage.dtype == kDmgTypeLaser
+            || damage.dtype == kDmgTypeCollision) {
+        // Explosions, lasers and vehicle collisions share the same model: they
+        // are lethal unless the chest armour absorbs most of it. Armour levels
+        // 0 and 1 die instantly, level 2 loses 8 points and level 3 loses 4.
         int level = getChestArmourLevel();
         if (level < 2) {
             setHealth(0);
@@ -1030,11 +1031,9 @@ bool PedInstance::takeDamage(DamageToInflict &damage) {
         return isDead();
     }
 
-    int dvalue = damage.dvalue;
-    if (damage.dtype != kDmgTypePersuasion) {
-        dvalue = static_cast<int>(static_cast<float>(dvalue) * getDamageResistance());
-    }
-    decreaseHealth(dvalue);
+    // Every combat damage type is handled above, and persuasion is applied by
+    // PersuadedHitAction. Any other type causes no health loss, like the
+    // original handlers.
     return isDead();
 }
 

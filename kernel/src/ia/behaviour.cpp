@@ -882,6 +882,19 @@ PedInstance *PlayerAgentBehaviourComponent::chooseTarget(PedInstance *pPed, bool
     }
 
     if (tier >= 2) {
+        // The rank-selected weapon may be too short-ranged for every tracked
+        // threat: draw the best loaded weapon that can reach the nearest one.
+        PedInstance *pNearest = threats.nearest(pPed);
+        if (pNearest != nullptr) {
+            int distance = static_cast<int>(pPed->distanceToPosition(
+                    WorldPoint(pNearest->position())));
+            if (distance > pWeapon->range()) {
+                WeaponInstance *pBetter = pPed->selectBestShootingWeaponForDistance(distance);
+                if (pBetter != nullptr) {
+                    pWeapon = pBetter;
+                }
+            }
+        }
         if (keepTarget && isTrackedWithinRange(pPed, pTarget_, pWeapon)) {
             return pTarget_;
         }

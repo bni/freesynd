@@ -91,6 +91,15 @@ public:
     void selectShootingWeaponWithSameTypeFirst(WeaponInstance *pLeaderWeapon);
     void selectMedikitOrShield(Weapon::WeaponType weaponType);
 
+    /*!
+     * @brief Selects the best loaded shooting weapon that can reach the given
+     * distance, using the original choose_best_weapon weapon preferences
+     * (Laser > Minigun > Uzi > Flamer > Shotgun/LongRange > Pistol > Gauss).
+     * @param distance The distance to the target
+     * @return The selected weapon, or nullptr if no loaded shooting weapon can reach it
+     */
+    WeaponInstance *selectBestShootingWeaponForDistance(int distance);
+
     void transferWeapons(WeaponHolder &anotherHolder);
 
     //! Return the weight of the whole inventory

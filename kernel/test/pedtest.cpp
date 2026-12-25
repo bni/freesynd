@@ -1141,21 +1141,25 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.getHealthRegenerationPeriod() == 0 );
         }
 
-        SECTION ("Chest keeps its damage reduction") {
+        SECTION ("Chest armour levels") {
             fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
             fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
             fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
 
-            REQUIRE( cut.getDamageResistance() == Catch::Approx(1.0) );
+            REQUIRE( cut.getChestArmourLevel() == 0 );
+            REQUIRE( cut.getBulletArmourDivisor() == 1 );
 
             cut.addMod(&chestV1);
-            REQUIRE( cut.getDamageResistance() == Catch::Approx(0.9) );
+            REQUIRE( cut.getChestArmourLevel() == 1 );
+            REQUIRE( cut.getBulletArmourDivisor() == 2 );
 
             cut.addMod(&chestV2);
-            REQUIRE( cut.getDamageResistance() == Catch::Approx(0.75) );
+            REQUIRE( cut.getChestArmourLevel() == 2 );
+            REQUIRE( cut.getBulletArmourDivisor() == 4 );
 
             cut.addMod(&chestV3);
-            REQUIRE( cut.getDamageResistance() == Catch::Approx(0.6) );
+            REQUIRE( cut.getChestArmourLevel() == 3 );
+            REQUIRE( cut.getBulletArmourDivisor() == 6 );
         }
 
         SECTION ("Regeneration follows the current Adrenaline level") {
@@ -1325,43 +1329,47 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.speed() == 87 );
         }
 
-        SECTION ("Damage should be reduced with Chest Mod") {
-            // health is clamped to 255, so keep the damage values well below that
+        SECTION ("Lasers and vehicle collisions use the same lethal model as explosions") {
             cut.setStartHealth(200, true);
 
-            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            // Chest reduces the damage of non-bullet hits by a multiplier.
             fs_knl::DamageToInflict damage;
-            damage.dtype = fs_knl::kDmgTypeCollision;
             damage.dvalue = 40;
             damage.d_owner = nullptr;
             damage.pWeapon = nullptr;
 
-            int expectedHealth = cut.startHealth();
+            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
+            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
 
-            cut.addMod(&chestV1);
-            cut.takeDamage(damage);
-            expectedHealth -= static_cast<int>(40.f * 0.9f);
-            REQUIRE( cut.health() == expectedHealth );
+            const fs_knl::DamageType dtypes[2] = { fs_knl::kDmgTypeLaser, fs_knl::kDmgTypeCollision };
+            for (fs_knl::DamageType dtype : dtypes) {
+                cut.clearSlots();
+                damage.dtype = dtype;
 
-            cut.addMod(&chestV2);
-            cut.takeDamage(damage);
-            expectedHealth -= static_cast<int>(40.f * 0.75f);
-            REQUIRE( cut.health() == expectedHealth );
+                // No armour: instantly lethal.
+                cut.resetHealth();
+                cut.takeDamage(damage);
+                REQUIRE( cut.health() == 0 );
 
-            cut.addMod(&chestV3);
-            cut.takeDamage(damage);
-            expectedHealth -= static_cast<int>(40.f * 0.6f);
-            REQUIRE( cut.health() == expectedHealth );
+                // Chest V2 loses 8 points, V3 loses 4.
+                cut.resetHealth();
+                cut.addMod(&chestV2);
+                cut.takeDamage(damage);
+                REQUIRE( cut.health() == 192 );
 
-            // Persuasion damage is not reduced by the Chest mod
+                cut.resetHealth();
+                cut.addMod(&chestV3);
+                cut.takeDamage(damage);
+                REQUIRE( cut.health() == 196 );
+            }
+
+            // Persuasion is not a health loss: persuasion is applied by
+            // PersuadedHitAction, and takeDamage does nothing for it.
+            cut.clearSlots();
+            cut.resetHealth();
             damage.dtype = fs_knl::kDmgTypePersuasion;
+            damage.dvalue = 40;
             cut.takeDamage(damage);
-            expectedHealth -= 40;
-            REQUIRE( cut.health() == expectedHealth );
+            REQUIRE( cut.health() == 200 );
         }
 
         SECTION ("A bullet costs one health point, chest armour only absorbs it") {

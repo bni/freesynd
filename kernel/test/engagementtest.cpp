@@ -132,6 +132,33 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         REQUIRE( pEnemyAgent->trackedThreats().contains(pFarAgent) );
         REQUIRE_FALSE( pEnemyAgent->trackedThreats().contains(pFarUpstairsAgent) );
     }
+    SECTION( "a solid wall hides a threat") {
+        PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
+        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 8, 5);
+
+        // Without a wall, the guard sees the nearby agent.
+        scenario.advance(320);
+        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
+
+        // A wall between them blocks the line of sight at the next scan.
+        scenario.addWall(6, 5, MissionScenario::kWalkLevel);
+        scenario.addWall(7, 5, MissionScenario::kWalkLevel);
+        scenario.advance(320);
+        REQUIRE_FALSE( pGuard->trackedThreats().contains(pAgent) );
+    }
+    SECTION( "a ped between two peds blocks the line of sight") {
+        PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
+        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 9, 5);
+
+        // Without anyone between, the guard sees the agent.
+        scenario.advance(320);
+        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
+
+        // A neutral guard standing between them blocks the line of sight.
+        scenario.addPed(PedInstance::kPedTypeGuard, 7, 5);
+        scenario.advance(320);
+        REQUIRE_FALSE( pGuard->trackedThreats().contains(pAgent) );
+    }
     SECTION( "a tracked threat that dies is removed at once, without waiting for a scan") {
         PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
@@ -167,7 +194,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
     SECTION( "a guard engages the nearest player agent, not the first in squad order") {
-        PedInstance *pFarAgent = scenario.addPlayerAgent(15, 10);
+        PedInstance *pFarAgent = scenario.addPlayerAgent(15, 12);
         PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
@@ -220,7 +247,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         REQUIRE( targetOf(pGuard) == pAgent );
 
         // A guard tracks 2 threats
-        pSecondAgent->setPosition(TilePoint(10, 12, MissionScenario::kWalkLevel));
+        pSecondAgent->setPosition(TilePoint(12, 12, MissionScenario::kWalkLevel));
         pThirdAgent->setPosition(TilePoint(10, 11, MissionScenario::kWalkLevel));
         scenario.advance(320);
 
@@ -398,7 +425,7 @@ TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
 
     SECTION( "a forgotten aggressor within the detection range stays tracked as an ordinary threat") {
         PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
-        PedInstance *pAgent = scenario.addPlayerAgent(15, 10);
+        PedInstance *pAgent = scenario.addPlayerAgent(15, 12);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         scenario.advance(320);
@@ -1096,6 +1123,27 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         advanceUntilShot(scenario, pAgent);
 
         REQUIRE( pAgent->selectedWeapon() == pPistol );
+    }
+
+    SECTION( "a tier 2 agent draws a longer-range weapon when the selected one cannot reach the threat") {
+        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
+        // Eyes V3 so the agent tracks a guard beyond the pistol range
+        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3));
+        fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        fs_knl::WeaponInstance *pRifle = scenario.giveWeapon(pAgent, fs_knl::Weapon::LongRange);
+        pAgent->deselectWeapon();
+        pAgent->selectWeapon(pPistol);
+
+        // A guard 1792 units away: beyond the pistol (1280) but within the
+        // long-range rifle (6144) and the agent's Eyes V3 perception (2048).
+        scenario.addPed(PedInstance::kPedTypeGuard, 19, 10);
+
+        uint32_t elapsed = 0;
+        while (pAgent->selectedWeapon() != pRifle) {
+            REQUIRE( elapsed < 3000 );
+            scenario.advance(MissionScenario::kTickDuration);
+            elapsed += MissionScenario::kTickDuration;
+        }
     }
 
     SECTION( "a tier 2 agent holding a Persuadotron keeps it and does not fire") {
@@ -1828,7 +1876,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.advance(240);
         REQUIRE( agentTargetOf(pMember2) == pGuard );
         // Another guard, in range of both members but farther than the first one
-        PedInstance *pOtherGuard = addUnarmedSturdyGuard(scenario, 10, 10);
+        PedInstance *pOtherGuard = addUnarmedSturdyGuard(scenario, 12, 12);
         scenario.advance(240);
         REQUIRE( pMember1->trackedThreats().contains(pOtherGuard) );
         REQUIRE( pMember2->trackedThreats().contains(pOtherGuard) );

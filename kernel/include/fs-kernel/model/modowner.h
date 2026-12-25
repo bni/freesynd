@@ -173,25 +173,6 @@ public:
     }
 
     /*!
-     * Return a damage reduction multiplier corresponding to the mod Chest.
-     * @return x1 (no reduction) if Agent has no mod for chest
-     */
-    float getDamageResistance() {
-        Mod *pMod = slots_[Mod::MOD_CHEST];
-        if (pMod) {
-            switch(pMod->getVersion()) {
-                case Mod::MOD_V1:
-                    return 0.9f;
-                case Mod::MOD_V2:
-                    return 0.75f;
-                case Mod::MOD_V3:
-                    return 0.6f;
-            }
-        }
-        return 1.0f;
-    }
-
-    /*!
      * Returns the chest armour level (0 to 3) from the Chest mod version.
      * @return 0 with no Chest mod, else 1, 2 or 3 for versions V1, V2 and V3.
      */

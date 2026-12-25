@@ -79,6 +79,38 @@ TEST_CASE( "WeaponInstance", "[kernel][weapon]" ) {
     }
 }
 
+TEST_CASE( "WeaponInstance::handleHit", "[kernel][weapon]" ) {
+    fs_eng::AppContext appCtx;
+    ConfigFile config;
+    initWeaponConfigFile(config);
+    fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol, config);
+
+    SECTION( "combat damage destroys a weapon on the ground" ) {
+        fs_knl::WeaponInstance pistol(&pistolClass, 0, nullptr);
+        REQUIRE( pistol.health() > 0 );
+
+        fs_knl::DamageToInflict dmg;
+        dmg.dtype = fs_knl::kDmgTypeBullet;
+        dmg.d_owner = nullptr;
+        dmg.pWeapon = nullptr;
+
+        pistol.handleHit(dmg);
+        REQUIRE( pistol.health() <= 0 );
+    }
+
+    SECTION( "persuasion does not destroy a weapon on the ground" ) {
+        fs_knl::WeaponInstance pistol(&pistolClass, 0, nullptr);
+
+        fs_knl::DamageToInflict dmg;
+        dmg.dtype = fs_knl::kDmgTypePersuasion;
+        dmg.d_owner = nullptr;
+        dmg.pWeapon = nullptr;
+
+        pistol.handleHit(dmg);
+        REQUIRE( pistol.health() > 0 );
+    }
+}
+
 TEST_CASE( "Weapon handling class", "[kernel][weapon]" ) {
     fs_eng::AppContext appCtx;
     ConfigFile refConfig(TEST_REF_DIR "/weapons.dat");

@@ -63,6 +63,8 @@ class MemoryTileManager : public fs_eng::TileManager {
 public:
     //! Id of a flat walkable tile
     static constexpr uint8_t kTileIdGround = 10;
+    //! Id of a solid wall tile
+    static constexpr uint8_t kTileIdWall = 11;
 
     MemoryTileManager();
 };
@@ -186,6 +188,12 @@ public:
      * @param duration Time in milliseconds, rounded up to a whole number of game loops
      */
     void advance(uint32_t duration);
+
+    /*!
+     * @brief Places a solid wall tile at the given position and rebuilds the
+     * navigation graph so that it blocks line of sight.
+     */
+    void addWall(int tx, int ty, int tz);
 
     /*!
      * @brief Hits the target with a shot from the shooter, as a shot that reaches its target.
