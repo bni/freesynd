@@ -52,9 +52,14 @@ const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 
 const uint32_t GameplayMenu::kDoublePressMs = 400;
 const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
 
+//! Maximum number of fixed simulation steps processed in a single frame. Caps
+//! catch-up after a stall so the simulation cannot spiral (a value of 5 allows
+//! catching up 200 ms).
+static constexpr uint32_t kMaxSimStepsPerFrame = 5;
+
 GameplayMenu::GameplayMenu(fs_eng::MenuManager *m) :
 Menu(m, fs_game_menus::kMenuIdGameplay, fs_game_menus::kMenuIdDebrief),
-tick_count_(0), last_animate_tick_(0),
+tick_count_(0), sim_elapsed_(0),
 drawHintYellowRect_(false),
 hintTimer_(1200, false), hintColorTimer_(200, false), hintSpaceTimer_(500, false),
 mission_(nullptr), selection_(), target_(nullptr),
@@ -230,12 +235,6 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
 
     tick_count_ += elapsed;
 
-    if (mission_->isRunning()) {
-        // Update stats
-        mission_->stats()->incrMissionDuration(elapsed);
-        mission_->checkObjectives();
-    }
-
     if (!canPlayPoliceWarnSound_ && warningTimer_.update(elapsed)) {
         // wait an amount of time before allowing another warning
         canPlayPoliceWarnSound_ = true;
@@ -288,12 +287,28 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
         }
     }
 
-    if (tick_count_ - last_animate_tick_ > 33) {
-        uint32_t diff = tick_count_ - last_animate_tick_;
-        last_animate_tick_ = tick_count_;
-
-        mission_->handleTick(elapsed, diff);
-
+    // Fixed-timestep simulation. The mission is advanced in constant
+    // increments, independent of the render frame rate, so that behaviour is
+    // reproducible. Real elapsed time is accumulated and consumed in whole
+    // steps; any leftover is kept for the next frame.
+    sim_elapsed_ += elapsed;
+    uint32_t simSteps = 0;
+    while (sim_elapsed_ >= fs_knl::Mission::kSimulationTickMs) {
+        updateIPALevelMeters(fs_knl::Mission::kSimulationTickMs);
+        mission_->handleTick(fs_knl::Mission::kSimulationTickMs,
+                             fs_knl::Mission::kSimulationTickMs);
+        if (mission_->isRunning()) {
+            mission_->stats()->incrMissionDuration(fs_knl::Mission::kSimulationTickMs);
+        }
+        sim_elapsed_ -= fs_knl::Mission::kSimulationTickMs;
+        if (++simSteps >= kMaxSimStepsPerFrame) {
+            // Drop the backlog after a long stall so the simulation cannot spiral.
+            sim_elapsed_ = 0;
+            break;
+        }
+    }
+    if (simSteps > 0) {
+        mission_->checkObjectives();
         updateMarkersPosition();
     }
 
@@ -306,7 +321,7 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
 
     mm_renderer_.handleTick(elapsed);
 
-    updateIPALevelMeters(elapsed);
+    // IPA is updated once per fixed simulation step (see above).
 
     // If scrolling has happen, then update cursor
     updateCursorFromTarget(mousePos);
@@ -387,7 +402,7 @@ void GameplayMenu::handleLeave()
     selection_.clear();
 
     tick_count_ = 0;
-    last_animate_tick_ = 0;
+    sim_elapsed_ = 0;
     target_ = NULL;
     mission_ = NULL;
     pan_accum_x_ = 0.0f;

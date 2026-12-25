@@ -134,6 +134,21 @@ public:
     static const uint8_t kBMaskBlockerTargetPosUpdated;
     static const uint8_t kBMaskBlockerBlockedByTile;
 
+    /*!
+     * Fixed simulation timestep in milliseconds.
+     *
+     * The original game advanced the simulation once per VGA vertical blank,
+     * i.e. at the VGA mode-13h vertical refresh of ~70.09 Hz (~14.27 ms per
+     * tick). FreeSynd therefore feeds the mission a constant step of
+     * `1000 / 70` ms instead of the variable, FPS-dependent frame time, so
+     * that a mission is deterministic and matches the original cadence.
+     *
+     * All gameplay durations in FreeSynd are expressed in milliseconds and
+     * scale linearly with the step, so changing the step only refines the
+     * granularity; the simulated rate is unchanged.
+     */
+    static constexpr uint32_t kSimulationTickMs = 1000 / 70;  // ~14 ms, ~70 Hz
+
     Mission();
     virtual ~Mission();
 

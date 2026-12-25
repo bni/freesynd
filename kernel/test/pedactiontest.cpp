@@ -30,7 +30,12 @@ namespace {
 class FakeFailingAction : public fs_knl::MovementAction {
 public:
     explicit FakeFailingAction(bool blocking) :
-        fs_knl::MovementAction(fs_knl::Action::kActTypeUndefined, false, false, blocking) {}
+        fs_knl::MovementAction(fs_knl::Action::kActTypeUndefined, false, false, blocking) {
+        // Use a scripted source: PedInstance::executeAction() frees non-scripted
+        // actions when they finish, which would make the executed flag below a
+        // dangling read.
+        setSource(fs_knl::Action::kActionDefault);
+    }
 
     bool executed = false;
 
@@ -46,7 +51,10 @@ protected:
 /*! Test-only action that always succeeds and records whether it was executed.*/
 class FakeSpyAction : public fs_knl::MovementAction {
 public:
-    FakeSpyAction() : fs_knl::MovementAction(fs_knl::Action::kActTypeUndefined) {}
+    FakeSpyAction() : fs_knl::MovementAction(fs_knl::Action::kActTypeUndefined) {
+        // Scripted source so the action is not freed on completion (see above).
+        setSource(fs_knl::Action::kActionDefault);
+    }
 
     bool executed = false;
 
@@ -91,6 +99,9 @@ TEST_CASE( "PedAction", "[kernel][ped]" ) {
         REQUIRE( pFail->executed );
         REQUIRE_FALSE( pSpy->executed );
         REQUIRE( cut.currentAction() == nullptr );
+
+        delete pFail;
+        delete pSpy;
     }
 
     SECTION( "a non-blocking action failure lets the chain continue") {
@@ -104,6 +115,9 @@ TEST_CASE( "PedAction", "[kernel][ped]" ) {
 
         REQUIRE( pFail->executed );
         REQUIRE( pSpy->executed );
+
+        delete pFail;
+        delete pSpy;
     }
 }
 

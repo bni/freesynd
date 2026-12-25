@@ -192,6 +192,36 @@ public:
     }
 
     /*!
+     * Returns the chest armour level (0 to 3) from the Chest mod version.
+     * @return 0 with no Chest mod, else 1, 2 or 3 for versions V1, V2 and V3.
+     */
+    int getChestArmourLevel() const {
+        Mod *pMod = slots_[Mod::MOD_CHEST];
+        if (pMod) {
+            switch(pMod->getVersion()) {
+                case Mod::MOD_V1:
+                    return 1;
+                case Mod::MOD_V2:
+                    return 2;
+                case Mod::MOD_V3:
+                    return 3;
+            }
+        }
+        return 0;
+    }
+
+    /*!
+     * Returns the divisor of the probability that a bullet penetrates the
+     * chest armour. A hit removes one health point with probability
+     * 1/divisor and is otherwise absorbed by the armour.
+     * @return 1 with no Chest mod (always penetrates), else 2, 4 or 6.
+     */
+    int getBulletArmourDivisor() const {
+        static const int kDivisors[4] = {1, 2, 4, 6};
+        return kDivisors[getChestArmourLevel()];
+    }
+
+    /*!
      * @brief Returns how much longer the boost of every IPA level lasts with the Heart mod.
      * @return x1 if owner has no Heart mod
      */

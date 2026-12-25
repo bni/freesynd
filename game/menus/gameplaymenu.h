@@ -146,7 +146,9 @@ protected:
     //! Maximum time in millisecond to detect a double press on a key
     static const uint32_t kDoublePressMs;
 
-    uint32_t tick_count_, last_animate_tick_;
+    uint32_t tick_count_;
+    /*! Accumulator of real elapsed time not yet consumed by fixed simulation steps. */
+    uint32_t sim_elapsed_;
   
     //! Text of the hint to display
     std::string hint_;

@@ -684,7 +684,22 @@ void GenericCar::handleHit(DamageToInflict &d) {
     if (health_ <= 0)
         return;
 
-    decreaseHealth(d.dvalue);
+    // Fixed damage per type: bullets and lasers do not damage a vehicle, fire
+    // does little, collisions and explosions are heavy.
+    int damage = 0;
+    switch (d.dtype) {
+        case kDmgTypeBurn:
+            damage = 10;
+            break;
+        case kDmgTypeCollision:
+        case kDmgTypeExplosion:
+            damage = 300;
+            break;
+        default:
+            damage = 0;
+            break;
+    }
+    decreaseHealth(damage);
     if (health_ == 0) {
         clearDestination();
         switch (d.dtype) {

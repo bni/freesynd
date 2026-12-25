@@ -28,6 +28,7 @@
 #include "fs-engine/appcontext.h"
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
+#include "fs-utils/misc/random.h"
 #include "fs-kernel/model/missionbriefing.h"
 #include "fs-kernel/model/objectivedesc.h"
 #include "fs-kernel/model/vehicle.h"
@@ -139,6 +140,12 @@ MissionBriefing *MissionManager::loadBriefing(int n) {
 Mission *MissionManager::loadMission(int missionId, int paletteId)
 {
     LOG(Log::k_FLG_IO, "MissionManager", "loadMission()", ("loading mission %i", missionId));
+
+    // Seed the gameplay RNG deterministically for this mission. The original
+    // reads a 16-bit seed from the level file; until that is wired up we
+    // derive one from the mission id so that a mission always reproduces the
+    // same sequence.
+    fs_utl::Random::seed(static_cast<uint16_t>(missionId * 0x9E37u + 0x5EEDu));
 
     // Initialize LevelData structure from data read in file
     LevelData::LevelDataAll level_data;

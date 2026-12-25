@@ -29,23 +29,18 @@
 #include <string.h>
 #include <assert.h>
 #include <string>
-#include <random>
 #include <algorithm>
 
 #include "tracy/Tracy.hpp"
 
 #include "fs-utils/log/log.h"
+#include "fs-utils/misc/random.h"
 #include "fs-engine/events/event.h"
 #include "fs-engine/gfx/tile.h"
 #include "fs-kernel/model/shot.h"
 #include "fs-kernel/model/objectivedesc.h"
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/squad.h"
-
-namespace {
-    // Générateur de nombres aléatoires thread-safe
-    thread_local std::mt19937 rng(std::random_device{}());
-}
 
 namespace fs_knl {
 
@@ -242,8 +237,6 @@ std::pair<int, int> Mission::findTopTwoWeapons(const std::vector<Weapon*>& weapo
  * @param bomb Pointer to a bomb weapon (can be nullptr if not available).
  */
 void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, Weapon* bomb) {
-    std::uniform_int_distribution<int> distribution(0, 255);
-
     auto [indexBest, indexSecond] = findTopTwoWeapons(weapons);
 
     for (size_t i = squad_->size(); i < peds_.size(); ++i) {
@@ -251,7 +244,7 @@ void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, We
         if (ped->type() == PedInstance::kPedTypeAgent && ped->numWeapons() == 0) {
             int indexToGive = indexBest;
 
-            if (indexSecond != -1 && distribution(rng) > 200) {
+            if (indexSecond != -1 && fs_utl::Random::nextU(256) > 200) {
                 indexToGive = indexSecond;
             }
 

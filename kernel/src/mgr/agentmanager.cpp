@@ -28,6 +28,8 @@
 #include <stdio.h>
 #include <assert.h>
 
+#include "fs-utils/misc/random.h"
+
 #include "fs-kernel/mgr/weaponmanager.h"
 #include "fs-kernel/mgr/modmanager.h"
 
@@ -307,8 +309,8 @@ Agent* AgentManager::createAgent(bool onlyWomen)
 {
     for (uint8_t i = 0; i < MAX_AGENT; i++) {
         if (agents_.get(i) == NULL) {
-            Agent * pAgent = new Agent(g_AgentNames[rand() % g_NumAgentNames],
-                onlyWomen ? true : ((rand() % 2) == 0));
+            Agent * pAgent = new Agent(g_AgentNames[fs_utl::Random::nextU(g_NumAgentNames)],
+                onlyWomen ? true : ((fs_utl::Random::nextU(2)) == 0));
             agents_.setAt(i, pAgent);
             return pAgent;
         }

@@ -24,6 +24,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#include "fs-utils/misc/random.h"
+
 #include "fs-engine/gfx/logomanager.h"
 
 Block g_Blocks[50] = {
@@ -94,7 +96,7 @@ const int GameSession::kNameMaxSize = 16;
 
 GameSession::GameSession(fs_knl::WeaponManager *pWeaponManager, fs_knl::ModManager *pModManager) : 
         researchMan_(pWeaponManager, pModManager),
-        rng_(std::random_device{}()),
+        rng_(0xC0FFEEu),
         syndicateDist_(0, kMaxSyndicate - 2) {
     enable_all_mis_ = false;
     replay_mission_ = false;
@@ -262,13 +264,13 @@ int GameSession::getDaysBeforeChange(Status_Pop status, int tax) {
         return 15;
     } else if (tax >= 90) {
         // Above 90%, status will decrease every 1 or 2 days
-        return 1 + (rand() % 2);
+        return 1 + (fs_utl::Random::nextU(2));
     }
 
     // Between 30% and 90%, period is a pourcentage of a base number of days
     // plus a randow variation between -1 to +1 days
     int base = 12;
-    int delta = 1 - (rand() % 2);
+    int delta = 1 - (fs_utl::Random::nextU(2));
     int days = (100 - tax) * base / 100 + delta;
 
     // Period cannot be zero
@@ -278,7 +280,7 @@ int GameSession::getDaysBeforeChange(Status_Pop status, int tax) {
 
     // There's a plateau between status CONTENT and UNHAPPY between 1 and 2 days
     if (status == STAT_CONTENT) {
-        days = days + 1 + (rand() % 2);
+        days = days + 1 + (fs_utl::Random::nextU(2));
     }
 
     return days;
@@ -287,9 +289,9 @@ int GameSession::getDaysBeforeChange(Status_Pop status, int tax) {
 int GameSession::getNewPopulation(const int defaultPop, int currPop) {
 
     // Population variation is between 100 and 300 people / day
-    int add = 100 + (rand() % 200);
+    int add = 100 + (fs_utl::Random::nextU(200));
     // 2/5 chances that population decreases and 3/5 that it increases
-    int op = (rand() % 5) > 1 ? 1 : -1;
+    int op = (fs_utl::Random::nextU(5)) > 1 ? 1 : -1;
     add *= op;
 
     if (((defaultPop + 2000) < (currPop + add)) || ((defaultPop - 1000) > (currPop + add))) {

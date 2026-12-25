@@ -1333,8 +1333,9 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
             fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
 
+            // Chest reduces the damage of non-bullet hits by a multiplier.
             fs_knl::DamageToInflict damage;
-            damage.dtype = fs_knl::kDmgTypeBullet;
+            damage.dtype = fs_knl::kDmgTypeCollision;
             damage.dvalue = 40;
             damage.d_owner = nullptr;
             damage.pWeapon = nullptr;
@@ -1361,6 +1362,110 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             cut.takeDamage(damage);
             expectedHealth -= 40;
             REQUIRE( cut.health() == expectedHealth );
+        }
+
+        SECTION ("A bullet costs one health point, chest armour only absorbs it") {
+            cut.setStartHealth(200, true);
+
+            fs_knl::DamageToInflict damage;
+            damage.dtype = fs_knl::kDmgTypeBullet;
+            // The bullet damage value is ignored: one bullet is always one point.
+            damage.dvalue = 40;
+            damage.d_owner = nullptr;
+            damage.pWeapon = nullptr;
+
+            // No chest mod: every bullet penetrates and costs exactly one point.
+            REQUIRE( cut.getBulletArmourDivisor() == 1 );
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 199 );
+
+            // Chest versions only lower the penetration probability.
+            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
+            cut.addMod(&chestV1);
+            REQUIRE( cut.getBulletArmourDivisor() == 2 );
+
+            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
+            cut.addMod(&chestV2);
+            REQUIRE( cut.getBulletArmourDivisor() == 4 );
+
+            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
+            cut.addMod(&chestV3);
+            REQUIRE( cut.getBulletArmourDivisor() == 6 );
+
+            // Each hit removes at most one point, whether it penetrates or not.
+            int healthBefore = cut.health();
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() >= healthBefore - 1 );
+            REQUIRE( cut.health() <= healthBefore );
+        }
+
+        SECTION ("An explosion is lethal unless chest armour absorbs it") {
+            cut.setStartHealth(200, true);
+
+            fs_knl::DamageToInflict damage;
+            damage.dtype = fs_knl::kDmgTypeExplosion;
+            // The explosion damage value is ignored.
+            damage.dvalue = 40;
+            damage.d_owner = nullptr;
+            damage.pWeapon = nullptr;
+
+            // No chest mod: an explosion is instantly lethal.
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 0 );
+
+            // Chest V1 does not protect against explosions either.
+            cut.resetHealth();
+            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
+            cut.addMod(&chestV1);
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 0 );
+
+            // Chest V2 leaves 8 points of damage.
+            cut.resetHealth();
+            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
+            cut.addMod(&chestV2);
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 192 );
+
+            // Chest V3 leaves 4 points of damage.
+            cut.resetHealth();
+            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
+            cut.addMod(&chestV3);
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 196 );
+        }
+
+        SECTION ("Fire is lethal without chest armour and weaker with it") {
+            cut.setStartHealth(200, true);
+
+            fs_knl::DamageToInflict damage;
+            damage.dtype = fs_knl::kDmgTypeBurn;
+            damage.dvalue = 40;
+            damage.d_owner = nullptr;
+            damage.pWeapon = nullptr;
+
+            // No chest mod: fire is instantly lethal.
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 0 );
+
+            // Chest V1, V2 and V3 lose 8, 4 and 2 points respectively.
+            cut.resetHealth();
+            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
+            cut.addMod(&chestV1);
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 192 );
+
+            cut.resetHealth();
+            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
+            cut.addMod(&chestV2);
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 196 );
+
+            cut.resetHealth();
+            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
+            cut.addMod(&chestV3);
+            cut.takeDamage(damage);
+            REQUIRE( cut.health() == 198 );
         }
 
         SECTION ("Accuracy should improve with Eyes Mod only") {

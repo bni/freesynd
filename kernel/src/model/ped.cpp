@@ -28,6 +28,7 @@
 
 #include "fs-utils/common.h"
 #include "fs-utils/log/log.h"
+#include "fs-utils/misc/random.h"
 #include "fs-engine/gfx/animationmanager.h"
 #include "fs-engine/events/event.h"
 #include "fs-engine/system/system.h"
@@ -948,8 +949,8 @@ void PedInstance::dropAllWeapons() {
         WeaponInstance *w = dropWeapon(0);
 
         // randomizing location for drop
-        int ox = rand() % 256;
-        int oy = rand() % 256;
+        int ox = fs_utl::Random::nextU(256);
+        int oy = fs_utl::Random::nextU(256);
         w->setPosition(pos_.tx, pos_.ty, pos_.tz, ox, oy);
         w->adjustPositionForSlope();
     }
@@ -991,6 +992,44 @@ bool PedInstance::isFollowing() {
  * @return True if Ped has died due to damage received
  */
 bool PedInstance::takeDamage(DamageToInflict &damage) {
+    if (damage.dtype == kDmgTypeBullet) {
+        // A bullet costs one health point, but chest armour gives a chance to
+        // absorb the hit entirely (penetration probability 1/2, 1/4 or 1/6 for
+        // mod versions V1, V2 and V3).
+        if (fs_utl::Random::nextU(static_cast<uint32_t>(getBulletArmourDivisor())) == 0) {
+            decreaseHealth(1);
+        }
+        return isDead();
+    }
+
+    if (damage.dtype == kDmgTypeExplosion) {
+        // An explosion is lethal unless the chest armour absorbs most of it:
+        // armour levels 0 and 1 die instantly, level 2 loses 8 points and
+        // level 3 loses 4.
+        int level = getChestArmourLevel();
+        if (level < 2) {
+            setHealth(0);
+        } else if (level == 2) {
+            decreaseHealth(8);
+        } else {
+            decreaseHealth(4);
+        }
+        return isDead();
+    }
+
+    if (damage.dtype == kDmgTypeBurn) {
+        // Fire is lethal with no chest armour, and loses 8, 4 or 2 points for
+        // armour levels 1, 2 and 3.
+        static const int kFireDamage[4] = {0, 8, 4, 2};
+        int level = getChestArmourLevel();
+        if (level == 0) {
+            setHealth(0);
+        } else {
+            decreaseHealth(kFireDamage[level]);
+        }
+        return isDead();
+    }
+
     int dvalue = damage.dvalue;
     if (damage.dtype != kDmgTypePersuasion) {
         dvalue = static_cast<int>(static_cast<float>(dvalue) * getDamageResistance());

@@ -27,6 +27,7 @@
 
 #include "fs-utils/common.h"
 #include "fs-utils/log/log.h"
+#include "fs-utils/misc/random.h"
 #include "fs-engine/gfx/tile.h"
 #include "fs-kernel/model/pathsurfaces.h"
 #include "fs-kernel/model/mission.h"
@@ -2642,7 +2643,7 @@ uint8_t PedInstance::moveToDir(Mission* m, uint32_t elapsed, DirMoveType &dir_mo
                             }
                         }
                     } else {
-                        int rand_inc = rand();
+                        int rand_inc = fs_utl::Random::nextRaw();
                         if ((rand_inc & 0x00FF) < 32) {
                             dir_move.dir_last = -1;
                             dir_move.dir_modifier = 0;

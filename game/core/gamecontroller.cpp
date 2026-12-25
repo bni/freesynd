@@ -29,6 +29,7 @@
 
 #include "fs-utils/log/log.h"
 #include "fs-utils/io/file.h"
+#include "fs-utils/misc/random.h"
 #include "fs-kernel/model/squad.h"
 #include "fs-kernel/model/ped.h"
 
@@ -341,17 +342,17 @@ void GameController::simulate_enemy_moves() {
 int GameController::get_nb_mvt_for_active_synds(int nb_active_synds) {
     switch(nb_active_synds) {
     case 7:
-        return rand() % 9 + 2; // between 2 and 10 moves
+        return fs_utl::Random::nextU(9) + 2; // between 2 and 10 moves
     case 6:
-        return rand() % 7 + 2; // between 2 and 8 moves
+        return fs_utl::Random::nextU(7) + 2; // between 2 and 8 moves
     case 5:
-        return rand() % 6 + 2; // between 2 and 7 moves
+        return fs_utl::Random::nextU(6) + 2; // between 2 and 7 moves
     case 4:
-        return rand() % 5 + 1; // between 1 and 5 moves
+        return fs_utl::Random::nextU(5) + 1; // between 1 and 5 moves
     case 3:
-        return rand() % 4 + 1; // between 1 and 4 moves
+        return fs_utl::Random::nextU(4) + 1; // between 1 and 4 moves
     case 2:
-        return rand() % 2 + 1; // between 1 and 2 moves
+        return fs_utl::Random::nextU(2) + 1; // between 1 and 2 moves
     default:
         return 0;
     }

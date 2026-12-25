@@ -30,6 +30,7 @@ set(HEADER_LIST
     "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/io/formatversion.h"
     "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/singleton.h"
     "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/seqmodel.h"
+    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/random.h"
     "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/timer.h"
     )
 
@@ -40,6 +41,7 @@ set(SOURCE_LIST
     "${Freesynd_SOURCE_DIR}/utils/src/portablefile.cpp"
     "${Freesynd_SOURCE_DIR}/utils/src/dernc.cpp"
     "${Freesynd_SOURCE_DIR}/utils/src/seqmodel.cpp"
+    "${Freesynd_SOURCE_DIR}/utils/src/random.cpp"
     )
 
 # Definition of the fs_utils library - will be static or dynamic based on user setting

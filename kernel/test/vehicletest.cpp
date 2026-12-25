@@ -30,6 +30,28 @@ TEST_CASE( "Vehicle", "[kernel][vehicle]" ) {
         REQUIRE( cut.regularAnimation() == 0 );
         REQUIRE( cut.burntAnimation() == 2 );
     }
+
+    SECTION( "Bullets and lasers do not damage a vehicle, fire does") {
+        cut.setStartHealth(100, true);
+
+        fs_knl::DamageToInflict dmg;
+        dmg.d_owner = nullptr;
+        dmg.pWeapon = nullptr;
+        // The weapon damage value is ignored for vehicles.
+        dmg.dvalue = 999;
+
+        dmg.dtype = fs_knl::kDmgTypeBullet;
+        cut.handleHit(dmg);
+        REQUIRE( cut.health() == 100 );
+
+        dmg.dtype = fs_knl::kDmgTypeLaser;
+        cut.handleHit(dmg);
+        REQUIRE( cut.health() == 100 );
+
+        dmg.dtype = fs_knl::kDmgTypeBurn;
+        cut.handleHit(dmg);
+        REQUIRE( cut.health() == 90 );
+    }
 }
 
 /*!

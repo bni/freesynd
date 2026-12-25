@@ -31,6 +31,7 @@
 
 #include "fs-kernel/model/mapobject.h"
 #include "fs-utils/misc/timer.h"
+#include "fs-utils/misc/random.h"
 
 namespace fs_knl {
 
@@ -271,15 +272,15 @@ public:
     void draw(const Point2D &screenPos) override;
 
     void playLightOffAnimation() {
-        animationPlayer_->play(animLigthOff_, 0, static_cast<uint32_t> (30000 + (rand() % 30000)));
+        animationPlayer_->play(animLigthOff_, 0, static_cast<uint32_t> (30000 + (fs_utl::Random::nextU(30000))));
     }
 
     void playLightSwitchingAnimation() {
-        animationPlayer_->play(animLigthSwitching_, 0, static_cast<uint32_t> (1000 + (rand() % 1000)));
+        animationPlayer_->play(animLigthSwitching_, 0, static_cast<uint32_t> (1000 + (fs_utl::Random::nextU(1000))));
     }
 
     void playShowPedAnimation() {
-        animationPlayer_->play(animShowPed_, 0, static_cast<uint32_t> (15000 + (rand() % 5000)));
+        animationPlayer_->play(animShowPed_, 0, static_cast<uint32_t> (15000 + (fs_utl::Random::nextU(5000))));
     }
 
     void playedDisappearAnimation() {
@@ -287,7 +288,7 @@ public:
     }
 
     void playLightOnAnimation() {
-        animationPlayer_->play(animLightOn_, 0, static_cast<uint32_t> (30000 + (rand() % 30000)));
+        animationPlayer_->play(animLightOn_, 0, static_cast<uint32_t> (30000 + (fs_utl::Random::nextU(30000))));
     }
 
 protected:

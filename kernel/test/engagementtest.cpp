@@ -530,6 +530,14 @@ static uint32_t advanceUntilShot(MissionScenario &scenario, PedInstance *pShoote
 }
 
 /*!
+ * Absolute timing slack in milliseconds. Tolerances must be expressed in time,
+ * not in ticks: the fixed simulation step is now ~14 ms to match the original
+ * ~70 Hz VBI, whereas these margins were historically 3 and 7 ticks at 40 ms.
+ */
+static constexpr uint32_t kDelaySlackMs = 3 * 40;  // 120 ms
+static constexpr uint32_t kShotSlackMs = 7 * 40;   // 280 ms
+
+/*!
  * @brief Checks that a measured delay is the expected one, give or take the game loops
  * that the chain of actions takes to start the next step.
  * @param measured Measured delay in milliseconds
@@ -537,8 +545,10 @@ static uint32_t advanceUntilShot(MissionScenario &scenario, PedInstance *pShoote
  */
 static void requireDelay(uint32_t measured, uint32_t expected) {
     INFO( "measured " << measured << " ms, expected " << expected << " ms" );
-    REQUIRE( measured >= expected );
-    REQUIRE( measured <= expected + 3 * MissionScenario::kTickDuration );
+    // Allow up to one tick of undershoot: an event is only observed at the next
+    // sample, so a step finer than the expected delay can measure just below it.
+    REQUIRE( measured + MissionScenario::kTickDuration >= expected );
+    REQUIRE( measured <= expected + kDelaySlackMs );
 }
 
 /*!
@@ -552,7 +562,7 @@ static void requireDelay(uint32_t measured, uint32_t expected) {
 static void requireTimeBetweenShots(uint32_t measured, uint32_t expected) {
     INFO( "measured " << measured << " ms, expected " << expected << " ms" );
     REQUIRE( measured >= expected );
-    REQUIRE( measured <= expected + 7 * MissionScenario::kTickDuration );
+    REQUIRE( measured <= expected + kShotSlackMs );
 }
 
 /*!
@@ -646,6 +656,9 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
 
     SECTION( "an enemy agent with Brain V3 and a Gauss gun fires every 2000 ms without drugs, and every 1900 ms at the Intelligence ceiling") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 14, 10);
+        // An explosion is lethal without chest armour: give the target a Chest V3
+        // so it survives several Gauss blasts and the fire cadence can be measured.
+        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3));
         // Both enemy agents stand beyond the blast of the Gauss gun shots
         PedInstance *pCalmEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pCalmEnemyAgent, fs_knl::Weapon::GaussGun);

@@ -27,6 +27,7 @@
 
 #include "fs-utils/common.h"
 #include "fs-utils/log/log.h"
+#include "fs-utils/misc/random.h"
 #include "fs-engine/gfx/animationmanager.h"
 #include "fs-kernel/mgr/missionmanager.h"
 #include "fs-kernel/model/ped.h"
@@ -942,7 +943,7 @@ void AnimWindow::handleAnimationEnded() {
     if (animationPlayer_->isCurrentAnimation(animLigthOff_)) {
         // decide to start switching lights on
         // or continue being in dark
-        if (rand() % 100 > 60) {
+        if (fs_utl::Random::nextU(100) > 60) {
             playLightOffAnimation();
         } else {
             playLightSwitchingAnimation();
@@ -953,7 +954,7 @@ void AnimWindow::handleAnimationEnded() {
         playShowPedAnimation();
     } else if (animationPlayer_->isCurrentAnimation(animShowPed_)) {
         // continue showing ped or hide it
-        if (rand() % 100 > 50) {
+        if (fs_utl::Random::nextU(100) > 50) {
             playShowPedAnimation();
         } else {
             animationPlayer_->play(animPedDisappears_);
@@ -963,7 +964,7 @@ void AnimWindow::handleAnimationEnded() {
     } else if (animationPlayer_->isCurrentAnimation(animLightOn_)) {
         // we will continue showing lightson or switch
         // lights off or show ped
-        int rnd_v = rand() % 100;
+        int rnd_v = fs_utl::Random::nextU(100);
         if (rnd_v > 80) {
             playLightOnAnimation();
         } else if (rnd_v > 60) {

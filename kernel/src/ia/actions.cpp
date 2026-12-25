@@ -28,6 +28,7 @@
 #include <cmath>
 
 #include "fs-utils/log/log.h"
+#include "fs-utils/misc/random.h"
 #include "fs-engine/sound/soundmanager.h"
 #include "fs-engine/events/event.h"
 #include "fs-kernel/model/weapon.h"
@@ -833,7 +834,7 @@ void FireWeaponAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *
         } else if (shootType_ == ShootAction::kShootActionAutomaticShoot) {
             // limit the duration of an automatic shooting burst to a random time
             uint32_t shootingTime = kMinAutomaticShootingTime +
-                    (rand() % (kMaxAutomaticShootingTime - kMinAutomaticShootingTime + 1));
+                    fs_utl::Random::nextU(kMaxAutomaticShootingTime - kMinAutomaticShootingTime + 1);
             waitForTime(shootingTime);
         }
     }
@@ -995,7 +996,7 @@ WalkBurnHitAction::WalkBurnHitAction(DamageToInflict &d) :
 void WalkBurnHitAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     moveDirdesc_.clear();
     walkedDist_ = 0;
-    moveDirection_ = rand() % 256;
+    moveDirection_ = fs_utl::Random::nextU(256);
     pPed->setSpeedToMax();
     pPed->playWalkBurnAnimation();
     phase_ = kBurnPhaseWalk;

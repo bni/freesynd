@@ -14,6 +14,8 @@ Make it playable with modern controls and high-resolution screens.
 - High framerate. If you have a 144 Hz monitor scrolling is 144 fps (for example).
 - Faster menu transitions.
 - Press key 1-4 to select agent. Double press key 1-4 to center on agent.
+- Syndicate Plus data files supported.
+- Accurate game logic verified against the original (In Progress)
 
 All credits to the original FreeSynd authors and Bullfrog.
 

@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <map>
 
+#include "fs-utils/misc/random.h"
+
 #include "fs-engine/sound/soundmanager.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
@@ -52,18 +54,18 @@ WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
     double angy = acos(dty / dist);
     double angz = acos(dtz / dist);
 
-    double setSign = (rand() % 100 < 50) ? -1.0 : 1.0;
-    double diffAng = (angle * (double)(rand() % 100) / 200.0) * setSign;
+    double setSign = (fs_utl::Random::nextU(100) < 50) ? -1.0 : 1.0;
+    double diffAng = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * setSign;
     angx += diffAng;
     angle -= fabs(diffAng);
 
-    setSign = (rand() % 100 < 50) ? -1.0 : 1.0;
-    diffAng = (angle * (double)(rand() % 100) / 200.0) * setSign;
+    setSign = (fs_utl::Random::nextU(100) < 50) ? -1.0 : 1.0;
+    diffAng = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * setSign;
     angy += diffAng;
     angle -= fabs(diffAng);
 
-    setSign = (rand() % 100 < 50) ? -1.0 : 1.0;
-    angz += (angle * (double)(rand() % 100) / 200.0) * setSign;
+    setSign = (fs_utl::Random::nextU(100) < 50) ? -1.0 : 1.0;
+    angz += (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * setSign;
 
     WorldPoint deviatedLocW;
     deviatedLocW.x = std::max(0, originLocW.x + (int)(cos(angx) * dist));
@@ -121,7 +123,7 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     if (angle == 0)
         return;
 
-    angle *= (double)(69 + (rand() & 0x1F)) / 100.0;
+    angle *= (double)(69 + (fs_utl::Random::nextU(32))) / 100.0;
     int cx = originLocW.x;
     int cy = originLocW.y;
     int cz = originLocW.z;
@@ -143,25 +145,25 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     double angz = acos(dtz/dist_cur);
 
     double set_sign = 1.0;
-    if (rand() % 100 < 50)
+    if (fs_utl::Random::nextU(100) < 50)
         set_sign = -1.0;
-    double diff_ang = (angle * (double)(rand() % 100) / 200.0) * set_sign;
+    double diff_ang = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * set_sign;
     angx += diff_ang;
     angle -= fabs(diff_ang);
     int gtx = cx + (int)(cos(angx) * dist_cur);
 
     set_sign = 1.0;
-    if (rand() % 100 < 50)
+    if (fs_utl::Random::nextU(100) < 50)
         set_sign = -1.0;
-    diff_ang = (angle * (double)(rand() % 100) / 200.0) * set_sign;
+    diff_ang = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * set_sign;
     angy += diff_ang;
     angle -= fabs(diff_ang);
     int gty = cy + (int)(cos(angy) * dist_cur);
 
     set_sign = 1.0;
-    if (rand() % 100 < 50)
+    if (fs_utl::Random::nextU(100) < 50)
         set_sign = -1.0;
-    angz += (angle * (double)(rand() % 100) / 200.0) * set_sign;
+    angz += (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * set_sign;
 
     int gtz = cz + (int)(cos(angz) * dist_cur);
 
@@ -357,7 +359,7 @@ void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, doubl
 
     for (uint8_t i = 0; i < waves; i++) {
         double base_angle = 0.0;
-        if (rand() % 100 > 74)
+        if (fs_utl::Random::nextU(100) > 74)
             base_angle += angle_inc;
 
         for (int j = 0; j < (4 << i); j++) {
@@ -372,7 +374,7 @@ void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, doubl
             uint8_t block_mask = pMission->checkBlockedByTile(*pOrigin, &flamePosW, true, dmg_rng);
             if (block_mask != 32) {
                 auto sfx = std::make_unique<SFXObject>(pMission->map(),
-                                                        rngDmgAnim_, true, 100 * (rand() % 16));
+                                                        rngDmgAnim_, true, 100 * (fs_utl::Random::nextU(16)));
                 sfx->setPosition(flamePosW);
                 pMission->addSfxObject(std::move(sfx));
             }
