@@ -32,6 +32,8 @@
 #include "fs-engine/sound/soundmanager.h"
 #include "fs-engine/events/event.h"
 #include "fs-kernel/model/weapon.h"
+#include "fs-kernel/model/movement.h"
+#include "fs-kernel/model/trig.h"
 #include "fs-kernel/model/ped.h"
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/train.h"
@@ -310,6 +312,175 @@ void WalkToDirectionAction::doStart([[maybe_unused]] Mission *pMission, PedInsta
  * \param pMission Mission data
  * \param pPed The ped executing the action.
  */
+GotoPointAction::GotoPointAction(const TilePoint &dest) :
+        MovementAction(kActTypeWalk), dest_(dest) {
+    targetState_ = kPedActionStateWalking;
+}
+
+void GotoPointAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+    pPed->setSpeedToMax();
+}
+
+bool GotoPointAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
+        PedInstance *pPed) {
+    // Original person_goto: step toward the goal, set the heading; on arrival
+    // (goto_point returns -1) the state ends.
+    WorldPoint pos(pPed->position());
+    WorldPoint dest(dest_);
+    int dx = dest.x - pos.x;
+    int dy = dest.y - pos.y;
+    // The original steps by `get_person_speed` (person[0x54]).
+    const int step = pPed->movementStep();
+    bool forcePoint1 = pPed->walkProbeUsesPoint1();
+    if (movement::getDist(dx, dy) <= step) {
+        // person_goto moves the cursor by (dx, dy); person_colide then snaps z
+        // and commits the position (move_mapwho).
+        int z = pos.z;
+        movement::personColide(pMission, pPed, pos.x + dx, pos.y + dy, z);
+        pPed->clearDestination();
+        setSucceeded();
+        return true;
+    }
+
+    int heading = movement::getAngle(dx, dy);
+    if (!movement::canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(heading), forcePoint1)) {
+        uint8_t newHeading = static_cast<uint8_t>(heading);
+        movement::quickDecideOnHugDirection(pMission, pos, step,
+            static_cast<uint8_t>(heading), newHeading, forcePoint1);
+        heading = newHeading;
+    }
+
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
+    pPed->setDirection(heading);
+    int z = cursor.z;
+    movement::personColide(pMission, pPed, cursor.x, cursor.y, z);
+    return true;
+}
+
+StandAction::StandAction() : MovementAction(kActTypeWalk) {
+    targetState_ = kPedActionStateStanding;
+}
+
+bool StandAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        [[maybe_unused]] Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
+    // fn_S_PERSON_STAND: step 0, idle; reactions are handled by the behaviour.
+    return false;
+}
+
+WanderAction::WanderAction() : MovementAction(kActTypeWalk) {
+    targetState_ = kPedActionStateWalking;
+    trainWaitTimer_ = 0;
+}
+
+void WanderAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+    pPed->setSpeedToMax();
+}
+
+bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_WANDER enters fn_S_PERSON_WAIT_FOR_TRAIN (state
+    // 0x29) on a train platform: step 0 while the timer (0x42 = 0x64) runs
+    // down, then the ped turns around.
+    if (trainWaitTimer_ > 0) {
+        --trainWaitTimer_;
+        if (trainWaitTimer_ == 0) {
+            uint8_t turned = static_cast<uint8_t>(pPed->direction() + 0x80);
+            pPed->setDirection(turned);
+            return true;
+        }
+        return false;
+    }
+
+    // Original fn_S_PERSON_WANDER: step from get_person_speed along the heading.
+    const int step = pPed->movementStep();
+    WorldPoint pos(pPed->position());
+    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    bool forcePoint1 = pPed->walkProbeUsesPoint1();
+
+    if (!movement::canWalkInDirection(pMission, pos, step, heading, forcePoint1)) {
+        // Original: quick_decide_on_hug_direction(person, 0xa) stores the hug
+        // state and sets state HUG_RIGHT/HUG_LEFT; the ped then slides in the
+        // hug state. Queue the hug and end this wander tick.
+        uint8_t newHeading = heading;
+        int side = movement::quickDecideOnHugDirection(pMission, pPed, step,
+            0xa, pos, newHeading);
+        heading = newHeading;
+        heading = static_cast<uint8_t>(static_cast<int>(heading)
+            + static_cast<int>(fs_utl::Random::nextU(3)) - 1);
+        pPed->setDirection(heading);
+        insertNext(new HugAction(side == 0x0e ? -0x40 : 0x40, pos));
+        setSucceeded();
+        return true;
+    }
+
+    // Advance the cursor by the step, then person_colide (probe + z snap +
+    // move_mapwho).
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, heading);
+    int z = cursor.z;
+    movement::personColide(pMission, pPed, cursor.x, cursor.y, z);
+
+    // Platform steering: look up the tile under the ped and, on a train
+    // platform, face along it and start waiting for a train.
+    WorldPoint newPos(pPed->position());
+    uint8_t steered = heading;
+    if (movement::steerWanderOnPlatform(pMission, newPos, steered)) {
+        heading = steered;
+        trainWaitTimer_ = 0x64;
+    }
+
+    // Original: heading += random(3) - 1.
+    heading = static_cast<uint8_t>(static_cast<int>(heading)
+        + static_cast<int>(fs_utl::Random::nextU(3)) - 1);
+    pPed->setDirection(heading);
+    pPed->goToState(kPedActionStateWalking);
+    return true;
+}
+
+HugAction::HugAction(int offset, const WorldPoint &dest) :
+        MovementAction(kActTypeWalk), offset_(offset), dest_(dest) {
+    targetState_ = kPedActionStateWalking;
+}
+
+bool HugAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
+        PedInstance *pPed) {
+    // Original HUG_RIGHT (0x32930) / HUG_LEFT (0x32aa0): do_a_hug picks a
+    // direction and, when it allows the slide, the ped steps along it.
+    const int step = pPed->movementStep();
+    if (!movement::doAHug(pMission, pPed, step, offset_, dest_)) {
+        setSucceeded();
+        return false;
+    }
+    WorldPoint pos(pPed->position());
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, static_cast<uint8_t>(pPed->direction()));
+    int z = cursor.z;
+    movement::personColide(pMission, pPed, cursor.x, cursor.y, z);
+    return true;
+}
+
+WaitToCrossRoadAction::WaitToCrossRoadAction() :
+        MovementAction(kActTypeWalk) {
+    targetState_ = kPedActionStateStanding;
+}
+
+bool WaitToCrossRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_WAIT_TO_CROSS_ROAD (0x33b80): look one step ahead in
+    // the current heading (the original adds the raw 8.8 sin/cos to x/y) and
+    // leave the state when no car is coming.
+    WorldPoint pos(pPed->position());
+    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    int x = pos.x + trig::sin8(heading);
+    int y = pos.y + trig::cos8(heading);
+    if (!movement::checkForOnComingCars(pMission, x, y, pos.z)) {
+        setSucceeded();
+        return true;
+    }
+    return false;
+}
+
 bool WalkToDirectionAction::doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
     bool endAction = false;
     int distanceToWalk = 0;

@@ -129,6 +129,15 @@ int WeaponHolder::getInventoryWeight() {
     return totalWeight;
 }
 
+int WeaponHolder::weaponsInWeight() {
+    // Original weapons_in_weight (0x39fb0).
+    int totalWeight = 0;
+    for (auto weapon : weapons_) {
+        totalWeight += weapon->getClass()->originalWeight();
+    }
+    return totalWeight;
+}
+
 /*!
  * Return true if given weapon is selected.
  * @param pWeapon The weapon to check
@@ -383,5 +392,27 @@ WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) 
         selectWeapon(pBest);
     }
     return pBest;
+}
+
+int WeaponHolder::bestShootingWeaponRange() const {
+    // Original choose_best_weapon (0x3a390): pick the held shooting weapon with
+    // the highest preference, loaded and non-empty. Its range is the `v` the
+    // person_intel sensor feeds to get_person_perception.
+    WeaponInstance *pBest = nullptr;
+    int bestPreference = -1;
+    for (WeaponInstance *pWeapon : weapons_) {
+        if (!pWeapon->canShoot() || pWeapon->ammoRemaining() <= 0) {
+            continue;
+        }
+        int preference = shootingWeaponPreference(pWeapon->getClass()->getType());
+        if (preference < 0) {
+            continue;
+        }
+        if (preference > bestPreference) {
+            bestPreference = preference;
+            pBest = pWeapon;
+        }
+    }
+    return pBest == nullptr ? 0 : pBest->range();
 }
 }

@@ -53,6 +53,23 @@ public:
     uint8_t effect()    const { return effect_; }
 
     /*!
+     * @brief The original 0..255 amount level (person[0x49]) derived from the
+     * stored percentage. Used by the exact `get_person_*` scaling formula.
+     */
+    uint8_t amount256() const {
+        return static_cast<uint8_t>((static_cast<int>(amount_) * 255) / 100);
+    }
+    //! The original 0..255 dependency level (person[0x48]).
+    uint8_t dependency256() const {
+        return static_cast<uint8_t>(
+            (static_cast<int>(dependency_) * 255) / 100);
+    }
+    //! The original 0..255 effect level (person[0x49]).
+    uint8_t effect256() const {
+        return static_cast<uint8_t>((static_cast<int>(effect_) * 255) / 100);
+    }
+
+    /*!
      * @brief Returns the signed strength with which this IPA level acts on its capabilities.
      * It depends only on the gap between amount and dependency: +1 brings a capability
      * to its ceiling, 0 leaves it at its baseline and -1 brings it down to its floor.

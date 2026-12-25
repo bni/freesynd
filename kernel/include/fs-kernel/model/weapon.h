@@ -120,7 +120,7 @@ public:
     //! Return the maximum ammo that the weapon can hold
     int ammoCapacity() { return ammoCapacity_; }
     int ammoCost() { return ammo_cost_; }
-    int range() { return range_; }
+    int range() const { return range_; }
     int damagePerShot() { return dmg_per_shot_; }
     int ammoPerShot() { return ammo_per_shot_; }
     //! Time before a TimeBomb explodes, in milliseconds. Only meaningful for TimeBomb.
@@ -135,6 +135,18 @@ public:
     int fireRate() { return fireRate_; }
     int rank() { return rank_; }
     int weight() {return weight_; }
+    /*!
+     * @brief The original `weapon_weights[type]` used by `weapons_in_weight`
+     * (0x39fb0) and `get_person_speed`. Indexed by the raw weapon type; it is
+     * unrelated to the port's encumbrance `weight_`.
+     */
+    int originalWeight() { return kOriginalWeights[type_]; }
+    /*!
+     * @brief The original `weapons_time_in_use[type]`: the `person[0x46]`
+     * lockout set by `weapon_time_in_use` (0x39ff0) when the weapon is used
+     * (2 ticks, 3 for the LongRange rifle).
+     */
+    int timeInUse() { return kTimeInUse[type_]; }
     /*!
      * @brief Return the handling class of the weapon, read from the weapon data.
      * @return kHandlingNone if the weapon does not shoot
@@ -162,7 +174,7 @@ public:
     void submitToSearch() { submittedToSearch_ = true; }
     void resetSubmittedToSearch() { submittedToSearch_ = false; }
 
-    bool canShoot() {
+    bool canShoot() const {
         return (shot_property_ & Weapon::spe_CanShoot) != 0;
     }
 
@@ -293,6 +305,10 @@ protected:
     int impactsPerAmmo_;
     //! The weight of a weapon influences the agent's speed
     int weight_;
+    //! Original `weapon_weights` table (re/out/tables/weapon_weights.json)
+    static const int kOriginalWeights[20];
+    //! Original `weapons_time_in_use` table (2 ticks, 3 for LongRange)
+    static const int kTimeInUse[20];
     //! Lengthens the aiming delay. Unrelated to the weight
     HandlingClass handlingClass_ = kHandlingNone;
     //! The fire rate expressed by time between two shots. Only for automatic weapons
@@ -336,7 +352,7 @@ public:
     int ammoRemaining() { return ammo_remaining_; }
 
     const char * name() { return pWeaponClass_->getName(); }
-    int range() { return pWeaponClass_->range(); }
+    int range() const { return pWeaponClass_->range(); }
     int ammoCapacity() { return pWeaponClass_->ammoCapacity(); }
     int rank() { return pWeaponClass_->rank(); }
     int getWeight() { return pWeaponClass_->weight(); }
@@ -347,7 +363,7 @@ public:
         return (shotProperty() & Weapon::spe_UsesAmmo) != 0;
     }
 
-    bool canShoot() {
+    bool canShoot() const {
         return pWeaponClass_->canShoot();
     }
 

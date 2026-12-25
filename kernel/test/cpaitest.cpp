@@ -358,7 +358,7 @@ TEST_CASE( "CP player helpers", "[kernel][cpai]" ) {
         REQUIRE( mgr.weakestPlayerAgent() == pLight );
     }
 
-    SECTION( "a type-3 objective with no target follows the weakest player") {
+    SECTION( "a type-3 objective with no target engages the weakest player in range") {
         MissionScenario scenario;
         // The strongest player is far, the weakest is within detection range:
         // the fallback only reacts when the player is close.
@@ -367,16 +367,17 @@ TEST_CASE( "CP player helpers", "[kernel][cpai]" ) {
         scenario.giveWeapon(pHeavy, fs_knl::Weapon::Laser);
         scenario.giveWeapon(pLight, fs_knl::Weapon::Pistol);
         PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+        // The faithful detection range comes from the best held weapon; without
+        // one it is 0 and the objective never picks a target.
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
 
         CPObjective obj;
         obj.owner = kCPObjectiveAnyOwner;
         obj.type = fs_knl::kCPObjType3;
         runCPTurn(scenario, pEnemy, obj);
 
-        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
-        fs_knl::FollowAction *pFollow =
-            static_cast<fs_knl::FollowAction *>(pEnemy->currentAction());
-        REQUIRE( pFollow->target() == pLight );
+        // The close, weak player is in weapon range, so the agent fires.
+        REQUIRE( pEnemy->isUsingWeapon() );
     }
 
     SECTION( "a type-5 objective stores the team's list start") {
@@ -502,14 +503,15 @@ TEST_CASE( "CP nearest-player objective stays idle until close", "[kernel][cpai]
         REQUIRE_FALSE( pEnemy->isUsingWeapon() );
     }
 
-    SECTION( "a close player is followed") {
+    SECTION( "a close player is engaged") {
         MissionScenario scenario;
         scenario.addPlayerAgent(5, 2);
         PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
 
         runType7(scenario, pEnemy);
 
-        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+        REQUIRE( pEnemy->isUsingWeapon() );
     }
 }
 

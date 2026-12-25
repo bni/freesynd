@@ -71,9 +71,15 @@ PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, 
 {
     unblockPath();
     is_our_ = isOur;
+    walkToStructure_ = false;
+    hugLastDist_ = 0;
+    hugDir_ = 0;
+    hugCounter_ = 0;
+    hugTimer_ = 0;
+    currentStatePerson_ = 0;
+    nextStatePerson_ = 0;
+    speedStat_ = 0x20;
 
-    baseAccuracy_ = getBaseAccuracyFor(pedType);
-    
     behaviour_.setOwner(this);
     currentAction_ = NULL;
     defaultAction_ = NULL;
@@ -89,21 +95,9 @@ PedInstance::~PedInstance() {
     destroyUseWeaponAction();
 }
 
-double PedInstance::getBaseAccuracyFor(PedType pedType) {
-    switch (pedType) {
-        case kPedTypeAgent:
-            return capability::kEyesAccuracies[capability::kNoModIndex];
-        case kPedTypeCivilian:
-            return 0.2;
-        case kPedTypePolice:
-            return 0.4;
-        case kPedTypeGuard:
-            return 0.45;
-        case kPedTypeCriminal:
-            return 0.2;
-        default:
-            return 0.2;
-    }
+bool PedInstance::isInPanic() {
+    // TODO : find a way to know if he's panicking
+    return false;
 }
 
 /*!
@@ -115,11 +109,6 @@ double PedInstance::getBaseAccuracyFor(PedType pedType) {
  */
 bool PedInstance::isImmunedToPanic() { 
     return panicImmuned_ || isInVehicle() || isPersuaded();
-}
-
-bool PedInstance::isInPanic() {
-    // TODO : find a way to know if he's panicking
-    return false;
 }
 
 void PedInstance::synchDrawnAnimWithActionState(void) {
@@ -564,7 +553,7 @@ int PedInstance::getTimeBetweenShoots(WeaponInstance *pWeapon) {
         reactionTime = capability::kPersuadedReactionDelay;
     } else if (type_ == kPedTypeAgent) {
         // Adrenaline moves the Arms baseline toward a ceiling common to all agents
-        reactionTime = applyAdrenalineToDelay(getArmsShotDelay(), capability::kShotDelayCeiling);
+        reactionTime = applyAdrenalineToDelay(getArmsShotDelay());
     }
 
     return reactionTime + pWeapon->getClass()->reloadTime();
@@ -574,30 +563,22 @@ int PedInstance::getTimeBetweenAutonomousShots(WeaponInstance *pWeapon) const {
     return getAutonomousReactionDelay() + pWeapon->getClass()->reloadTime();
 }
 
-int PedInstance::applyIntensityToDelay(float baseline, float ceiling, float intensity) {
-    return static_cast<int>(std::lround(capability::compute(baseline, ceiling,
-        capability::floorOfSmallerIsBetter(baseline), intensity)));
+int PedInstance::applyAdrenalineToDelay(float baseline) const {
+    // Faithful get_person_*: an Adrenaline boost reduces the delay.
+    return applyIPA(static_cast<int>(baseline), adrenaline_, false);
 }
 
-int PedInstance::applyAdrenalineToDelay(float baseline, float ceiling) const {
-    return applyIntensityToDelay(baseline, ceiling, adrenaline_.intensity());
-}
-
-int PedInstance::applyIntelligenceToDelay(float baseline, float ceiling) const {
-    return applyIntensityToDelay(baseline, ceiling, intelligence_.intensity());
+int PedInstance::applyIntelligenceToDelay(float baseline) const {
+    return applyIPA(static_cast<int>(baseline), intelligence_, false);
 }
 
 uint32_t PedInstance::getHealthRegenerationPeriod() const {
     if (!hasHealthRegeneration()) {
         return 0;
     }
-
-    const float baseline = getChestRegenerationPeriod();
-
-    // Inverted direction: calming the agent brings the period toward the common ceiling
-    return static_cast<uint32_t>(std::lround(capability::compute(baseline,
-        capability::kRegenerationPeriodCeiling, capability::floorOfSmallerIsBetter(baseline),
-        -adrenaline_.intensity())));
+    // Faithful get_person_*: a boost reduces the period.
+    return static_cast<uint32_t>(applyIPA(
+        static_cast<int>(getChestRegenerationPeriod()), adrenaline_, false));
 }
 
 /*!
@@ -1177,6 +1158,95 @@ void PedInstance::setIPAAmount(IPAStim::IPAType ipaType, uint8_t percentage) {
     }
 }
 
+int PedInstance::getPersonStat(int v, int base, int cur) {
+    // Original get_person_* (0x30060 / 0x300c0 / 0x30120).
+    int diff = cur - base;
+    if (diff == 0) {
+        return 0;
+    }
+    if (diff < 0) {
+        return base == 0 ? 0 : (v * diff) / base;
+    }
+    return (v * diff) / (255 - base);
+}
+
+int PedInstance::getPersonAdrenaline(int v) const {
+    return getPersonStat(v, adrenaline_.dependency256(),
+        adrenaline_.effect256());
+}
+
+int PedInstance::getPersonIntelligence(int v) const {
+    return getPersonStat(v, intelligence_.dependency256(),
+        intelligence_.effect256());
+}
+
+int PedInstance::getPersonPerception(int v) const {
+    return getPersonStat(v, perception_.dependency256(),
+        perception_.effect256());
+}
+
+int PedInstance::applyIPA(int baseValue, const IPAStim &ipa,
+        bool largerIsBetter) const {
+    int delta = getPersonStat(baseValue, ipa.dependency256(),
+        ipa.effect256());
+    return largerIsBetter ? baseValue + delta : baseValue - delta;
+}
+
+int PedInstance::getPersonSpeed(int arg, int flags, int legsBits,
+        int weaponsWeight, int adrBase, int adrCur) {
+    // Original get_person_speed (0x30180).
+    bool agentPath = (flags & 0x1002) != 0;
+    int effectiveArg = arg;
+    if (agentPath) {
+        int base = 10000 * (legsBits >> 3) + 1000 - weaponsWeight;
+        if (base < 0) {
+            // Overloaded: reduce the speed stat before the adrenaline scaling.
+            effectiveArg = ((1000 - std::abs(base)) * arg) / 1000;
+            if (effectiveArg < 0x10) {
+                effectiveArg = 0x10;
+            }
+        }
+    }
+    int speed = getPersonStat(effectiveArg, adrBase, adrCur);
+    int floor = agentPath ? 0x10 : 0xc;
+    if (speed < floor) {
+        speed = floor;
+    }
+    return speed;
+}
+
+int PedInstance::newStatePerson() {
+    // Original new_state_person (0x30250).
+    int next = nextStatePerson_;
+    if (next == currentStatePerson_ || next == 0) {
+        if (isPersuaded()) {
+            next = 0x1e;  // PERSUADED
+        } else if (isState(kPedActionStateWalking)) {
+            next = 0x1d;  // WANDER
+        } else if (defaultAction_ != nullptr) {
+            next = 0x01;  // NEXT_COMMAND
+        } else {
+            next = 0x00;  // STAND
+        }
+    }
+    currentStatePerson_ = next;
+    return currentStatePerson_;
+}
+
+int PedInstance::movementStep() {
+    // Original get_person_speed applied to this ped's data. `init_players_people`
+    // overwrites our agents' speed stat from the Legs mod (0x28/0x30/0x38/
+    // 0x40); all other peds keep the level file value (usually 0x20).
+    int speedStat = speedStat_;
+    if (isOurAgent()) {
+        speedStat = 0x28 + (getLegsModBits() >> 3) * 8;
+    }
+    int flags = (type_ == kPedTypeAgent) ? 0x1002 : 0;
+    return getPersonSpeed(speedStat, flags, getLegsModBits(),
+        weaponsInWeight(), adrenaline_.dependency256(),
+        adrenaline_.effect256());
+}
+
 /*!
  * Triggers Panic Mode: the amount of each IPA level is pushed to the maximum.
  * Nothing else changes, levels then evolve under the normal rules.
@@ -1229,37 +1299,18 @@ int PedInstance::applySpeedModifier(int speed) {
         return 256;
     }
 
-    float speed_new = static_cast<float>(speed);
+    int speed_new = speed;
 
-    if (type_ == kPedTypeAgent)
-    {
-        // Adrenaline moves the Legs baseline toward a ceiling common to all agents
-        speed_new = capability::compute(speed_new, getSpeedCeiling(),
-            capability::floorOfLargerIsBetter(speed_new), adrenaline_.intensity());
+    if (type_ == kPedTypeAgent) {
+        // Faithful get_person_*: an Adrenaline boost increases the speed.
+        speed_new = applyIPA(speed_new, adrenaline_, true);
     }
 
     if (isPersuaded()) {
-        // Half of the persuader's Adrenaline moves the speed toward the persuader's ceiling
-        speed_new = capability::compute(speed_new, owner_->getSpeedCeiling(),
-            capability::floorOfLargerIsBetter(speed_new), owner_->getPersuadedSpeedIntensity());
+        speed_new = owner_->applyIPA(speed_new, owner_->adrenaline_, true);
     }
 
     return static_cast<int>(applyLoadPenalty(speed_new));
-}
-
-float PedInstance::getSpeedCeiling() const
-{
-    return static_cast<float>(baseMaxSpeed_) * capability::kSpeedCeilingFactor;
-}
-
-float PedInstance::getPersuadedSpeedIntensity() const
-{
-    if (type_ == kPedTypeAgent)
-    {
-        return adrenaline_.intensity() / 2.0f;
-    }
-
-    return 0.0f;
 }
 
 /*!
@@ -1298,32 +1349,18 @@ void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldP
     // InstantImpactShot::diffuseImpact(), one deviation per projectile.
     // Applying the aim deviation again here would widen the pattern twice.
     if (pWeaponClass->impactsPerAmmo() <= 1) {
-        double accuracy = pWeaponClass->shotAcurracy();
-        getAccuracy(accuracy);
-        // accuracy now holds the fraction of the weapon's max angle used to
-        // randomize the shot (0 = precise, close to 1 = imprecise)
+        // Original move_weapons (0x3a970): an absolute deviation of
+        // `15 - get_person_perception(p, 15)`, not a fraction of the weapon angle.
         *pAimedLocW = computeAngularDeviation(originLocW, *pAimedLocW,
-            pWeaponClass->shotAngle() * accuracy);
+            static_cast<double>(getAccuracyDeviation()));
     }
 }
 
-void PedInstance::getAccuracy(double &base_acc)
-{
-    double base_mod = baseAccuracy_;
-
-    if (type_ == kPedTypeAgent) {
-        // Perception moves the Eyes baseline toward a ceiling common to all agents
-        const float baseline = getEyesAccuracy();
-        base_mod = capability::compute(baseline, capability::kAccuracyCeiling,
-            capability::floorOfLargerIsBetter(baseline), perception_.intensity());
-    }
-
-    // NOTE :(1.0 - base_acc) is randomized and not dependent on anything
-    // should be added back
-    // Ex. weapon accuracy 70%, random value 30%, then
-    // 0.7 * (1.0 - base_mod(here 0.5) + (1.0 - 0.7) = 0.65
-    // the shot will be randomized at 65% of weapons max angle
-    base_acc = base_acc * (1.0 - base_mod) + (1.0 - base_acc);
+int PedInstance::getAccuracyDeviation() const {
+    // Original move_weapons (0x3a970): deviation = 15 - get_person_perception(p, 15).
+    // A neutral Perception level gives the full deviation, a boost reduces it.
+    int deviation = 15 - getPersonPerception(15);
+    return deviation < 0 ? 0 : deviation;
 }
 
 int PedInstance::getPerceptionRange() const {
@@ -1331,41 +1368,39 @@ int PedInstance::getPerceptionRange() const {
         return capability::kGuardPerceptionRange;
     }
 
-    // Perception moves the Eyes baseline toward a ceiling common to all agents
-    const float baseline = getEyesPerceptionRange();
-    return static_cast<int>(std::lround(capability::compute(baseline,
-        capability::kPerceptionRangeCeiling, capability::floorOfLargerIsBetter(baseline),
-        perception_.intensity())));
+    // Original func_318fe (person_intel): the range is the Perception-scaled
+    // range of the best held shooting weapon (choose_best_weapon), not of the
+    // currently selected weapon. It is 0 when the ped holds no shooting weapon.
+    int range = getPersonPerception(bestShootingWeaponRange());
+    return range < 0 ? 0 : range;
 }
 
 int PedInstance::getNumberOfThreatsTracked() const {
-    if (type_ != kPedTypeAgent) {
-        return capability::kGuardThreatsTracked;
-    }
-
-    // Intelligence moves the Brain baseline toward a ceiling common to all agents
-    const float baseline = getBrainThreatsTracked();
-    const int nbThreats = static_cast<int>(std::floor(capability::compute(baseline,
-        capability::kThreatsTrackedCeiling, capability::floorOfLargerIsBetter(baseline),
-        intelligence_.intensity())));
-    return std::max(nbThreats, capability::kMinThreatsTracked);
+    // The original has no per-agent threat limit: `person_intel` scans every
+    // visible person on each tick. Return a value large enough to keep them all.
+    return kUnlimitedThreatsTracked;
 }
 
 int PedInstance::getDetectionRange() {
-    WeaponInstance *pWeapon = selectedWeapon();
-    if (pWeapon && pWeapon->canShoot()) {
-        return std::max(getPerceptionRange(), pWeapon->range());
+    if (type_ != kPedTypeAgent) {
+        // Guards and other non-agents never run func_318fe: they keep a fixed
+        // perception range, which a held weapon still extends.
+        WeaponInstance *pWeapon = selectedWeapon();
+        if (pWeapon && pWeapon->canShoot()) {
+            return std::max(getPerceptionRange(), pWeapon->range());
+        }
+        return getPerceptionRange();
     }
+
+    // `func_318fe` already scales the best held weapon's range by Perception;
+    // there is no separate `max(perception, weapon range)` step.
     return getPerceptionRange();
 }
 
 int PedInstance::getScanInterval() const {
-    if (type_ != kPedTypeAgent) {
-        return capability::kGuardScanInterval;
-    }
-
-    // Intelligence moves the Brain baseline toward a ceiling common to all agents
-    return applyIntelligenceToDelay(getBrainScanInterval(), capability::kScanIntervalCeiling);
+    // The original's `person_intel` sensor runs every tick (there is no
+    // per-agent scan interval). 0 means "scan on every update".
+    return 0;
 }
 
 int PedInstance::getAimingDelay() const {
@@ -1374,7 +1409,7 @@ int PedInstance::getAimingDelay() const {
     }
 
     // Adrenaline moves the Arms baseline toward a ceiling common to all agents
-    return applyAdrenalineToDelay(getArmsAimingDelay(), capability::kAimingDelayCeiling);
+    return applyAdrenalineToDelay(getArmsAimingDelay());
 }
 
 int PedInstance::getAutonomousReactionDelay() const {
@@ -1386,9 +1421,14 @@ int PedInstance::getAutonomousReactionDelay() const {
         return capability::kGuardAutonomousReactionDelay;
     }
 
-    // Intelligence moves the Brain baseline toward a ceiling common to all agents
-    return applyIntelligenceToDelay(getBrainAutonomousReactionDelay(),
-        capability::kAutonomousReactionDelayCeiling);
+    // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0): the shoot timer is
+    // `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state 0xd,
+    // WAIT_FOR_TIME). Convert to milliseconds for the port's action timers.
+    int ticks = 50 - getPersonAdrenaline(50);
+    if (ticks < 0) {
+        ticks = 0;
+    }
+    return ticks * static_cast<int>(Mission::kSimulationTickMs);
 }
 
 int PedInstance::getAutonomyTier() const {
@@ -1396,14 +1436,11 @@ int PedInstance::getAutonomyTier() const {
         return capability::kNonAgentAutonomyTier;
     }
 
-    // Intelligence moves the Brain baseline toward a ceiling common to all agents.
-    // That ceiling lies above the highest tier so that a better Brain needs less
-    // Intelligence to reach it; the result is then capped.
+    // Faithful get_person_*: Intelligence raises the Brain autonomy baseline,
+    // capped at the highest tier.
     const float baseline = getBrainAutonomyTier();
-    const float tier = std::floor(capability::compute(baseline,
-        capability::kAutonomyTierComputationCeiling, capability::floorOfLargerIsBetter(baseline),
-        intelligence_.intensity()));
-    return static_cast<int>(std::min(tier, capability::kAutonomyTierCeiling));
+    const int tier = applyIPA(static_cast<int>(baseline), intelligence_, true);
+    return std::min(tier, static_cast<int>(capability::kAutonomyTierCeiling));
 }
 
 PedInstance *PedInstance::autonomousTarget() {

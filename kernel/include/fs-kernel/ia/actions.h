@@ -314,6 +314,86 @@ protected:
 };
 
 /*!
+ * This action ports the original `fn_S_PERSON_GOTO_POINT` (0x32130): the ped
+ * steps toward a destination with the cursor primitives (`person_goto`), and
+ * hugs an obstacle when the step is blocked. The original's
+ * `decide_on_hug_direction` fallback is approximated by
+ * `quickDecideOnHugDirection`.
+ */
+class GotoPointAction : public MovementAction {
+public:
+    explicit GotoPointAction(const TilePoint &dest);
+protected:
+    void doStart(Mission *pMission, PedInstance *pPed) override;
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+private:
+    //! The destination of the walk.
+    TilePoint dest_; 
+};
+
+/*!
+ * This action ports the original `fn_S_PERSON_STAND` (0x31f60): the ped stays
+ * idle (step 0) and lets the behaviour handle reactions. It never finishes, so
+ * it can be used as a default idle action.
+ */
+class StandAction : public MovementAction {
+public:
+    StandAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * This action ports the original `fn_S_PERSON_WANDER` (0x33230): the ped walks
+ * a fixed step (0x10) along its heading, hugs a wall when the step is blocked
+ * (`quick_decide_on_hug_direction`) and turns slightly at random each tick.
+ * The platform steering is ported too: when the ped stands on a train
+ * platform tile (0x80/0x81) it turns along the platform and waits (the
+ * original `fn_S_PERSON_WAIT_FOR_TRAIN`, state 0x29, timer 0x64).
+ */
+class WanderAction : public MovementAction {
+public:
+    WanderAction();
+protected:
+    void doStart(Mission *pMission, PedInstance *pPed) override;
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+private:
+    //! Original person[0x42] timer while waiting for a train, in ticks.
+    int trainWaitTimer_;
+};
+
+/*!
+ * This action ports the original `HUG_RIGHT`/`HUG_LEFT` states (0x32930 /
+ * 0x32aa0): each tick it runs `movement::doAHug` (0x30cc0) and, when the slide
+ * is allowed, steps along the resulting heading with `personColide`. It ends
+ * when `do_a_hug` returns false.
+ */
+class HugAction : public MovementAction {
+public:
+    //! \param offset -0x40 for HUG_RIGHT, +0x40 for HUG_LEFT.
+    HugAction(int offset, const WorldPoint &dest);
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+private:
+    //! Direction offset passed to `do_a_hug`.
+    int offset_;
+    //! The destination used by `do_a_hug` (the original person[0x2e/0x30]).
+    WorldPoint dest_;
+};
+
+/*!
+ * This action ports the original `WAIT_TO_CROSS_ROAD` states (0x33b80): each
+ * tick it probes the tile one step ahead in the ped's heading with
+ * `check_for_on_coming_cars` and leaves the state once the road is clear.
+ */
+class WaitToCrossRoadAction : public MovementAction {
+public:
+    WaitToCrossRoadAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
  * A trigger is an action that ends only when one of our agent
  * enter a zone defined by a center and a radius.
  */

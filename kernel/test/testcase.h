@@ -65,6 +65,14 @@ public:
     static constexpr uint8_t kTileIdGround = 10;
     //! Id of a solid wall tile
     static constexpr uint8_t kTileIdWall = 11;
+    //! Id of a train-stop tile (walkable only when a train is present)
+    static constexpr uint8_t kTileIdTrainStop = 12;
+    //! Id of a train platform tile, North-South (raw id compared by fn_S_PERSON_WANDER)
+    static constexpr uint8_t kTileIdTrainPlatformNS = 0x80;
+    //! Id of a train platform tile, East-West
+    static constexpr uint8_t kTileIdTrainPlatformEW = 0x81;
+    //! Id of a road-curve tile
+    static constexpr uint8_t kTileIdRoadCurve = 110;
 
     MemoryTileManager();
 };
@@ -107,6 +115,12 @@ public:
     static constexpr uint32_t kTickDuration = fs_knl::Mission::kSimulationTickMs;
     //! Id of the group of the player's agents
     static constexpr uint32_t kPlayerGroupId = 1;
+    //! IPA triple loaded into enemy agents, in the original 0..255 data units
+    //! (amount, dependency, effect). Effect above dependency gives a positive
+    //! get_person_* delta, as the real level files do.
+    static constexpr uint8_t kEnemyIPAAmount = 128;
+    static constexpr uint8_t kEnemyIPADependency = 110;
+    static constexpr uint8_t kEnemyIPAEffect = 238;
 
     MissionScenario();
     ~MissionScenario();

@@ -943,9 +943,10 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
     MovementAction *pScriptAction = pPed->defaultAction();
     if (pScriptAction == NULL) {
         // When ped has no scenario, check its state : if ped is walking then
-        // add a walking action so that ped can walk the map indefinitely
+        // add the original wander state so that ped can walk the map
+        // indefinitely (fn_S_PERSON_WANDER)
         if (peopleData.state == LevelData::kPeopleStateWalking) {
-            pScriptAction = new WalkToDirectionAction();
+            pScriptAction = new WanderAction();
             pPed->addToDefaultActions(pScriptAction);
         }
     }

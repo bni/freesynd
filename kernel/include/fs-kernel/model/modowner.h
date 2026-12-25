@@ -101,6 +101,19 @@ public:
     }
 
     /*!
+     * @brief The original Legs mod bits (person[0x3c] & 0x18).
+     *
+     * The original legs bytes are 0 / 0xaaa / 0x1554 / 0x1ffe for Legs
+     * V0/V1/V2/V3, whose bits 3..4 are 0/1/2/3.
+     * @return 0, 0x08, 0x10 or 0x18.
+     */
+    int getLegsModBits() const {
+        Mod *pMod = slots_[Mod::MOD_LEGS];
+        int version = pMod == nullptr ? 0 : pMod->getVersion() + 1;
+        return version << 3;
+    }
+
+    /*!
      * @brief Returns the shot delay baseline given by the Arms mod.
      * @return The delay in milliseconds before the IPA intensity is applied
      */
@@ -146,30 +159,6 @@ public:
      */
     float getBrainAutonomyTier() const {
         return baselineFor(Mod::MOD_BRAIN, capability::kBrainAutonomyTiers);
-    }
-
-    /*!
-     * @brief Returns the baseline number of threats tracked given by the Brain mod.
-     * @return The number before the IPA intensity is applied
-     */
-    float getBrainThreatsTracked() const {
-        return baselineFor(Mod::MOD_BRAIN, capability::kBrainThreatsTracked);
-    }
-
-    /*!
-     * @brief Returns the scan interval baseline given by the Brain mod.
-     * @return The interval in milliseconds before the IPA intensity is applied
-     */
-    float getBrainScanInterval() const {
-        return baselineFor(Mod::MOD_BRAIN, capability::kBrainScanIntervals);
-    }
-
-    /*!
-     * @brief Returns the autonomous reaction delay baseline given by the Brain mod.
-     * @return The delay in milliseconds before the IPA intensity is applied
-     */
-    float getBrainAutonomousReactionDelay() const {
-        return baselineFor(Mod::MOD_BRAIN, capability::kBrainAutonomousReactionDelays);
     }
 
     /*!

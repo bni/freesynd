@@ -39,7 +39,9 @@ IPAStim::IPAStim(IPAType ipa_type, uint8_t amount, uint8_t dependency)
 holdMultiplier_(1.0f)
 {
     assert(ipa_type_ <= 3);
-    setLevels(amount, dependency);
+    // The faithful get_person_* scaling uses the effect level; a fresh level is
+    // neutral, so the effect starts equal to the dependency.
+    setLevels(amount, dependency, dependency);
 }
 
 void IPAStim::setLevels(uint8_t amount, uint8_t dependency, uint8_t effect)

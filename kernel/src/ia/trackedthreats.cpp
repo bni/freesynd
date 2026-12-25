@@ -48,10 +48,14 @@ void TrackedThreats::update(uint32_t elapsed, Mission *pMission, PedInstance *pO
     }
     removeLostThreats(pObserver);
 
-    // The scan interval is always positive
+    // A scan interval of 0 means "scan on every update" (the original
+    // person_intel sensor runs each tick).
     const uint32_t scanInterval = static_cast<uint32_t>(pObserver->getScanInterval());
     timeSinceScan_ += elapsed;
-    if (timeSinceScan_ >= scanInterval) {
+    if (scanInterval == 0) {
+        timeSinceScan_ = 0;
+        scan(pMission, pObserver);
+    } else if (timeSinceScan_ >= scanInterval) {
         // Keep the overshoot so that scans keep their rhythm whatever the frame duration
         timeSinceScan_ = (timeSinceScan_ - scanInterval) % scanInterval;
         scan(pMission, pObserver);

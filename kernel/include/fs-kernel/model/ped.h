@@ -110,6 +110,8 @@ public:
     static const uint32_t kCriminalGroupId;
     //! Maximum speed an agent has when he carries too much weight
     static const int kAgentMaxSpeedWithOverweight;
+    //! No per-agent limit on tracked threats (the original scans every person).
+    static constexpr int kUnlimitedThreatsTracked = 1000000;
     /*!
      * Type of Ped.
      */
@@ -133,6 +135,105 @@ public:
     bool isOurAgent() const { return is_our_; }
     //! Return the type of Ped
     PedType type() const { return type_; }
+    /*!
+     * @brief Port of the `i_can_walk_here` object-flag short-circuit.
+     *
+     * When true, the original bypasses the `jpt_2FDBB` dispatch and always
+     * uses `get_altitude_point1`: person[0x1c] bit 1 is set (the ped is an
+     * agent) or person[0x1d] bit 3 is set (the ped is walking to a
+     * structure, `fn_S_PERSON_GOTO_STRUCTURE`).
+     */
+    bool walkProbeUsesPoint1() const {
+        return walkToStructure_ || type_ == kPedTypeAgent;
+    }
+    //! Original person[0x1d] bit 3: set while the ped walks to a structure.
+    void setWalkToStructure(bool value) { walkToStructure_ = value; }
+
+    //! Original person[0x1e]: distance to the destination when the hug started.
+    int hugLastDist() const { return hugLastDist_; }
+    void setHugLastDist(int value) { hugLastDist_ = value; }
+    //! Original person[0x5a]: the blocked (wall) direction found by the decision.
+    uint8_t hugDir() const { return hugDir_; }
+    void setHugDir(uint8_t value) { hugDir_ = value; }
+    //! Original person[0x59]: the hug counter (4 at start).
+    uint8_t hugCounter() const { return hugCounter_; }
+    void setHugCounter(uint8_t value) { hugCounter_ = value; }
+    //! Original person[0x42]: the hug countdown timer.
+    int hugTimer() const { return hugTimer_; }
+    void setHugTimer(int value) { hugTimer_ = value; }
+
+    /*!
+     * @brief Original `get_person_*` scaling (0x30060 / 0x300c0 / 0x30120).
+     *
+     * `v` is the capability baseline; `base`/`cur` are the person's 0..255
+     * levels. Returns the signed delta the capability is moved by:
+     * `v * (cur - base) / base` when the level dropped, else
+     * `v * (cur - base) / (255 - base)`.
+     */
+    static int getPersonStat(int v, int base, int cur);
+    //! Adrenaline-scaled capability (person[0x48] base, person[0x49] current).
+    int getPersonAdrenaline(int v) const;
+    //! Intelligence-scaled capability (person[0x4c] base, person[0x4d] current).
+    int getPersonIntelligence(int v) const;
+    //! Perception-scaled capability (person[0x50] base, person[0x51] current).
+    int getPersonPerception(int v) const;
+
+    /*!
+     * @brief Faithful replacement for `capability::compute`.
+     *
+     * The original moves a capability baseline `baseValue` by the signed
+     * `get_person_*` delta: larger-is-better capabilities increase when the IPA
+     * effect is above the dependency, smaller-is-better ones (delays) decrease.
+     */
+    int applyIPA(int baseValue, const IPAStim &ipa, bool largerIsBetter) const;
+
+
+    /*!
+     * @brief Original `get_person_speed` (0x30180).
+     * @param arg The raw speed stat (the original person[0x55]).
+     * @param flags person[0x1c]; bits 1 and 12 mean the ped is an agent with
+     *     mods and takes the legs/weight path.
+     * @param legsBits `person[0x3c] & 0x18` (the legs mod bits).
+     * @param weaponsWeight `weapons_in_weight(person)`.
+     * @param adrBase,adrCur The adrenaline 0..255 levels.
+     * @return The step (the original person[0x54]).
+     */
+    static int getPersonSpeed(int arg, int flags, int legsBits,
+        int weaponsWeight, int adrBase, int adrCur);
+
+    /*!
+     * @brief Original `new_state_person` (0x30250).
+     *
+     * When the requested next state (`person[0x58]`) is zero or equal to the
+     * current state (`person[0x19]`), it picks the default from the ped's
+     * conditions: persuaded -> PERSUADED (0x1e), walking -> WANDER (0x1d),
+     * scripted -> NEXT_COMMAND (0x01), else STAND (0x00).
+     * @return The state id that becomes current.
+     */
+    int newStatePerson();
+    //! Original person[0x58]: the requested next state id.
+    void setNextStatePerson(int state) { nextStatePerson_ = state; }
+    //! Original person[0x19]: the state id currently running.
+    int currentStatePerson() const { return currentStatePerson_; }
+
+    /*!
+     * @brief Original person[0x55]: the raw speed stat used by
+     * `get_person_speed` (0x30180).
+     *
+     * The level files store 0x20 for most peds; our agents get it from their
+     * Legs mod (`init_players_people` sets 0x28/0x30/0x38/0x40 for Legs
+     * V0/V1/V2/V3).
+     */
+    void setSpeedStat(int value) { speedStat_ = value; }
+    int speedStat() const { return speedStat_; }
+
+    /*!
+     * @brief The faithful movement step (the original person[0x54]).
+     *
+     * Applies `get_person_speed` to this ped's speed stat, object flags, Legs
+     * mod bits, `weapons_in_weight` and Adrenaline levels.
+     */
+    int movementStep();
     /*!
      * @brief Tells whether this ped is a combatant, persuaded or not.
      * @return true if the ped is an agent or a guard
@@ -303,6 +404,13 @@ public:
 
     //! See ShootableMovableMapObject::doMove()
     bool doMove(uint32_t elapsed) override;
+
+    /*!
+     * @brief Moves the ped by a world-space offset, applying collision and
+     * wrapping. Used by the wander state to apply its cursor step.
+     * @return true if the offset was applied
+     */
+    bool moveByOffset(int dx, int dy) { return addOffsetToPosition(dx, dy); }
 
     uint8_t moveToDir(Mission *m, uint32_t elapsed, DirMoveType &dir_move,
         int dir = -1, int t_posx = -1, int t_posy = -1, int *dist = NULL,
@@ -499,19 +607,21 @@ public:
     float getPersuadedSpeedIntensity() const;
 
     /*!
-     * @brief Turns a weapon accuracy into the fraction of the weapon max angle used to randomize a shot.
-     * The ped's accuracy modifier is the per-type base accuracy; for agents, it is
-     * the Eyes baseline moved by the Perception intensity toward a common ceiling
-     * or toward half the baseline.
-     * @param base_acc In: the weapon accuracy. Out: the fraction, closer to 0 is more precise
+     * @brief Returns the absolute deviation applied to a shot.
+     *
+     * Original `move_weapons` (0x3a970): the spread is
+     * `15 - get_person_perception(p, 15)`. A neutral Perception level gives the
+     * full deviation (15), a full boost the minimum (0).
+     * @return The deviation in the original angle units
      */
-    void getAccuracy(double &base_acc);
+    int getAccuracyDeviation() const;
 
     /*!
-     * @brief Returns the distance at which this ped spots threats without its weapon.
-     * For agents, it is the Eyes baseline moved by the Perception intensity toward
-     * a common ceiling or toward half the baseline. Guards and other non-agent
-     * peds have a fixed value.
+     * @brief Returns the distance at which this ped spots threats.
+     * For agents, it is the Perception-scaled range of the best held shooting
+     * weapon (`get_person_perception(p, weaponRange)`, the original
+     * `func_318fe`); it is 0 when the ped holds no shooting weapon. Guards and
+     * other non-agent peds have a fixed value.
      * @return The perception range in distance units
      */
     int getPerceptionRange() const;
@@ -527,7 +637,9 @@ public:
 
     /*!
      * @brief Returns the distance up to which this ped spots threats.
-     * @return The larger of the perception range and the range of the shooting weapon in hand
+     * It is the faithful perception range (see getPerceptionRange()); the
+     * original `func_318fe` already folds the weapon range into it.
+     * @return The detection range in distance units
      */
     int getDetectionRange();
 
@@ -605,34 +717,20 @@ protected:
     int applySpeedModifier(int speed) override;
 
 private:
-    //! Init the default accuracy based on ped type
-    double getBaseAccuracyFor(PedType pedType);
     //! Recomputes the max speed as the speed baseline given by the Legs mod.
     void updateMaxSpeed();
     //! Applies the inventory weight penalty to a speed.
     float applyLoadPenalty(float speed);
     /*!
-     * @brief Moves a delay by an IPA intensity, toward a ceiling or toward twice the baseline.
-     * @param baseline The delay given by the mod, in milliseconds
-     * @param ceiling The delay common to all agents at intensity +1, in milliseconds
-     * @param intensity The IPA intensity, from -1 to +1
-     * @return The delay in milliseconds, twice the baseline at intensity -1
-     */
-    static int applyIntensityToDelay(float baseline, float ceiling, float intensity);
-    /*!
-     * @brief Moves a Reactivity delay by the Adrenaline intensity.
+     * @brief Moves a Reactivity delay by the Adrenaline level (get_person_*).
      * @param baseline The delay given by the Arms mod, in milliseconds
-     * @param ceiling The delay common to all agents at intensity +1, in milliseconds
-     * @return The delay in milliseconds, twice the baseline at intensity -1
      */
-    int applyAdrenalineToDelay(float baseline, float ceiling) const;
+    int applyAdrenalineToDelay(float baseline) const;
     /*!
-     * @brief Moves a decision delay by the Intelligence intensity.
+     * @brief Moves a decision delay by the Intelligence level (get_person_*).
      * @param baseline The delay given by the Brain mod, in milliseconds
-     * @param ceiling The delay common to all agents at intensity +1, in milliseconds
-     * @return The delay in milliseconds, twice the baseline at intensity -1
      */
-    int applyIntelligenceToDelay(float baseline, float ceiling) const;
+    int applyIntelligenceToDelay(float baseline) const;
 
     //! set animation based on current state
     void synchDrawnAnimWithActionState(void);
@@ -651,8 +749,24 @@ protected:
     //! This flag tells if this is our agent, assuming it's an agent.
     bool is_our_;
 
-    //! Accuracy modifier given by the ped type, unused for agents whose modifier comes from Eyes and Perception
-    double baseAccuracy_;
+    //! Original person[0x1d] bit 3: set while walking to a structure.
+    bool walkToStructure_;
+
+    //! Original person[0x1e]: distance to the destination when the hug started.
+    int hugLastDist_;
+    //! Original person[0x5a]: the blocked (wall) direction found by the decision.
+    uint8_t hugDir_;
+    //! Original person[0x59]: the hug counter (4 at start).
+    uint8_t hugCounter_;
+    //! Original person[0x42]: the hug countdown timer.
+    int hugTimer_;
+
+    //! Original person[0x19]: the state id currently running.
+    int currentStatePerson_;
+    //! Original person[0x58]: the requested next state id.
+    int nextStatePerson_;
+    //! Original person[0x55]: the raw speed stat.
+    int speedStat_;
 
     //! Stores the current vehicle the ped is in. Null if not in vehicle.
     Vehicle *in_vehicle_;

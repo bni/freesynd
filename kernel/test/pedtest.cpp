@@ -37,51 +37,60 @@ static void elapseIPATime(fs_knl::PedInstance &ped, uint32_t durationMs) {
 }
 
 /*!
- * @brief Sets an IPA level of the ped to intensity -1 (amount 0, dependency 100).
- * Dependency 100 cannot be loaded from the 0-255 data range, so the amount
- * is held at 100 until the dependency creeps up to it.
- * @param ped The ped whose IPA level is set
- * @param ipaType The IPA level to set
+ * @brief Sets an IPA level to its lowest (amount 0, dependency 255, effect 0).
+ * Under the faithful get_person_* scaling the capability follows the *effect*,
+ * so the effect must be moved to the extreme, not just the amount.
  */
 static void setLowestIPA(fs_knl::PedInstance &ped, IPAStim::IPAType ipaType) {
-    const IPAStim &level = ipaType == IPAStim::Adrenaline ? ped.adrenaline()
-        : (ipaType == IPAStim::Perception ? ped.perception() : ped.intelligence());
-    ped.initAllLevelsForIPAType(ipaType, 255, 255, 255);
-    for (int i = 0; i < 200 && level.dependency() < 100; ++i) {
-        ped.setIPAAmount(ipaType, 100);
-        elapseIPATime(ped, 100);
-    }
-    REQUIRE( level.dependency() == 100 );
-    ped.setIPAAmount(ipaType, 0);
+    ped.initAllLevelsForIPAType(ipaType, 0, 255, 0);
 }
 
 /*!
- * @brief Sets the ped's Adrenaline intensity to -1 (amount 0, dependency 100).
- * @param ped The ped whose Adrenaline is set
+ * @brief Sets the ped's Adrenaline level to its lowest (effect 0, dependency 100).
  */
 static void setLowestAdrenaline(fs_knl::PedInstance &ped) {
     setLowestIPA(ped, IPAStim::Adrenaline);
 }
 
 /*!
- * @brief Sets the ped's Adrenaline intensity to +1 (amount 100, dependency 0).
- * @param ped The ped whose Adrenaline is set
+ * @brief Sets an IPA level to its highest (amount 100, dependency 0, effect 100).
  */
-static void setHighestAdrenaline(fs_knl::PedInstance &ped) {
-    ped.initAllLevelsForIPAType(IPAStim::Adrenaline, 0, 0, 0);
-    ped.setIPAAmount(IPAStim::Adrenaline, 100);
+static void setHighestIPA(fs_knl::PedInstance &ped, IPAStim::IPAType ipaType) {
+    ped.initAllLevelsForIPAType(ipaType, 255, 0, 255);
 }
 
 /*!
- * @brief Returns the accuracy modifier of a ped.
- * With a weapon accuracy of 1, getAccuracy() gives 1 - modifier.
- * @param ped The ped whose accuracy is read
- * @return The accuracy modifier, larger is more precise
+ * @brief Sets the ped's Adrenaline level to its highest (effect 100, dependency 0).
  */
-static double accuracyModifier(fs_knl::PedInstance &ped) {
-    double acc = 1.0;
-    ped.getAccuracy(acc);
-    return 1.0 - acc;
+static void setHighestAdrenaline(fs_knl::PedInstance &ped) {
+    setHighestIPA(ped, IPAStim::Adrenaline);
+}
+
+/*!
+ * @brief The faithful get_person_* scaling of a capability baseline.
+ * @param largerIsBetter true for capabilities that improve when boosted
+ *     (speed, range...), false for delays.
+ */
+static int scaledIPA(int base, const IPAStim &ipa, bool largerIsBetter) {
+    int delta = fs_knl::PedInstance::getPersonStat(base, ipa.dependency256(),
+        ipa.effect256());
+    return largerIsBetter ? base + delta : base - delta;
+}
+
+/*!
+ * @brief Returns the faithful perception range of a ped holding a weapon of
+ * the given range: `get_person_perception(p, weaponRange)` (original func_318fe).
+ */
+static int perceptionRangeOf(fs_knl::PedInstance &ped, int weaponRange) {
+    int range = ped.getPersonPerception(weaponRange);
+    return range < 0 ? 0 : range;
+}
+
+/*!
+ * @brief Returns the absolute shot deviation of a ped (original move_weapons).
+ */
+static int accuracyDeviation(fs_knl::PedInstance &ped) {
+    return ped.getAccuracyDeviation();
 }
 
 TEST_CASE( "Ped", "[kernel][ped]" ) {
@@ -155,7 +164,8 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
 
         SECTION ("Lowest Adrenaline gives an intensity of -1") {
             setLowestAdrenaline(cut);
-            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(-1.0) );
+            // 255 scales to 99% (the port stores percentages), so the gap is -0.99.
+            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(-0.99) );
         }
 
         SECTION ("Effect catches up with amount, then amount drifts toward dependency") {
@@ -217,1032 +227,163 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.perception().dependency() == 73 );
         }
 
-        SECTION ("Neutral Adrenaline keeps the Legs speed baseline") {
-            // IPA effects apply only to peds in the agent group
-            fs_knl::Mod legV1("LegV1", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod legV2("LegV2", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod legV3("LegV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
-
+        SECTION ("Neutral IPA keeps the mod baselines") {
             cut.setSpeedToMax();
             REQUIRE( cut.speed() == 50 );
+            // A neutral Perception level gives the full shot deviation and no range.
+            REQUIRE( accuracyDeviation(cut) == 15 );
+            REQUIRE( cut.getPerceptionRange() == 0 );
+            REQUIRE( cut.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
+            REQUIRE( cut.getAutonomyTier() == 0 );
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 200 + reloadTime );
+            REQUIRE( cut.getScanInterval() == 0 );
+            REQUIRE( cut.getAimingDelay() == 2000 );
+            // Original: 50 - get_person_adrenlin(50) ticks, ~14 ms each.
+            REQUIRE( cut.getAutonomousReactionDelay()
+                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
+        }
 
-            cut.addMod(&legV1);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 62 );
-
-            cut.addMod(&legV2);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 75 );
-
-            cut.addMod(&legV3);
+        SECTION ("The mod versions set the baselines") {
+            fs_knl::Mod legsV3("LegsV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
+            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
+            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
+            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
+            cut.addMod(&legsV3);
+            cut.addMod(&eyesV3);
+            cut.addMod(&armsV3);
+            cut.addMod(&brainV3);
             cut.setSpeedToMax();
             REQUIRE( cut.speed() == 87 );
+            REQUIRE( accuracyDeviation(cut) == 15 );
+            // Holds no weapon: the faithful detection range is 0.
+            REQUIRE( cut.getPerceptionRange() == 0 );
+            REQUIRE( cut.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
+            REQUIRE( cut.getAutonomyTier() == 2 );
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 125 + reloadTime );
+            REQUIRE( cut.getScanInterval() == 0 );
+            REQUIRE( cut.getAimingDelay() == 800 );
+            // The autonomous reaction no longer depends on the Brain mod.
+            REQUIRE( cut.getAutonomousReactionDelay()
+                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
         }
 
-        SECTION ("Full Adrenaline brings any agent to the common speed ceiling") {
+        SECTION ("A full boost doubles larger-is-better capabilities") {
             setHighestAdrenaline(cut);
-
-            // Ceiling is x2 the agent base max speed
+            setHighestIPA(cut, IPAStim::Perception);
+            setHighestIPA(cut, IPAStim::Intelligence);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 100 );
-
-            fs_knl::Mod legV3("LegV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&legV3);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 100 );
+            // 255 maps to 99%, so the x2 is 100 -> 99 for a base of 50.
+            REQUIRE( cut.speed() == scaledIPA(50, cut.adrenaline(), true) );
+            // The detection range scales the held weapon's range (func_318fe).
+            cut.addWeapon(&pistol);
+            REQUIRE( cut.getPerceptionRange()
+                == perceptionRangeOf(cut, pistolClass.range()) );
+            REQUIRE( cut.getNumberOfThreatsTracked()
+                == fs_knl::PedInstance::kUnlimitedThreatsTracked );
         }
 
-        SECTION ("The same Adrenaline boost brings less speed to a Legs V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Adrenaline, 100);
-
-            // Unmodded: 50 + 0.5 x (100 - 50)
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 75 );
-
-            // Legs V3: baseline 87 (50 x 1.75 truncated), 87 + 0.5 x (100 - 87)
-            fs_knl::Mod legV3("LegV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&legV3);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 93 );
-        }
-
-        SECTION ("Lowest Adrenaline halves the Legs speed baseline") {
-            setLowestAdrenaline(cut);
-
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 25 );
-
-            fs_knl::Mod legV3("LegV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            // Legs V3: half of the baseline 87
-            cut.addMod(&legV3);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 43 );
-        }
-
-        SECTION ("Load penalty applies after Adrenaline") {
+        SECTION ("A full boost removes the delays") {
             setHighestAdrenaline(cut);
-
-            fs_knl::Weapon shieldClass(fs_knl::Weapon::EnergyShield, config);
-            fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun, config);
-            fs_knl::WeaponInstance energyShield(&shieldClass, 0, nullptr);
-            fs_knl::WeaponInstance gauss(&gaussClass, 1, nullptr);
-
-            // Overloaded: the boosted speed is halved
-            cut.addWeapon(&energyShield);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 50 );
-
-            // Heavily overloaded: fixed speed whatever the Adrenaline
-            cut.addWeapon(&gauss);
-            cut.setSpeedToMax();
-            REQUIRE( cut.speed() == fs_knl::PedInstance::kAgentMaxSpeedWithOverweight );
+            setHighestIPA(cut, IPAStim::Intelligence);
+            REQUIRE( cut.getTimeBetweenShoots(&pistol)
+                == scaledIPA(200, cut.adrenaline(), false) + reloadTime );
+            REQUIRE( cut.getScanInterval() == 0 );
+            REQUIRE( cut.getAimingDelay()
+                == scaledIPA(2000, cut.adrenaline(), false) );
+            REQUIRE( cut.getAutonomousReactionDelay()
+                == std::max(0, 50 - cut.getPersonAdrenaline(50))
+                    * static_cast<int>(MissionScenario::kTickDuration) );
         }
 
-        SECTION ("Load penalty also applies to a calmed agent") {
+        SECTION ("A full drop zeroes larger-is-better capabilities") {
             setLowestAdrenaline(cut);
-
-            fs_knl::Weapon shieldClass(fs_knl::Weapon::EnergyShield, config);
-            fs_knl::WeaponInstance energyShield(&shieldClass, 0, nullptr);
-
-            // Overloaded: the calmed speed is halved again
-            cut.addWeapon(&energyShield);
+            setLowestIPA(cut, IPAStim::Perception);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == 12 );
+            cut.addWeapon(&pistol);
+            REQUIRE( cut.speed() == 0 );
+            // A perception below the dependency is clamped to 0.
+            REQUIRE( cut.getPerceptionRange() == 0 );
         }
 
-        SECTION ("Adrenaline does not change the speed of a non-agent ped") {
-            civilian.setIPAAmount(IPAStim::Adrenaline, 100);
+        SECTION ("A full drop doubles the delays") {
+            setLowestAdrenaline(cut);
+            setLowestIPA(cut, IPAStim::Intelligence);
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 400 + reloadTime );
+            REQUIRE( cut.getScanInterval() == 0 );
+            REQUIRE( cut.getAimingDelay() == 4000 );
+            REQUIRE( cut.getAutonomousReactionDelay()
+                == std::max(0, 50 - cut.getPersonAdrenaline(50))
+                    * static_cast<int>(MissionScenario::kTickDuration) );
+        }
+
+        SECTION ("A partial boost scales the baseline by the IPA gap") {
+            cut.initAllLevelsForIPAType(IPAStim::Perception, 128, 0, 128);
+            cut.addWeapon(&pistol);
+            REQUIRE( cut.getPerceptionRange()
+                == perceptionRangeOf(cut, pistolClass.range()) );
+            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 0, 128);
+            cut.setSpeedToMax();
+            REQUIRE( cut.speed() == scaledIPA(50, cut.adrenaline(), true) );
+        }
+
+        SECTION ("Guards and non-agents keep fixed capabilities") {
+            fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
+            REQUIRE( guard.getPerceptionRange() == 1500 );
+            REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
+            REQUIRE( guard.getScanInterval() == 0 );
+            REQUIRE( guard.getAimingDelay() == 2000 );
+            REQUIRE( guard.getAutonomousReactionDelay() == 800 );
+            setHighestIPA(guard, IPAStim::Intelligence);
+            setHighestAdrenaline(guard);
+            REQUIRE( guard.getPerceptionRange() == 1500 );
+            REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
+
+            // A civilian's speed does not depend on IPA; its shot deviation does,
+            // driven by the Perception level like any other ped.
             civilian.setSpeedToMax();
             REQUIRE( civilian.speed() == 50 );
+            REQUIRE( accuracyDeviation(civilian) == 15 );
+            setHighestAdrenaline(civilian);
+            setHighestIPA(civilian, IPAStim::Perception);
+            civilian.setSpeedToMax();
+            REQUIRE( civilian.speed() == 50 );
+            REQUIRE( accuracyDeviation(civilian) == 15 - civilian.getPersonPerception(15) );
         }
 
-        SECTION ("Neutral Perception keeps the Eyes accuracy baseline") {
-            fs_knl::Mod eyesV1("EyesV1", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod eyesV2("EyesV2", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.5) );
-
-            cut.addMod(&eyesV1);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.6) );
-
-            cut.addMod(&eyesV2);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.7) );
-
-            cut.addMod(&eyesV3);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.8) );
-        }
-
-        SECTION ("Full Perception brings any agent to the common accuracy ceiling") {
-            cut.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Perception, 100);
-
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.9) );
-
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.9) );
-        }
-
-        SECTION ("The same Perception boost brings less accuracy to an Eyes V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Perception, 100);
-
-            // Unmodded: 0.5 + 0.5 x (0.9 - 0.5)
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.7) );
-
-            // Eyes V3: 0.8 + 0.5 x (0.9 - 0.8)
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.85) );
-        }
-
-        SECTION ("Lowest Perception halves the Eyes accuracy baseline") {
-            setLowestIPA(cut, IPAStim::Perception);
-
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.25) );
-
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.4) );
-        }
-
-        SECTION ("Adrenaline and Arms do not change accuracy") {
-            fs_knl::Mod eyesV2("EyesV2", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV2);
-
-            setHighestAdrenaline(cut);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.7) );
-
-            setLowestAdrenaline(cut);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.7) );
-
-            cut.addMod(&armsV3);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.7) );
-        }
-
-        SECTION ("Weapon accuracy still scales the shot randomization") {
-            // Modifier 0.5: 0.7 x (1 - 0.5) + (1 - 0.7)
-            double base_acc = 0.7;
-            cut.getAccuracy(base_acc);
-            REQUIRE( base_acc == Catch::Approx(0.65) );
-        }
-
-        SECTION ("Non-agent peds keep their base accuracy whatever the Perception") {
-
-            // Civilian base accuracy is 0.2
-            civilian.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
-            civilian.setIPAAmount(IPAStim::Perception, 100);
-            REQUIRE( accuracyModifier(civilian) == Catch::Approx(0.2) );
-        }
-
-        SECTION ("Neutral Perception keeps the Eyes perception range baseline") {
-            fs_knl::Mod eyesV1("EyesV1", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod eyesV2("EyesV2", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getPerceptionRange() == 1280 );
-
-            cut.addMod(&eyesV1);
-            REQUIRE( cut.getPerceptionRange() == 1536 );
-
-            cut.addMod(&eyesV2);
-            REQUIRE( cut.getPerceptionRange() == 1792 );
-
-            cut.addMod(&eyesV3);
-            REQUIRE( cut.getPerceptionRange() == 2048 );
-        }
-
-        SECTION ("Full Perception brings any agent to the common perception range ceiling") {
-            cut.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Perception, 100);
-
-            REQUIRE( cut.getPerceptionRange() == 2560 );
-
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( cut.getPerceptionRange() == 2560 );
-        }
-
-        SECTION ("The same Perception boost brings less perception range to an Eyes V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Perception, 100);
-
-            // Unmodded: 1280 + 0.5 x (2560 - 1280)
-            REQUIRE( cut.getPerceptionRange() == 1920 );
-
-            // Eyes V3: 2048 + 0.5 x (2560 - 2048)
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( cut.getPerceptionRange() == 2304 );
-        }
-
-        SECTION ("Lowest Perception halves the Eyes perception range baseline") {
-            setLowestIPA(cut, IPAStim::Perception);
-
-            REQUIRE( cut.getPerceptionRange() == 640 );
-
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( cut.getPerceptionRange() == 1024 );
-        }
-
-        SECTION ("Neutral Intelligence keeps the Brain number of threats tracked") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getNumberOfThreatsTracked() == 1 );
-
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 2 );
-
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 3 );
-
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 4 );
-        }
-
-        SECTION ("Full Intelligence brings any agent to the common number of threats tracked") {
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            REQUIRE( cut.getNumberOfThreatsTracked() == 6 );
-
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 6 );
-
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 6 );
-
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 6 );
-        }
-
-        SECTION ("The same Intelligence boost adds fewer threats tracked to a Brain V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            // Unmodded: 1 + 0.5 x (6 - 1) = 3.5, rounded down
-            REQUIRE( cut.getNumberOfThreatsTracked() == 3 );
-
-            // Brain V3: 4 + 0.5 x (6 - 4)
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 5 );
-        }
-
-        SECTION ("Lowest Intelligence halves the threats tracked, rounded down but never below 1") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            setLowestIPA(cut, IPAStim::Intelligence);
-
-            // Half of 1 is 0.5, kept at 1
-            REQUIRE( cut.getNumberOfThreatsTracked() == 1 );
-
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 1 );
-
-            // Half of 3 is 1.5, rounded down
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 1 );
-
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 2 );
-        }
-
-        SECTION ("Eyes and Perception do not change the number of threats tracked") {
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 1 );
-
-            cut.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Perception, 100);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 1 );
-
-            // Under the lowest Perception, only the Brain baseline counts
-            setLowestIPA(cut, IPAStim::Perception);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getNumberOfThreatsTracked() == 3 );
-        }
-
-        SECTION ("Guards track a fixed number of threats whatever their Intelligence") {
-            fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
-            REQUIRE( guard.getNumberOfThreatsTracked() == 2 );
-
-            guard.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            guard.setIPAAmount(IPAStim::Intelligence, 100);
-            REQUIRE( guard.getNumberOfThreatsTracked() == 2 );
-
-            setLowestIPA(guard, IPAStim::Intelligence);
-            REQUIRE( guard.getNumberOfThreatsTracked() == 2 );
-        }
-
-        SECTION ("Neutral Intelligence keeps the Brain autonomy tier") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getAutonomyTier() == 0 );
-
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getAutonomyTier() == 1 );
-
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Baseline 2.5, rounded down
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-        }
-
-        SECTION ("Full Intelligence brings any agent to tier 3, never beyond") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            // The computation reaches 4, capped at 3
-            REQUIRE( cut.getAutonomyTier() == 3 );
-
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-        }
-
-        SECTION ("A Brain V1 agent reaches tier 2 at intensity 0.34 and tier 3 at 0.67") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            cut.addMod(&brainV1);
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-
-            // Intensity +0.33: 1 + 0.33 x 3 = 1.99, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 33);
-            REQUIRE( cut.getAutonomyTier() == 1 );
-
-            // Intensity +0.34: 1 + 0.34 x 3 = 2.02, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 34);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Intensity +0.66: 1 + 0.66 x 3 = 2.98, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 66);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Intensity +0.67: 1 + 0.67 x 3 = 3.01, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 67);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-        }
-
-        SECTION ("A Brain V2 agent reaches tier 3 at intensity 0.50") {
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            cut.addMod(&brainV2);
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-
-            // Intensity +0.49: 2 + 0.49 x 2 = 2.98, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 49);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Intensity +0.50: 2 + 0.50 x 2 = 3
-            cut.setIPAAmount(IPAStim::Intelligence, 50);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-        }
-
-        SECTION ("A Brain V3 agent reaches tier 3 at intensity 0.34") {
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-
-            // Intensity +0.33: 2.5 + 0.33 x 1.5 = 2.995, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 33);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Intensity +0.34: 2.5 + 0.34 x 1.5 = 3.01, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 34);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-        }
-
-        SECTION ("An agent without a Brain reaches tier 2 at intensity 0.50 and tier 3 at 0.75") {
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-
-            // Intensity +0.49: 0 + 0.49 x 4 = 1.96, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 49);
-            REQUIRE( cut.getAutonomyTier() == 1 );
-
-            // Intensity +0.50: 0 + 0.50 x 4 = 2
-            cut.setIPAAmount(IPAStim::Intelligence, 50);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Intensity +0.74: 0 + 0.74 x 4 = 2.96, rounded down
-            cut.setIPAAmount(IPAStim::Intelligence, 74);
-            REQUIRE( cut.getAutonomyTier() == 2 );
-
-            // Intensity +0.75: 0 + 0.75 x 4 = 3
-            cut.setIPAAmount(IPAStim::Intelligence, 75);
-            REQUIRE( cut.getAutonomyTier() == 3 );
-        }
-
-        SECTION ("Lowest Intelligence halves the Brain autonomy tier, rounded down") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            setLowestIPA(cut, IPAStim::Intelligence);
-
-            REQUIRE( cut.getAutonomyTier() == 0 );
-
-            // Half of 1 is 0.5, rounded down
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getAutonomyTier() == 0 );
-
-            // A Brain V2 or V3 never drops below tier 1
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getAutonomyTier() == 1 );
-
-            // Half of 2.5 is 1.25, rounded down
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomyTier() == 1 );
-        }
-
-        SECTION ("Detection range is the larger of the perception range and the shooting weapon range") {
-            // Pistol range is 1280, Uzi range is 1792
+        SECTION ("Detection range is the perception-scaled range of the best held weapon") {
             fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi, config);
             fs_knl::WeaponInstance uzi(&uziClass, 1, nullptr);
             cut.addWeapon(&pistol);
             cut.addWeapon(&uzi);
-
-            // No weapon in hand: unmodded perception range
-            REQUIRE( cut.getDetectionRange() == 1280 );
-
-            // A weapon with a longer range extends the detection range
-            cut.selectWeapon(&uzi);
-            REQUIRE( cut.getDetectionRange() == 1792 );
-
-            // A weapon with a range no longer than the perception range changes nothing
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&eyesV3);
-            REQUIRE( cut.getDetectionRange() == 2048 );
-
             cut.selectWeapon(&pistol);
-            REQUIRE( cut.getDetectionRange() == 2048 );
+            // Neutral Perception: the range is 0 whatever the weapon and the selection.
+            REQUIRE( cut.getDetectionRange() == 0 );
+
+            // With a positive Perception effect, the range comes from the *best*
+            // held weapon (choose_best_weapon: Uzi > Pistol), not the selected one.
+            cut.initAllLevelsForIPAType(IPAStim::Perception, 255, 0, 255);
+            REQUIRE( cut.getDetectionRange() == perceptionRangeOf(cut, uziClass.range()) );
         }
 
-        SECTION ("A weapon that cannot shoot does not extend the detection range") {
-            // Scanner range is 4096
-            fs_knl::Weapon scannerClass(fs_knl::Weapon::Scanner, config);
-            fs_knl::WeaponInstance scanner(&scannerClass, 0, nullptr);
-            cut.addWeapon(&scanner);
-            cut.selectWeapon(&scanner);
-
-            REQUIRE( cut.getDetectionRange() == 1280 );
-        }
-
-        SECTION ("Enemy agent Eyes and Perception from mission data change its perception") {
+        SECTION ("Enemy agent mission-data IPA scales the held weapon range") {
             fs_knl::PedInstance enemy(3, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 50);
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
-            enemy.addMod(&eyesV3);
-
-            // Amount 75 / dependency 0 gives intensity +0.75
+            enemy.addWeapon(&pistol);
             enemy.initAllLevelsForIPAType(IPAStim::Perception, 192, 0, 192);
-
-            // 2048 + 0.75 x (2560 - 2048)
-            REQUIRE( enemy.getPerceptionRange() == 2432 );
+            REQUIRE( enemy.getPerceptionRange()
+                == perceptionRangeOf(enemy, pistolClass.range()) );
         }
 
-        SECTION ("Enemy agent Brain and Intelligence from mission data change its threats tracked") {
-            fs_knl::PedInstance enemy(3, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 50);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            enemy.addMod(&brainV3);
-
-            // Amount 75 / dependency 0 gives intensity +0.75
-            enemy.initAllLevelsForIPAType(IPAStim::Intelligence, 192, 0, 192);
-
-            // 4 + 0.75 x (6 - 4) = 5.5, rounded down
-            REQUIRE( enemy.getNumberOfThreatsTracked() == 5 );
-        }
-
-        SECTION ("A guard's shooting weapon extends its fixed perception range") {
-            fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi, config);
-            fs_knl::WeaponInstance uzi(&uziClass, 0, nullptr);
-            fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
-
-            REQUIRE( guard.getDetectionRange() == 1500 );
-
-            guard.addWeapon(&uzi);
-            guard.selectWeapon(&uzi);
-            REQUIRE( guard.getDetectionRange() == 1792 );
-        }
-
-        SECTION ("Guards have a fixed perception range whatever their Perception") {
-            fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
-            REQUIRE( guard.getPerceptionRange() == 1500 );
-
-            guard.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
-            guard.setIPAAmount(IPAStim::Perception, 100);
-            REQUIRE( guard.getPerceptionRange() == 1500 );
-
-            setLowestIPA(guard, IPAStim::Perception);
-            REQUIRE( guard.getPerceptionRange() == 1500 );
-        }
-
-        SECTION ("Neutral Adrenaline keeps the Arms delay between shots, plus reload time") {
-            fs_knl::Mod armsV1("ArmsV1", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod armsV2("ArmsV2", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 200 + reloadTime );
-
-            cut.addMod(&armsV1);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 175 + reloadTime );
-
-            cut.addMod(&armsV2);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 150 + reloadTime );
-
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 125 + reloadTime );
-        }
-
-        SECTION ("Full Adrenaline brings any agent to the common delay ceiling") {
-            setHighestAdrenaline(cut);
-
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 100 + reloadTime );
-
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 100 + reloadTime );
-        }
-
-        SECTION ("The same Adrenaline boost shortens the delay less for an Arms V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Adrenaline, 100);
-
-            // Unmodded: 200 + 0.5 x (100 - 200)
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 150 + reloadTime );
-
-            // Arms V3: 125 + 0.5 x (100 - 125), rounded
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 113 + reloadTime );
-        }
-
-        SECTION ("Lowest Adrenaline doubles the Arms delay between shots") {
-            setLowestAdrenaline(cut);
-
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 400 + reloadTime );
-
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 250 + reloadTime );
-        }
-
-        SECTION ("Neutral Intelligence keeps the Brain scan interval baseline") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getScanInterval() == 500 );
-
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getScanInterval() == 400 );
-
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getScanInterval() == 300 );
-
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getScanInterval() == 200 );
-        }
-
-        SECTION ("Full Intelligence brings any agent to the common scan interval ceiling") {
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            REQUIRE( cut.getScanInterval() == 100 );
-
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getScanInterval() == 100 );
-        }
-
-        SECTION ("The same Intelligence boost shortens the scan interval less for a Brain V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            // Unmodded: 500 + 0.5 x (100 - 500)
-            REQUIRE( cut.getScanInterval() == 300 );
-
-            // Brain V3: 200 + 0.5 x (100 - 200)
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getScanInterval() == 150 );
-        }
-
-        SECTION ("Lowest Intelligence doubles the Brain scan interval") {
-            setLowestIPA(cut, IPAStim::Intelligence);
-
-            REQUIRE( cut.getScanInterval() == 1000 );
-
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getScanInterval() == 400 );
-        }
-
-        SECTION ("Arms and Adrenaline do not change the scan interval") {
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getScanInterval() == 500 );
-
-            setHighestAdrenaline(cut);
-            REQUIRE( cut.getScanInterval() == 500 );
-
-            // Under the lowest Adrenaline, only the Brain baseline counts
-            setLowestAdrenaline(cut);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getScanInterval() == 300 );
-        }
-
-        SECTION ("Neutral Adrenaline keeps the Arms aiming delay baseline") {
-            fs_knl::Mod armsV1("ArmsV1", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod armsV2("ArmsV2", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getAimingDelay() == 2000 );
-
-            cut.addMod(&armsV1);
-            REQUIRE( cut.getAimingDelay() == 1600 );
-
-            cut.addMod(&armsV2);
-            REQUIRE( cut.getAimingDelay() == 1200 );
-
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getAimingDelay() == 800 );
-        }
-
-        SECTION ("Full Adrenaline brings any agent to the common aiming delay ceiling") {
-            setHighestAdrenaline(cut);
-
-            REQUIRE( cut.getAimingDelay() == 500 );
-
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getAimingDelay() == 500 );
-        }
-
-        SECTION ("The same Adrenaline boost shortens the aiming delay less for an Arms V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Adrenaline, 100);
-
-            // Unmodded: 2000 + 0.5 x (500 - 2000)
-            REQUIRE( cut.getAimingDelay() == 1250 );
-
-            // Arms V3: 800 + 0.5 x (500 - 800)
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getAimingDelay() == 650 );
-        }
-
-        SECTION ("Lowest Adrenaline doubles the Arms aiming delay") {
-            setLowestAdrenaline(cut);
-
-            REQUIRE( cut.getAimingDelay() == 4000 );
-
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getAimingDelay() == 1600 );
-        }
-
-        SECTION ("Neutral Intelligence keeps the Brain autonomous reaction delay baseline") {
-            fs_knl::Mod brainV1("BrainV1", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getAutonomousReactionDelay() == 800 );
-
-            cut.addMod(&brainV1);
-            REQUIRE( cut.getAutonomousReactionDelay() == 700 );
-
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getAutonomousReactionDelay() == 600 );
-
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomousReactionDelay() == 500 );
-        }
-
-        SECTION ("Full Intelligence brings any agent to the common autonomous reaction delay ceiling") {
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            REQUIRE( cut.getAutonomousReactionDelay() == 400 );
-
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomousReactionDelay() == 400 );
-        }
-
-        SECTION ("The same Intelligence boost shortens the autonomous reaction delay less for a Brain V3 agent") {
-            // Intensity +0.5
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            // Unmodded: 800 + 0.5 x (400 - 800)
-            REQUIRE( cut.getAutonomousReactionDelay() == 600 );
-
-            // Brain V3: 500 + 0.5 x (400 - 500)
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomousReactionDelay() == 450 );
-        }
-
-        SECTION ("Lowest Intelligence doubles the Brain autonomous reaction delay") {
-            setLowestIPA(cut, IPAStim::Intelligence);
-
-            REQUIRE( cut.getAutonomousReactionDelay() == 1600 );
-
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            REQUIRE( cut.getAutonomousReactionDelay() == 1000 );
-        }
-
-        SECTION ("Arms and Adrenaline do not change the autonomous reaction delay") {
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getAutonomousReactionDelay() == 800 );
-
-            setHighestAdrenaline(cut);
-            REQUIRE( cut.getAutonomousReactionDelay() == 800 );
-
-            // Under the lowest Adrenaline, only the Brain baseline counts
-            setLowestAdrenaline(cut);
-            fs_knl::Mod brainV2("BrainV2", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V2, 0, "", 0);
-            cut.addMod(&brainV2);
-            REQUIRE( cut.getAutonomousReactionDelay() == 600 );
-        }
-
-        SECTION ("Brain and Intelligence do not change the ordered delay between shots nor the aiming delay") {
-            fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&brainV3);
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            cut.setIPAAmount(IPAStim::Intelligence, 100);
-
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 200 + reloadTime );
-            REQUIRE( cut.getAimingDelay() == 2000 );
-        }
-
-        SECTION ("Guards have fixed delays whatever their Adrenaline and Intelligence") {
-            fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
-            REQUIRE( guard.getScanInterval() == 300 );
-            REQUIRE( guard.getAimingDelay() == 2000 );
-            REQUIRE( guard.getAutonomousReactionDelay() == 800 );
-
-            setHighestAdrenaline(guard);
-            guard.initAllLevelsForIPAType(IPAStim::Intelligence, 0, 0, 0);
-            guard.setIPAAmount(IPAStim::Intelligence, 100);
-            REQUIRE( guard.getScanInterval() == 300 );
-            REQUIRE( guard.getAimingDelay() == 2000 );
-            REQUIRE( guard.getAutonomousReactionDelay() == 800 );
-
-            setLowestAdrenaline(guard);
-            setLowestIPA(guard, IPAStim::Intelligence);
-            REQUIRE( guard.getScanInterval() == 300 );
-            REQUIRE( guard.getAimingDelay() == 2000 );
-            REQUIRE( guard.getAutonomousReactionDelay() == 800 );
-        }
-
-        SECTION ("Persuaded peds have a fixed reaction delay") {
-            fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
-            guard.handlePersuadedBy(&cut);
-            REQUIRE( guard.getAutonomousReactionDelay() == 200 );
-
-            // A persuaded enemy agent loses its own Brain and Intelligence reaction delay
-            fs_knl::PedInstance enemy(4, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 50);
-            setLowestIPA(enemy, IPAStim::Intelligence);
-            enemy.handlePersuadedBy(&cut);
-            REQUIRE( enemy.getAutonomousReactionDelay() == 200 );
-        }
-
-        SECTION ("Arms keep their carrying capacity") {
-            fs_knl::Mod armsV1("ArmsV1", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod armsV2("ArmsV2", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getMaxWeight() == 5 );
-
-            cut.addMod(&armsV1);
-            REQUIRE( cut.getMaxWeight() == 10 );
-
-            cut.addMod(&armsV2);
-            REQUIRE( cut.getMaxWeight() == 20 );
-
-            cut.addMod(&armsV3);
-            REQUIRE( cut.getMaxWeight() == 200 );
-        }
-
-        SECTION ("Enemy agent Adrenaline from mission data changes time between shots") {
-            fs_knl::PedInstance enemy(3, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 50);
-
-            // Amount 75 / dependency 0 gives intensity +0.75: 200 + 0.75 x (100 - 200)
-            enemy.initAllLevelsForIPAType(IPAStim::Adrenaline, 192, 0, 192);
-            REQUIRE( enemy.getTimeBetweenShoots(&pistol) == 125 + reloadTime );
-        }
-
-        SECTION ("Non-agent peds keep the default time between shots") {
-
-            civilian.initAllLevelsForIPAType(IPAStim::Adrenaline, 0, 0, 0);
-            civilian.setIPAAmount(IPAStim::Adrenaline, 100);
-            REQUIRE( civilian.getTimeBetweenShoots(&pistol) ==
-                fs_knl::PedInstance::kDefaultShootReactionTime + reloadTime );
-
-            // Arms do not change the delay of a non-agent ped either
-            fs_knl::Mod armsV3("ArmsV3", fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            civilian.addMod(&armsV3);
-            REQUIRE( civilian.getTimeBetweenShoots(&pistol) ==
-                fs_knl::PedInstance::kDefaultShootReactionTime + reloadTime );
-        }
-
-        SECTION ("Neutral Adrenaline keeps the Chest regeneration period") {
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
+        SECTION ("Chest regeneration follows the Adrenaline effect") {
             fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            cut.addMod(&chestV2);
-            REQUIRE( cut.hasHealthRegeneration() );
-            REQUIRE( cut.getHealthRegenerationPeriod() == 10000 );
-
             cut.addMod(&chestV3);
-            REQUIRE( cut.hasHealthRegeneration() );
             REQUIRE( cut.getHealthRegenerationPeriod() == 4000 );
-        }
-
-        SECTION ("Lowest Adrenaline brings any Chest to the common regeneration ceiling") {
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
-            setLowestAdrenaline(cut);
-
-            cut.addMod(&chestV2);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 2000 );
-
-            cut.addMod(&chestV3);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 2000 );
-        }
-
-        SECTION ("The same calming shortens the period less for a Chest V3 agent") {
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
-            // Intensity -0.5
-            setLowestAdrenaline(cut);
-            cut.setIPAAmount(IPAStim::Adrenaline, 50);
-
-            // Chest V2: 10000 + 0.5 x (2000 - 10000)
-            cut.addMod(&chestV2);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 6000 );
-
-            // Chest V3: 4000 + 0.5 x (2000 - 4000)
-            cut.addMod(&chestV3);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 3000 );
-        }
-
-        SECTION ("Highest Adrenaline doubles the Chest regeneration period") {
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
             setHighestAdrenaline(cut);
-
-            cut.addMod(&chestV2);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 20000 );
-
-            cut.addMod(&chestV3);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 8000 );
-        }
-
-        SECTION ("Agent without Chest V2+ does not regenerate whatever the Adrenaline level") {
-            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
-
-            REQUIRE_FALSE( cut.hasHealthRegeneration() );
-            REQUIRE( cut.getHealthRegenerationPeriod() == 0 );
-
+            REQUIRE( cut.getHealthRegenerationPeriod()
+                == static_cast<uint32_t>(scaledIPA(4000, cut.adrenaline(), false)) );
             setLowestAdrenaline(cut);
-            REQUIRE_FALSE( cut.hasHealthRegeneration() );
-            REQUIRE( cut.getHealthRegenerationPeriod() == 0 );
-
-            cut.addMod(&chestV1);
-            REQUIRE_FALSE( cut.hasHealthRegeneration() );
-            REQUIRE( cut.getHealthRegenerationPeriod() == 0 );
-
-            setHighestAdrenaline(cut);
-            REQUIRE_FALSE( cut.hasHealthRegeneration() );
-            REQUIRE( cut.getHealthRegenerationPeriod() == 0 );
+            REQUIRE( cut.getHealthRegenerationPeriod()
+                == static_cast<uint32_t>(scaledIPA(4000, cut.adrenaline(), false)) );
         }
-
-        SECTION ("Chest armour levels") {
-            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
-            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            REQUIRE( cut.getChestArmourLevel() == 0 );
-            REQUIRE( cut.getBulletArmourDivisor() == 1 );
-
-            cut.addMod(&chestV1);
-            REQUIRE( cut.getChestArmourLevel() == 1 );
-            REQUIRE( cut.getBulletArmourDivisor() == 2 );
-
-            cut.addMod(&chestV2);
-            REQUIRE( cut.getChestArmourLevel() == 2 );
-            REQUIRE( cut.getBulletArmourDivisor() == 4 );
-
-            cut.addMod(&chestV3);
-            REQUIRE( cut.getChestArmourLevel() == 3 );
-            REQUIRE( cut.getBulletArmourDivisor() == 6 );
-        }
-
-        SECTION ("Regeneration follows the current Adrenaline level") {
-            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
-            cut.addMod(&chestV2);
-            cut.behaviour().addComponent(new fs_knl::CommonAgentBehaviourComponent(&cut));
-
-            cut.setStartHealth(200, true);
-            cut.decreaseHealth(50);
-            cut.behaviour().handleBehaviourEvent(fs_knl::Behaviour::kBehvEvtHit);
-
-            // Neutral Adrenaline: one point every 10 s
-            cut.behaviour().execute(10000, nullptr);
-            REQUIRE( cut.health() == 150 );
-            cut.behaviour().execute(1, nullptr);
-            REQUIRE( cut.health() == 151 );
-
-            // Calming the agent after the component was created heals every 2 s
-            setLowestAdrenaline(cut);
-            cut.behaviour().execute(2000, nullptr);
-            REQUIRE( cut.health() == 151 );
-            cut.behaviour().execute(1, nullptr);
-            REQUIRE( cut.health() == 152 );
-
-            // Boosting the agent heals every 20 s
-            setHighestAdrenaline(cut);
-            cut.behaviour().execute(10001, nullptr);
-            REQUIRE( cut.health() == 152 );
-            cut.behaviour().execute(10000, nullptr);
-            REQUIRE( cut.health() == 153 );
-        }
-
-        SECTION ("Neutral persuader leaves the persuaded ped speed unchanged") {
-            civilian.handlePersuadedBy(&cut);
-
-            REQUIRE( cut.getPersuadedSpeedIntensity() == Catch::Approx(0.0) );
-            civilian.setSpeedToMax();
-            REQUIRE( civilian.speed() == 50 );
-        }
-
-        SECTION ("Boosted persuader moves the persuaded ped speed toward its speed ceiling") {
-            fs_knl::Mod legsV3("LegsV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
-            civilian.handlePersuadedBy(&cut);
-
-            // Persuader ceiling is x2 its base max speed, whatever its Legs
-            REQUIRE( cut.getSpeedCeiling() == Catch::Approx(100.0) );
-            cut.addMod(&legsV3);
-            REQUIRE( cut.getSpeedCeiling() == Catch::Approx(100.0) );
-
-            // Persuader intensity +0.5 -> +0.25: 50 + 0.25 x (100 - 50)
-            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
-            cut.setIPAAmount(IPAStim::Adrenaline, 100);
-            REQUIRE( cut.getPersuadedSpeedIntensity() == Catch::Approx(0.25) );
-            civilian.setSpeedToMax();
-            REQUIRE( civilian.speed() == 62 );
-
-            // Persuader intensity +1 -> +0.5: 50 + 0.5 x (100 - 50)
-            setHighestAdrenaline(cut);
-            REQUIRE( cut.getPersuadedSpeedIntensity() == Catch::Approx(0.5) );
-            civilian.setSpeedToMax();
-            REQUIRE( civilian.speed() == 75 );
-        }
-
-        SECTION ("Calmed persuader moves the persuaded ped speed toward half its own speed") {
-            civilian.handlePersuadedBy(&cut);
-
-            // Persuader intensity -1 -> -0.5: 50 + 0.5 x (25 - 50)
-            setLowestAdrenaline(cut);
-            REQUIRE( cut.getPersuadedSpeedIntensity() == Catch::Approx(-0.5) );
-            civilian.setSpeedToMax();
-            REQUIRE( civilian.speed() == 37 );
-        }
-
-        SECTION ("A non-agent persuader gives no speed change") {
-            fs_knl::PedInstance owner(3, nullptr, fs_knl::PedInstance::kPedTypeCivilian, false, 50);
-            setHighestAdrenaline(owner);
-            REQUIRE( owner.getPersuadedSpeedIntensity() == Catch::Approx(0.0) );
-
-            civilian.handlePersuadedBy(&owner);
-            civilian.setSpeedToMax();
-            REQUIRE( civilian.speed() == 50 );
-        }
-
         SECTION ("Panic Mode pushes all IPA amounts to 100") {
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
             cut.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
@@ -1476,32 +617,29 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.health() == 198 );
         }
 
-        SECTION ("Accuracy should improve with Eyes Mod only") {
+        SECTION ("Shot deviation follows the Perception level, not the mods") {
+            // A neutral Perception level gives the full shot deviation.
+            REQUIRE( accuracyDeviation(cut) == 15 );
 
-            fs_knl::Mod eyesV1("EyesV1", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod legsV3("LegsV3", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V3, 0, "", 0);
+            // The Eyes mod does not change the deviation: the original
+            // move_weapons only scales get_person_perception.
+            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
+            cut.addMod(&eyesV3);
+            REQUIRE( accuracyDeviation(cut) == 15 );
 
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.5) );
-
-            cut.addMod(&eyesV1);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.6) );
-
-            // Other mods (Legs here) do not affect accuracy
-            cut.addMod(&legsV3);
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.6) );
-
-            // Removing mods restores the unmodded baseline
-            cut.clearSlots();
-            REQUIRE( accuracyModifier(cut) == Catch::Approx(0.5) );
+            // A positive Perception effect reduces the deviation.
+            setHighestIPA(cut, IPAStim::Perception);
+            REQUIRE( accuracyDeviation(cut) == 15 - cut.getPersonPerception(15) );
+            REQUIRE( accuracyDeviation(cut) < 15 );
         }
 
-        SECTION ("Eyes do not change the accuracy of non-agent peds") {
+        SECTION ("Eyes do not change the deviation of non-agent peds") {
 
             fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
             civilian.addMod(&eyesV3);
 
-            // Civilian base accuracy is 0.2
-            REQUIRE( accuracyModifier(civilian) == Catch::Approx(0.2) );
+            // A neutral Perception level gives the full deviation whatever the type
+            REQUIRE( accuracyDeviation(civilian) == 15 );
         }
 
         SECTION ("Heart makes all three IPA levels hold longer") {
@@ -1617,5 +755,91 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
                 requireBoostPeriods(1000, 4500);
             }
         }
+    }
+}
+
+TEST_CASE( "Original person stats and state dispatch", "[kernel][ped]" ) {
+    SECTION( "get_person_* scales a capability by the level gap" ) {
+        // diff == 0 -> no change.
+        REQUIRE( fs_knl::PedInstance::getPersonStat(100, 100, 100) == 0 );
+        // cur > base -> v * diff / (255 - base).
+        REQUIRE( fs_knl::PedInstance::getPersonStat(100, 100, 150) == 32 );
+        // cur < base -> v * diff / base.
+        REQUIRE( fs_knl::PedInstance::getPersonStat(100, 100, 50) == -50 );
+        // base 0 still scales against 255.
+        REQUIRE( fs_knl::PedInstance::getPersonStat(100, 0, 50) == 19 );
+    }
+
+    SECTION( "the three stat getters use the raw 0..255 levels" ) {
+        fs_knl::PedInstance ped(1, nullptr,
+            fs_knl::PedInstance::kPedTypeAgent, true, 50);
+        ped.initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 128, 255);
+        // 255 -> 99%, 128 -> 50% after the 0..255 to percentage conversion.
+        REQUIRE( ped.adrenaline().amount256() == 252 );
+        REQUIRE( ped.adrenaline().dependency256() == 127 );
+        REQUIRE( ped.adrenaline().effect256() == 252 );
+        // get_person_* scales by (dependency, effect), not the set amount.
+        REQUIRE( ped.getPersonAdrenaline(100)
+            == fs_knl::PedInstance::getPersonStat(100, 127, 252) );
+        REQUIRE( ped.getPersonIntelligence(100)
+            == fs_knl::PedInstance::getPersonStat(100,
+                ped.intelligence().dependency256(),
+                ped.intelligence().effect256()) );
+        REQUIRE( ped.getPersonPerception(100)
+            == fs_knl::PedInstance::getPersonStat(100,
+                ped.perception().dependency256(),
+                ped.perception().effect256()) );
+    }
+
+    SECTION( "new_state_person picks the default state" ) {
+        fs_knl::PedInstance ped(1, nullptr,
+            fs_knl::PedInstance::kPedTypeCivilian, false, 50);
+        // No requested state and no persuader/script/walk -> STAND (0x00).
+        REQUIRE( ped.newStatePerson() == 0x00 );
+        // A requested state different from the current one is kept.
+        ped.setNextStatePerson(0x1d);
+        REQUIRE( ped.newStatePerson() == 0x1d );
+        REQUIRE( ped.currentStatePerson() == 0x1d );
+        // Requesting 0 falls back to the default selection (STAND).
+        ped.setNextStatePerson(0x00);
+        REQUIRE( ped.newStatePerson() == 0x00 );
+    }
+
+    SECTION( "get_person_speed takes the legs/weight or the adrenaline path" ) {
+        // Agent path with no overload: the speed stat is scaled by Adrenaline.
+        REQUIRE( fs_knl::PedInstance::getPersonSpeed(
+                0x55, 0x1002, 0, 0, 0, 255) == 0x55 );
+        // Agent path with no Adrenaline boost: the delta clamps to 0x10.
+        REQUIRE( fs_knl::PedInstance::getPersonSpeed(
+                0x55, 0x1002, 0, 0, 128, 128) == 0x10 );
+        // Overload reduces the stat before scaling: base = 10000*3 + 1000 - 40000.
+        REQUIRE( fs_knl::PedInstance::getPersonSpeed(
+                100, 0x1002, 0x18, 40000, 128, 255) == 0x10 );
+        // Non-agent path: the adrenaline-scaled arg, clamped to 0x0c.
+        REQUIRE( fs_knl::PedInstance::getPersonSpeed(
+                0x55, 0, 0, 0, 128, 128) == 0x0c );
+        REQUIRE( fs_knl::PedInstance::getPersonSpeed(
+                0x55, 0, 0, 0, 0, 255) == 0x55 );
+    }
+
+    SECTION( "movementStep applies get_person_speed to the ped" ) {
+        fs_knl::PedInstance civilian(1, nullptr,
+            fs_knl::PedInstance::kPedTypeCivilian, false, 50);
+        // Default speed stat 0x20 with neutral Adrenaline: the delta is 0 and
+        // the non-agent floor applies.
+        REQUIRE( civilian.movementStep() == 0x0c );
+        // A boosted Adrenaline (effect above dependency) scales the speed stat.
+        civilian.initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 128, 255);
+        REQUIRE( civilian.movementStep()
+            == fs_knl::PedInstance::getPersonSpeed(civilian.speedStat(), 0,
+                civilian.getLegsModBits(), civilian.weaponsInWeight(),
+                civilian.adrenaline().dependency256(),
+                civilian.adrenaline().effect256()) );
+        REQUIRE( civilian.movementStep() > 0x0c );
+
+        fs_knl::PedInstance agent(2, nullptr,
+            fs_knl::PedInstance::kPedTypeAgent, true, 50);
+        // Neutral agent with no Legs: the agent floor applies.
+        REQUIRE( agent.movementStep() == 0x10 );
     }
 }

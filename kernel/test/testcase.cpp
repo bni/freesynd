@@ -178,8 +178,15 @@ MemoryTileManager::MemoryTileManager() : fs_eng::TileManager() {
     tiles_[kTileIdGround] = new fs_eng::Tile(kTileIdGround, false, fs_eng::Tile::kGround, {0, 0});
     // Solid wall tile
     tiles_[kTileIdWall] = new fs_eng::Tile(kTileIdWall, false, fs_eng::Tile::kWall, {0, 0});
+    // Train-stop tile
+    tiles_[kTileIdTrainStop] = new fs_eng::Tile(kTileIdTrainStop, false, fs_eng::Tile::kTrainStop, {0, 0});
+    // Train platform tiles (the raw id is what fn_S_PERSON_WANDER compares)
+    tiles_[kTileIdTrainPlatformNS] = new fs_eng::Tile(kTileIdTrainPlatformNS, false, fs_eng::Tile::kGround, {0, 0});
+    tiles_[kTileIdTrainPlatformEW] = new fs_eng::Tile(kTileIdTrainPlatformEW, false, fs_eng::Tile::kGround, {0, 0});
     // Road tile (kRoadNtoS id, kRoadSideEW type — isRoad() == true)
     tiles_[106] = new fs_eng::Tile(106, false, fs_eng::Tile::kRoadSideEW,  {0, 0});
+    // Road curve tile (isRoad() == true)
+    tiles_[kTileIdRoadCurve] = new fs_eng::Tile(kTileIdRoadCurve, false, fs_eng::Tile::kRoadCurve, {0, 0});
     // Pedestrian crossing tiles (kRoadPedCross type — isRoad() and isPedCrossing() both true)
     tiles_[225] = new fs_eng::Tile(225, false, fs_eng::Tile::kRoadPedCross, {0, 0});
     tiles_[226] = new fs_eng::Tile(226, false, fs_eng::Tile::kRoadPedCross, {0, 0});
@@ -282,6 +289,12 @@ fs_knl::PedInstance *MissionScenario::createPed(fs_knl::PedInstance::PedType typ
     pPed->goToState(fs_knl::kPedActionStateStanding, true);
     pPed->setSize(32, 32, 256);
     pPed->setPosition(fs_knl::TilePoint(tx, ty, kWalkLevel));
+    // Faithful detection needs a non-neutral Perception level: the original
+    // get_person_perception scales the held weapon's range by the IPA effect.
+    // Adrenaline and Intelligence stay neutral so the "no drug" timing and
+    // reaction tests keep their baseline.
+    pPed->initAllLevelsForIPAType(IPAStim::Perception,
+        kEnemyIPAAmount, kEnemyIPADependency, kEnemyIPAEffect);
     mission_.addPed(pPed);
     return pPed;
 }

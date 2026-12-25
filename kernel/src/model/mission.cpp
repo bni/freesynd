@@ -38,6 +38,7 @@
 #include "fs-kernel/model/shot.h"
 #include "fs-kernel/model/objectivedesc.h"
 #include "fs-kernel/model/vehicle.h"
+#include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/squad.h"
 
 namespace fs_knl {
@@ -2846,6 +2847,53 @@ int Mission::getTileIndex(const TilePoint &point) const {
  */
 bool Mission::isTileReachable(int tileIndex) const {
     return (mdpoints_[tileIndex].flags & kWalkable) == kWalkable;
+}
+
+bool Mission::isWalkableAt(const WorldPoint &pos, const WorldPoint &objectPos,
+        bool forcePoint1) const {
+    // Faithful port of `i_can_walk_here` (0x2fd20): the ground altitude is
+    // found by the original road/height probes and must be within 0x20 of z.
+    if (p_map_ == nullptr) {
+        return false;
+    }
+    int tx = pos.x / 256;
+    int ty = pos.y / 256;
+    int tz = pos.z / 128;
+    if (tx < 0 || ty < 0 || tz < 0
+            || tx >= mmax_x_ || ty >= mmax_y_ || tz >= mmax_z_) {
+        return false;
+    }
+    return movement::canWalkHere(this, pos.x, pos.y, pos.z, objectPos,
+        forcePoint1);
+}
+
+bool Mission::isWalkableAt(const WorldPoint &pos, bool forcePoint1) const {
+    return isWalkableAt(pos, pos, forcePoint1);
+}
+
+bool Mission::hasTrainAtTile(int tx, int ty) const {
+    // Original kTrainStop handler (0x12520 / 0x12720): the MapWho bucket for
+    // the tile is scanned for a vehicle (thing type 2) whose sub-type is a
+    // train head/body, 5/6 (head, normal/damaged) or 9/10 (body).
+    for (size_t i = 0; i < vehicles_.size(); ++i) {
+        Vehicle *pVehicle = vehicles_[i];
+        if (pVehicle == nullptr) {
+            continue;
+        }
+        switch (pVehicle->getType()) {
+            case 0x05:  // Vehicle::kVehicleTypeTrainHead
+            case 0x06:  // damaged train head
+            case 0x09:  // Vehicle::kVehicleTypeTrainBody
+            case 0x0a:  // damaged train body
+                if (pVehicle->tileX() == tx && pVehicle->tileY() == ty) {
+                    return true;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    return false;
 }
 
 }

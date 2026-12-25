@@ -1,0 +1,563 @@
+/*
+ *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *
+ *   Copyright (C) 2026  FreeSynd contributors
+ *
+ *   This program is free software: you can redistribute it and/or
+ *  modify it under the terms of the GNU General Public License as
+ *  published by the Free Software Foundation, either version 3 of
+ *  the License, or (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *   You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "fs-kernel/model/movement.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#include "fs-kernel/model/mission.h"
+#include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/trig.h"
+#include "fs-kernel/model/vehicle.h"
+
+namespace fs_knl {
+namespace movement {
+
+int getDist(int dx, int dy) {
+    return std::max(std::abs(dx), std::abs(dy));
+}
+
+int getRDist(int dx, int dy) {
+    // Original getrdist (0x17510): integer floor(sqrt(dx^2 + dy^2)).
+    long long s = static_cast<long long>(dx) * dx
+        + static_cast<long long>(dy) * dy;
+    if (s <= 0) {
+        return 0;
+    }
+    long long r = static_cast<long long>(std::sqrt(static_cast<double>(s)));
+    while ((r + 1) * (r + 1) <= s) {
+        ++r;
+    }
+    while (r * r > s) {
+        --r;
+    }
+    return static_cast<int>(r);
+}
+
+int getAngle(int dx, int dy) {
+    return trig::arctan(static_cast<int16_t>(dx), static_cast<int16_t>(dy));
+}
+
+void gotoAngle(WorldPoint &cursor, int step, uint8_t angle) {
+    // The original keeps the cursor in 16-bit words; the products fit an int.
+    cursor.x += (trig::sin8(angle) * step) >> 8;
+    cursor.y += (trig::cos8(angle) * step) >> 8;
+}
+
+void gotoZAngle(WorldPoint &cursor, int step, uint8_t angle, uint8_t zangle) {
+    gotoAngle(cursor, step, angle);
+    cursor.z += (trig::sin8(zangle) * step) >> 8;
+}
+
+int gotoPoint(WorldPoint &cursor, int step, int dx, int dy) {
+    if (step * step <= dx * dx + dy * dy) {
+        int angle = trig::arctan(static_cast<int16_t>(dx), static_cast<int16_t>(dy));
+        gotoAngle(cursor, step, static_cast<uint8_t>(angle));
+        return angle;
+    }
+    cursor.x += dx;
+    cursor.y += dy;
+    return -1;
+}
+
+bool canWalkInDirection(Mission *pMission, const WorldPoint &pos, int step,
+        uint8_t angle, bool forcePoint1) {
+    if (pMission == nullptr) {
+        return false;
+    }
+    WorldPoint target = pos;
+    target.x += (trig::sin8(angle) * step) >> 8;
+    target.y += (trig::cos8(angle) * step) >> 8;
+    return pMission->isWalkableAt(target, pos, forcePoint1);
+}
+
+int checkPoint1(int x, int y, int z, int type, const Mission *pMission) {
+    // Original check_point1 (0x12400). The `z > 0x600` guard and the
+    // `data_55358` + `h_col` lookup are done by the caller via `type`. `base`
+    // is z with the sub-tile offset cleared; the handlers add a surface offset.
+    if (static_cast<int16_t>(z) > 0x600) {
+        return 0;
+    }
+    const int base = z & 0xff80;
+    switch (type) {
+        case 0x00:  // kNone: no ground
+            return 0;
+        case 0x01:  // kSlopeSN
+            return base + ((~y & 0xff) >> 1);
+        case 0x02:  // kSlopeNS
+            return base + ((y & 0xff) >> 1);
+        case 0x03:  // kSlopeEW
+            return base + ((x & 0xff) >> 1);
+        case 0x04:  // kSlopeWE
+            return base + ((~x & 0xff) >> 1);
+        case 0x0c:  // kHandrailLight
+            return (z & ~0xff) + (z & 0x80) + 0x1000;
+        case 0x10:  // kTrainStop (func_12520): a surface only under a train
+            return (pMission != nullptr
+                    && pMission->hasTrainAtTile(x / 256, y / 256))
+                ? ((z & ~0xff) + (z & 0x80) + 0x80)
+                : 0;
+        default:  // flat ground / road / wall types (func_12571)
+            return (z & ~0xff) + (z & 0x80) + 0x80;
+    }
+}
+
+int checkPoint2(int x, int y, int z, int type, const Mission *pMission) {
+    // Original check_point2 (0x125f0). Same slopes as check_point1; the flat
+    // handler (func_126a7) is +0x100 for types 6..9, 11 and 15 instead of
+    // +0x80 (type 12 stays +0x1000, the rest stay +0x80).
+    if (static_cast<int16_t>(z) > 0x600) {
+        return 0;
+    }
+    const int base = z & 0xff80;
+    switch (type) {
+        case 0x00:  // kNone: no ground
+            return 0;
+        case 0x01:  // kSlopeSN
+            return base + ((~y & 0xff) >> 1);
+        case 0x02:  // kSlopeNS
+            return base + ((y & 0xff) >> 1);
+        case 0x03:  // kSlopeEW
+            return base + ((x & 0xff) >> 1);
+        case 0x04:  // kSlopeWE
+            return base + ((~x & 0xff) >> 1);
+        case 0x06:  // kRoadSideEW
+        case 0x07:  // kRoadSideWE
+        case 0x08:  // kRoadSideSN
+        case 0x09:  // kRoadSideNS
+        case 0x0b:  // kRoadCurve
+        case 0x0f:  // kRoadMark (func_126a7)
+            return (z & ~0xff) + (z & 0x80) + 0x100;
+        case 0x0c:  // kHandrailLight (func_1270f)
+            return (z & ~0xff) + (z & 0x80) + 0x1000;
+        case 0x10:  // kTrainStop (func_12720): +0x80 under a train, else 0
+            return (pMission != nullptr
+                    && pMission->hasTrainAtTile(x / 256, y / 256))
+                ? ((z & ~0xff) + (z & 0x80) + 0x80)
+                : 0;
+        default:  // kGround / kWall / kRoof / kRoadPedCross / (func_12773)
+            return (z & ~0xff) + (z & 0x80) + 0x80;
+    }
+}
+
+/*!
+ * Original `h_col[data_55358[...]]`: the column type at the world point
+ * (x, y, z). The port derives it from the mission map, which holds the same
+ * tile numbers (`Tile::EType` == the original h_col value). The original
+ * truncates to the tile column (x / 256, y / 256, z / 128).
+ */
+static int tileTypeAt(const Mission *pMission, int x, int y, int z) {
+    if (pMission == nullptr) {
+        return 0;
+    }
+    Map *pMap = pMission->map();
+    if (pMap == nullptr) {
+        return 0;
+    }
+    int tx = x / 256;
+    int ty = y / 256;
+    int tz = z / 128;
+    if (tx < 0 || ty < 0 || tz < 0
+            || tx >= pMap->maxTx() || ty >= pMap->maxTy()
+            || tz >= pMap->maxTz()) {
+        return 0;
+    }
+    fs_eng::Tile *pTile = pMap->getTileAt(tx, ty, tz);
+    return pTile == nullptr ? 0 : static_cast<int>(pTile->type());
+}
+
+/*!
+ * The raw tile number at the world point (x, y, z) (the original `data_55358`
+ * column byte). Unlike `tileTypeAt`, this is the tile *id* the original
+ * compares against 0x80/0x81 in `fn_S_PERSON_WANDER`.
+ */
+static int tileIdAt(const Mission *pMission, int x, int y, int z) {
+    if (pMission == nullptr) {
+        return 0;
+    }
+    Map *pMap = pMission->map();
+    if (pMap == nullptr) {
+        return 0;
+    }
+    int tx = x / 256;
+    int ty = y / 256;
+    int tz = z / 128;
+    if (tx < 0 || ty < 0 || tz < 0
+            || tx >= pMap->maxTx() || ty >= pMap->maxTy()
+            || tz >= pMap->maxTz()) {
+        return 0;
+    }
+    return pMap->getTileIdAt(tx, ty, tz);
+}
+
+int getAltitudePoint1(const Mission *pMission, int x, int y, int z) {
+    // Original get_altitude_point1 (0x122d0): probe z+0x7f, then z-1, then
+    // z-0x81; return the first non-zero check_point1 result. When the third
+    // probe falls below zero, return the sub-tile bit (z - 0x80) & 0x80.
+    int probe = static_cast<int16_t>(z + 0x7f);
+    int altitude = checkPoint1(x, y, probe,
+        tileTypeAt(pMission, x, y, probe), pMission);
+    if ((altitude & 0xffff) != 0) {
+        return altitude;
+    }
+    probe = static_cast<int16_t>(probe - 0x80);
+    altitude = checkPoint1(x, y, probe,
+        tileTypeAt(pMission, x, y, probe), pMission);
+    if ((altitude & 0xffff) != 0) {
+        return altitude;
+    }
+    probe = static_cast<int16_t>(probe - 0x80);
+    if (static_cast<int16_t>(probe) < 0) {
+        return (probe + 1) & 0x80;
+    }
+    altitude = checkPoint1(x, y, probe,
+        tileTypeAt(pMission, x, y, probe), pMission);
+    if ((altitude & 0xffff) != 0) {
+        return altitude;
+    }
+    return probe & 0x80;
+}
+
+int getAltitudePoint2(const Mission *pMission, int x, int y, int z) {
+    // Original get_altitude_point2 (0x12340): same probes as point1, using
+    // check_point2.
+    int probe = static_cast<int16_t>(z + 0x7f);
+    int altitude = checkPoint2(x, y, probe,
+        tileTypeAt(pMission, x, y, probe), pMission);
+    if ((altitude & 0xffff) != 0) {
+        return altitude;
+    }
+    probe = static_cast<int16_t>(probe - 0x80);
+    altitude = checkPoint2(x, y, probe,
+        tileTypeAt(pMission, x, y, probe), pMission);
+    if ((altitude & 0xffff) != 0) {
+        return altitude;
+    }
+    probe = static_cast<int16_t>(probe - 0x80);
+    if (static_cast<int16_t>(probe) < 0) {
+        return (probe + 1) & 0x80;
+    }
+    altitude = checkPoint2(x, y, probe,
+        tileTypeAt(pMission, x, y, probe), pMission);
+    if ((altitude & 0xffff) != 0) {
+        return altitude;
+    }
+    return probe & 0x80;
+}
+
+int getAltitude(const Mission *pMission, int x, int y, int z, int objectType,
+        bool forcePoint1) {
+    // Original i_can_walk_here tests the object flags first: when set, it
+    // always takes get_altitude_point1 (jump_2fdc8) and skips jpt_2FDBB.
+    if (forcePoint1) {
+        return getAltitudePoint1(pMission, x, y, z);
+    }
+    // Original jpt_2FDBB: types {0,6,7,8,9,11,15} take get_altitude_point1.
+    switch (objectType) {
+        case 0x00:
+        case 0x06:
+        case 0x07:
+        case 0x08:
+        case 0x09:
+        case 0x0b:
+        case 0x0f:
+            return getAltitudePoint1(pMission, x, y, z);
+        default:
+            return getAltitudePoint2(pMission, x, y, z);
+    }
+}
+
+bool canWalkHere(const Mission *pMission, int x, int y, int z,
+        const WorldPoint &objectPos, bool forcePoint1, int *outDelta) {
+    // Original i_can_walk_here (0x2fd20): the object's own column type (at
+    // z - 1, as the original decrements the object z before the lookup) picks
+    // the point variant; the point is walkable when the found altitude is
+    // within 0x20 of z. `data_5e128` stores altitude - z for person_colide.
+    int objectType = tileTypeAt(pMission, objectPos.x, objectPos.y,
+        objectPos.z - 1);
+    int altitude = getAltitude(pMission, x, y, z, objectType, forcePoint1);
+    int diff = altitude - z;
+    if (outDelta != nullptr) {
+        *outDelta = diff;
+    }
+    return diff >= -0x20 && diff <= 0x20;
+}
+
+bool canWalkHere(const Mission *pMission, int x, int y, int z,
+        bool forcePoint1, int *outDelta) {
+    WorldPoint objectPos;
+    objectPos.x = x;
+    objectPos.y = y;
+    objectPos.z = z;
+    return canWalkHere(pMission, x, y, z, objectPos, forcePoint1, outDelta);
+}
+
+void wrapMapWhoPosition(int &x, int &y) {
+    // Original move_mapwho (0x29530): wrap the position when its tile is
+    // outside [1, 0x7e] on x or [1, 0x5e] on y.
+    int tx = x >> 8;
+    int ty = y >> 8;
+    if (tx < 0x1) {
+        x = 0x7e00;
+    }
+    if (ty < 0x1) {
+        y = 0x5e00;
+    }
+    if (tx >= 0x7f) {
+        x = 0x200;
+    }
+    if (ty >= 0x5f) {
+        y = 0x200;
+    }
+}
+
+bool steerWanderOnPlatform(const Mission *pMission, const WorldPoint &pos,
+        uint8_t &heading) {
+    // Original fn_S_PERSON_WANDER (0x33230): look up the raw column byte at
+    // the ped's tile (level (z - 1) / 128) and steer on train platforms.
+    int tile = tileIdAt(pMission, pos.x, pos.y, pos.z - 1);
+    if (tile == 0x80) {  // Train platform, North-South
+        if (heading >= 0x80) {
+            heading = 0xc0;
+            return true;
+        }
+    } else if (tile == 0x81) {  // Train platform, East-West
+        if (heading >= 0x40 && heading <= 0xc0) {
+            heading = 0x80;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool doAHug(const Mission *pMission, PedInstance *pPed, int step, int offset,
+        const WorldPoint &dest) {
+    // Original do_a_hug (0x30cc0).
+    if (pPed == nullptr) {
+        return false;
+    }
+    WorldPoint pos(pPed->position());
+    bool forcePoint1 = pPed->walkProbeUsesPoint1();
+    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    uint8_t candidate = static_cast<uint8_t>(heading + offset);
+    int count = 0;
+    while (count < 4) {
+        WorldPoint target = pos;
+        target.x += (trig::sin8(candidate) * step) >> 8;
+        target.y += (trig::cos8(candidate) * step) >> 8;
+        if (canWalkHere(pMission, target.x, target.y, target.z, pos,
+                forcePoint1)) {
+            break;
+        }
+        candidate = static_cast<uint8_t>(candidate - offset);
+        ++count;
+    }
+
+    // The original returns 0 unless the destination got closer or the found
+    // direction matches the recorded hug/wall direction.
+    int rdist = getRDist(dest.x - pos.x, dest.y - pos.y);
+    uint8_t hugDir = pPed->hugDir();
+    bool allow = true;
+    if (rdist < pPed->hugLastDist()) {
+        uint8_t a = static_cast<uint8_t>(hugDir - offset);
+        if (a == candidate) {
+            allow = true;
+        } else if (static_cast<uint8_t>(hugDir + 0x80) != candidate) {
+            allow = false;
+        }
+    }
+    if (!allow) {
+        return false;
+    }
+
+    // The original decrements the timer and bails out at 0, then requires a
+    // non-zero hug counter.
+    int timer = pPed->hugTimer() - 1;
+    pPed->setHugTimer(timer);
+    if (timer == 0 || pPed->hugCounter() == 0) {
+        return false;
+    }
+
+    if (candidate != heading) {
+        pPed->setHugCounter(static_cast<uint8_t>(pPed->hugCounter() - 1));
+    } else {
+        pPed->setHugCounter(4);
+    }
+    pPed->setDirection(candidate);
+    return true;
+}
+
+bool thereIsARoadHere(const Mission *pMission, int x, int y, int z) {
+    // Original there_is_a_road_here (0x36870).
+    int type = tileTypeAt(pMission, x, y, z);
+    return (type >= 0x06 && type <= 0x09) || type == 0x0b;
+}
+
+namespace {
+
+/*!
+ * One lane scan of `check_for_on_coming_cars`. `start` is the first cell
+ * offset (in 256-unit tiles) and `dx`/`dy` the step; the original scans six
+ * cells. `dir` is the vehicle heading that counts as coming.
+ */
+bool checkLane(const Mission *pMission, int x, int y, int z, int start, int dx,
+        int dy, uint8_t dir) {
+    for (int k = 0; k < 6; ++k) {
+        int cx = x + (start + k) * dx;
+        int cy = y + (start + k) * dy;
+        for (size_t i = 0; i < pMission->numVehicles(); ++i) {
+            Vehicle *pV = pMission->vehicle(i);
+            if (pV == nullptr) {
+                continue;
+            }
+            int vz = pV->tileZ() * 128 + pV->offZ();
+            if ((vz & 0xff00) != (z & 0xff00)) {
+                continue;
+            }
+            if (cx / 256 != pV->tileX() || cy / 256 != pV->tileY()) {
+                continue;
+            }
+            if (pV->direction() != dir) {
+                continue;
+            }
+            GenericCar *pCar = dynamic_cast<GenericCar *>(pV);
+            if (pCar == nullptr) {
+                continue;
+            }
+            PedInstance *pDriver = pCar->getDriver();
+            if (pDriver == nullptr || !pDriver->isMoving()) {
+                continue;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+bool checkForOnComingCars(const Mission *pMission, int x, int y, int z) {
+    // Original check_for_on_coming_cars (0x36730): dispatch on the road type.
+    int type = tileTypeAt(pMission, x, y, z - 1);
+    switch (type) {
+        case 0x06:  // kRoadSideEW: scan the westbound lane (x decreasing start)
+            return checkLane(pMission, x, y, z, -1, 0x100, 0, 0xc0);
+        case 0x07:  // kRoadSideWE: scan the eastbound lane
+            return checkLane(pMission, x, y, z, 0, -0x100, 0, 0x40);
+        case 0x08:  // kRoadSideSN: scan the northbound lane (y decreasing start)
+            return checkLane(pMission, x, y, z, 1, 0, -0x100, 0x00);
+        case 0x09:  // kRoadSideNS: scan the southbound lane
+            return checkLane(pMission, x, y, z, -1, 0, 0x100, 0x80);
+        case 0x0b:  // kRoadCurve: any lane
+            return checkLane(pMission, x, y, z, -1, 0x100, 0, 0xc0)
+                || checkLane(pMission, x, y, z, 0, -0x100, 0, 0x40)
+                || checkLane(pMission, x, y, z, 1, 0, -0x100, 0x00)
+                || checkLane(pMission, x, y, z, -1, 0, 0x100, 0x80);
+        default:
+            return false;
+    }
+}
+
+int personColide(const Mission *pMission, PedInstance *pPed, int x, int y,
+        int &z) {
+    // Original person_colide (0x2fc70).
+    if (pPed == nullptr) {
+        return 1;
+    }
+    int delta = 0;
+    WorldPoint objectPos(pPed->position());
+    if (!canWalkHere(pMission, x, y, z, objectPos,
+            pPed->walkProbeUsesPoint1(), &delta)) {
+        return 1;
+    }
+    z += delta;
+    wrapMapWhoPosition(x, y);
+    WorldPoint pos;
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    pPed->setPosition(pos);
+    return 0;
+}
+
+int quickDecideOnHugDirection(Mission *pMission, const WorldPoint &pos,
+        int step, uint8_t heading, uint8_t &newHeading, bool forcePoint1) {
+    // The original quantizes the heading to a multiple of 0x40, minus 0x40, and
+    // advances while the next quadrant is still walkable, stopping at the first
+    // blocked one (the wall to hug).
+    int angle = (((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40;
+    angle &= 0xff;
+    int count = 0;
+    while (count < 4 && canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(angle), forcePoint1)) {
+        angle = (angle + 0x40) & 0xff;
+        ++count;
+    }
+
+    // Only a cardinal quadrant changes the heading (original jump_3075f/3077b).
+    newHeading = heading;
+    if ((angle & 0x3f) != 0) {
+        return angle;
+    }
+    // Signed 8-bit comparison, like the original `movsbl`.
+    if (static_cast<int8_t>(angle) >= static_cast<int8_t>(heading)) {
+        newHeading = static_cast<uint8_t>(angle - 0x40);
+        return 0x0f;
+    }
+    newHeading = static_cast<uint8_t>(angle + 0x40);
+    return 0x0e;
+}
+
+int quickDecideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
+        int timerArg, const WorldPoint &dest, uint8_t &newHeading) {
+    // Original quick_decide_on_hug_direction (0x306d0) for a real ped: also
+    // stores the hug state used by do_a_hug.
+    WorldPoint pos(pPed->position());
+    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    bool forcePoint1 = pPed->walkProbeUsesPoint1();
+    int angle = (((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40;
+    angle &= 0xff;
+    int count = 0;
+    while (count < 4 && canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(angle), forcePoint1)) {
+        angle = (angle + 0x40) & 0xff;
+        ++count;
+    }
+
+    pPed->setHugLastDist(getRDist(dest.x - pos.x, dest.y - pos.y));
+    pPed->setHugDir(static_cast<uint8_t>(angle));
+    pPed->setHugCounter(4);
+    pPed->setHugTimer(timerArg);
+
+    newHeading = heading;
+    if ((angle & 0x3f) != 0) {
+        return angle;
+    }
+    if (static_cast<int8_t>(angle) >= static_cast<int8_t>(heading)) {
+        newHeading = static_cast<uint8_t>(angle - 0x40);
+        return 0x0f;
+    }
+    newHeading = static_cast<uint8_t>(angle + 0x40);
+    return 0x0e;
+}
+
+}  // namespace movement
+}  // namespace fs_knl

@@ -163,7 +163,7 @@ public:
     /*!
      * Returns the map used for the mission.
      */
-    Map * map() { return p_map_; }
+    Map * map() const { return p_map_; }
 
     //! Return the minimap for this mission
     MiniMap * getMiniMap() { return p_minimap_; }
@@ -220,9 +220,21 @@ public:
     PedInstance *ped(size_t i) { return peds_[i]; }
     void addPed(PedInstance *p) { peds_.push_back(p); }
 
-    size_t numVehicles() { return vehicles_.size(); }
-    Vehicle *vehicle(size_t i) { return vehicles_[i]; }
+    size_t numVehicles() const { return vehicles_.size(); }
+    Vehicle * vehicle(size_t i) const { return vehicles_[i]; }
     void addVehicle(Vehicle *pVehicle) { vehicles_.push_back(pVehicle); }
+
+    /*!
+     * @brief Tells whether a train occupies the given map tile.
+     *
+     * Port of the `MapWho` scan of the `kTrainStop` column handler
+     * (0x12520 / 0x12720): the original looks for a thing of type 2 (vehicle)
+     * whose sub-type is 5/6/9/10 (train head/body, normal or damaged). The
+     * tile is indexed by the object's world position (x / 256, y / 256).
+     * @param tx Tile X coordinate
+     * @param ty Tile Y coordinate
+     */
+    bool hasTrainAtTile(int tx, int ty) const;
 
     size_t numWeaponsOnGround() { return weaponsOnGround_.size(); }
     WeaponInstance *weaponOnGround(size_t i) { return weaponsOnGround_[i]; }
@@ -290,6 +302,27 @@ public:
     //! Return true if we can find a tile that is reachable by ped
     bool findReachableTileFromBase(TilePoint &mtp);
     bool getWalkableClosestByZ(TilePoint &mtp);
+
+    /*!
+     * @brief Tells whether a ped can stand at the given world position.
+     *
+     * This is the port of the original `i_can_walk_here`: the ground altitude
+     * found by the `get_altitude_point1/2` probes must be within 0x20 of z.
+     * @param pos The probe (cursor) world position to test
+     * @param objectPos The object's own world position; its tile gives the
+     *     dispatch column type
+     * @param forcePoint1 The object-flag short-circuit (see
+     *     `PedInstance::walkProbeUsesPoint1`): always use
+     *     `get_altitude_point1`.
+     * @return true if the tile at the position is walkable
+     */
+    bool isWalkableAt(const WorldPoint &pos, const WorldPoint &objectPos,
+            bool forcePoint1 = false) const;
+
+    /*!
+     * Convenience overload where the probe point is also the object tile.
+     */
+    bool isWalkableAt(const WorldPoint &pos, bool forcePoint1 = false) const;
 
     /**
      * @name Shooting verification

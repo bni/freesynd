@@ -113,6 +113,8 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
 
     // Our agents embody an agent of the squad
     Agent *pAg = isOurAgent ? g_agentMgr.squadMember(ped_idx) : nullptr;
+    // Original person[0x55]: the level file speed stat (0x20 for most peds).
+    newped->setSpeedStat(gamdata.unkn14[2]);
     initPedByType(newped, pAg, playerGroupId, fs_utl::READ_LE_UINT16(gamdata.mods_info));
 
     return newped;

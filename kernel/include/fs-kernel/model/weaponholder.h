@@ -70,13 +70,15 @@ public:
     WeaponInstance * deselectWeapon();
 
     //! Returns the currently used weapon or null if no weapon is used
-    WeaponInstance *selectedWeapon() {
+    WeaponInstance *selectedWeapon() const {
         return selectedWeapon_;
     }
     //! Return true if there is a weapon selected
     bool isAnyWeaponSelected() { return selectedWeapon_ != nullptr; }
     //! Return true if the given weapon is currently selected
     bool isWeaponSelected(WeaponInstance *pWeapon);
+    //! Returns the range of the currently selected weapon, or 0 if none is selected
+    int selectedWeaponRange() const { return selectedWeapon_ ? selectedWeapon_->range() : 0; }
 
     //! Select any shooting weapon with ammo
     void selectShootingWeaponWithAmmo();
@@ -100,10 +102,28 @@ public:
      */
     WeaponInstance *selectBestShootingWeaponForDistance(int distance);
 
+    /*!
+     * @brief Returns the range of the best shooting weapon held, using the
+     * original `choose_best_weapon` (0x3a390) preference, without changing the
+     * current selection.
+     *
+     * The original `person_intel` sensor (func_318fe) uses this weapon's range
+     * (not the selected one) as the `v` argument of `get_person_perception`.
+     * @return The weapon range in distance units, or 0 if no loaded shooting
+     *     weapon is held
+     */
+    int bestShootingWeaponRange() const;
+
     void transferWeapons(WeaponHolder &anotherHolder);
 
     //! Return the weight of the whole inventory
     int getInventoryWeight();
+    /*!
+     * @brief Original `weapons_in_weight` (0x39fb0): the sum of
+     * `weapon_weights[type]` over the held weapons. It is the weight input of
+     * `get_person_speed`, distinct from the port's encumbrance `getInventoryWeight`.
+     */
+    int weaponsInWeight();
 
 protected:
     struct WeaponSelectCriteria {
