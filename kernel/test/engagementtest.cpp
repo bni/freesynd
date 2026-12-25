@@ -34,10 +34,9 @@ using fs_knl::TilePoint;
  * @return Its target, or nullptr if it engages no one
  */
 static PedInstance *targetOf(PedInstance *pPed) {
-    fs_knl::PlayerHostileBehaviourComponent *pComp =
-        pPed->behaviour().component<fs_knl::PlayerHostileBehaviourComponent>();
-    REQUIRE( pComp != nullptr );
-    return pComp->target();
+    // The target now lives on the ped (person[0x2a]), set by the state-driven
+    // hostile component; the component is only the selection service.
+    return pPed->targetPerson();
 }
 
 TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" ) {
@@ -664,9 +663,9 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
         advanceUntilEngaged(scenario, pEnemyAgent, pAgent);
         advanceUntilShot(scenario, pEnemyAgent);
 
-        // Autonomous reaction delay of 700 ms (50 ticks) and reload time of 600 ms
-        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), 1300);
-        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), 1300);
+        // The state timer `50 - get_person_adrenlin(50)` ticks (700 ms), no reload
+        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), 700);
+        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), 700);
     }
 
     SECTION( "an enemy agent with Brain V3 and a Gauss gun fires every 2000 ms without drugs, and every 1900 ms at the Intelligence ceiling") {
@@ -686,15 +685,15 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
         std::vector<std::vector<uint32_t>> shots =
             recordShots(scenario, {pCalmEnemyAgent, pStimulatedEnemyAgent}, 6000);
 
-        // Reload time of 1500 ms and the original autonomous reaction
-        // `50 - get_person_adrenlin(50)` ticks: 700 ms at the baseline, 0 ms at
-        // the Adrenaline ceiling.
+        // The original autonomous reaction `50 - get_person_adrenlin(50)` ticks:
+        // 700 ms at the baseline, ~0 ms at the Adrenaline ceiling. No reload term.
         REQUIRE( shots[0].size() >= 2 );
         REQUIRE( shots[1].size() >= 2 );
         const uint32_t calmTime = shots[0][1] - shots[0][0];
         const uint32_t stimulatedTime = shots[1][1] - shots[1][0];
-        requireTimeBetweenShots(calmTime, 2200);
-        requireTimeBetweenShots(stimulatedTime, 1500);
+        requireTimeBetweenShots(calmTime, 700);
+        requireTimeBetweenShots(stimulatedTime,
+            static_cast<uint32_t>(pStimulatedEnemyAgent->getAutonomousReactionDelay()));
         REQUIRE( calmTime - stimulatedTime >= 700 - MissionScenario::kTickDuration );
         REQUIRE( calmTime - stimulatedTime <= 700 + MissionScenario::kTickDuration );
     }
@@ -808,11 +807,10 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
             REQUIRE( burst.back() - burst.front() + fireInterval >= 500 );
             REQUIRE( burst.back() - burst.front() <= 2000 );
             if (b > 0) {
-                // Autonomous reaction delay of 500 ms and reload time of 100 ms,
-                // counted from the end of the previous burst
+                // State timer of 700 ms, counted from the end of the previous burst
                 const uint32_t timeBetweenBursts = burst.front() - bursts[b - 1].back();
-                REQUIRE( timeBetweenBursts >= 800 );
-                REQUIRE( timeBetweenBursts <= 800 + fireInterval + 7 * MissionScenario::kTickDuration );
+                REQUIRE( timeBetweenBursts >= 700 );
+                REQUIRE( timeBetweenBursts <= 700 + fireInterval + 7 * MissionScenario::kTickDuration );
             }
         }
     }
@@ -846,6 +844,11 @@ static PedInstance *addAgentWithBrain(MissionScenario &scenario, int tx, int ty,
     PedInstance *pAgent = addSturdyPlayerAgent(scenario, tx, ty);
     pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3));
     pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_BRAIN, brain));
+    // The faithful reaction gate is get_person_intelligence(p, 100) > 0; a plain
+    // player agent (a passive target in most tests) keeps a neutral Intelligence.
+    pAgent->initAllLevelsForIPAType(IPAStim::Intelligence,
+        MissionScenario::kTestIPAAmount, MissionScenario::kTestIPADependency,
+        MissionScenario::kTestIPAEffect);
     return pAgent;
 }
 
@@ -884,18 +887,16 @@ static void hitThenDisarm(MissionScenario &scenario, PedInstance *pTarget, PedIn
  * @return Its target, or nullptr if it fires at no one
  */
 static PedInstance *agentTargetOf(PedInstance *pAgent) {
-    fs_knl::PlayerAgentBehaviourComponent *pComp =
-        pAgent->behaviour().component<fs_knl::PlayerAgentBehaviourComponent>();
-    REQUIRE( pComp != nullptr );
-    return pComp->target();
+    // The target now lives on the ped (person[0x2a]).
+    return pAgent->targetPerson();
 }
 
 TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
-    SECTION( "a tier 1 agent holding a loaded pistol fires back at a guard that hit it within pistol range, after its aiming delay") {
+    SECTION( "an agent holding a loaded pistol fires back at a guard that hit it within pistol range, after its aiming delay") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
-        REQUIRE( pAgent->getAutonomyTier() == 1 );
+        REQUIRE( pAgent->reactsToThreats() );
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
 
@@ -906,9 +907,11 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         requireDelay(advanceUntilShot(scenario, pAgent), 800);
     }
 
-    SECTION( "a tier 0 agent hit by a guard never fires back on its own") {
+    SECTION( "an agent with no Intelligence boost hit by a guard never fires back on its own") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
-        REQUIRE( pAgent->getAutonomyTier() == 0 );
+        // func_318fe gates on get_person_intelligence(p, 100) > 0.
+        pAgent->initAllLevelsForIPAType(IPAStim::Intelligence, 0, 255, 0);
+        REQUIRE_FALSE( pAgent->reactsToThreats() );
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
@@ -921,21 +924,21 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pPistol->ammoRemaining() == ammo );
     }
 
-    SECTION( "a tier 1 agent with no weapon in hand does not draw one and does not fire back") {
+    SECTION( "an agent with no weapon in hand draws a loaded weapon and fires back") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         pAgent->deselectWeapon();
-        const int ammo = pPistol->ammoRemaining();
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
 
         scenario.hit(pAgent, pGuard);
         scenario.advance(4000);
 
-        REQUIRE( pAgent->selectedWeapon() == nullptr );
-        REQUIRE( pPistol->ammoRemaining() == ammo );
+        // Without an autonomy tier, the agent draws its loaded weapon like any
+        // other reacting agent.
+        REQUIRE( pAgent->selectedWeapon() == pPistol );
     }
 
-    SECTION( "a tier 1 agent whose aggressor is beyond its weapon's range waits and does not move") {
+    SECTION( "an agent whose aggressor is beyond its weapon's range waits and does not move") {
         // 2560 units away: beyond the 1280 of the agent's pistol, within the guard's long-range rifle
         PedInstance *pAgent = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
@@ -953,17 +956,18 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->position().ty == position.ty );
     }
 
-    SECTION( "a tier 1 agent does not fire at a threat that has not hit it") {
+    SECTION( "an agent fires at a tracked threat that has not hit it") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
-        fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        const int ammo = pPistol->ammoRemaining();
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         // An unarmed guard within pistol range never hits the agent
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        pGuard->setStartHealth(100000, true);
 
-        scenario.advance(4000);
+        advanceUntilShot(scenario, pAgent);
 
+        // Without an autonomy tier, any tracked threat is engaged.
         REQUIRE( pAgent->trackedThreats().contains(pGuard) );
-        REQUIRE( pPistol->ammoRemaining() == ammo );
+        REQUIRE( agentTargetOf(pAgent) == pGuard );
     }
 
     SECTION( "an agent under a move order does not stop to fire back, but still tracks threats; once it arrives, it fires back after an aiming delay") {
@@ -1014,10 +1018,10 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         }
 
         // The shot fired on its own becomes an ordered one: the next shot comes after the
-        // ordered delay of 725 ms, reload included, instead of the autonomous 1100 ms
-        requireTimeBetweenShots(elapsed, 725);
+        // ordered state timer of 700 ms, not a reload term
+        requireTimeBetweenShots(elapsed, 700);
         // Once the player stops, resuming autonomous fire needs an aim of 800 ms
-        requireTimeBetweenShots(advanceUntilShot(scenario, pAgent), 725 + 800);
+        requireTimeBetweenShots(advanceUntilShot(scenario, pAgent), 700 + 800);
     }
 
     SECTION( "ordered shots keep firing with no aim and the ordered reaction delay") {
@@ -1040,12 +1044,11 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
             ammo = pPistol->ammoRemaining();
         }
 
-        // No aim before the first shot, then an ordered reaction delay of 125 ms
-        // with Arms V3 and a reload time of 600 ms
+        // No aim before the first shot, then the ordered state timer of 700 ms
         REQUIRE( shots.size() >= 4 );
         REQUIRE( shots[0] == 0 );
         for (size_t i = 1; i < shots.size(); i++) {
-            requireTimeBetweenShots(shots[i] - shots[i - 1], 725);
+            requireTimeBetweenShots(shots[i] - shots[i - 1], 700);
         }
     }
 
@@ -1067,9 +1070,9 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         }
     }
 
-    SECTION( "a tier 2 agent with no weapon in hand draws its best loaded weapon when it tracks a threat") {
+    SECTION( "an agent with no weapon in hand draws its best loaded weapon when it tracks a threat") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        REQUIRE( pAgent->getAutonomyTier() == 2 );
+        REQUIRE( pAgent->reactsToThreats() );
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
         pAgent->deselectWeapon();
@@ -1083,7 +1086,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->selectedWeapon() == pUzi );
     }
 
-    SECTION( "a tier 2 agent holding an empty weapon draws a loaded one when it tracks a threat") {
+    SECTION( "an agent holding an empty weapon draws a loaded one when it tracks a threat") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance *pEmptyUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi, 0);
@@ -1102,7 +1105,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pEmptyUzi->ammoRemaining() == 0 );
     }
 
-    SECTION( "a tier 2 agent holding a weapon keeps it, even if a better one is in its inventory") {
+    SECTION( "an agent holding a weapon keeps it, even if a better one is in its inventory") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Minigun);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
@@ -1114,7 +1117,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->selectedWeapon() == pPistol );
     }
 
-    SECTION( "a tier 2 agent draws a longer-range weapon when the selected one cannot reach the threat") {
+    SECTION( "an agent draws a longer-range weapon when the selected one cannot reach the threat") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V3 so the agent tracks a guard beyond the pistol range
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3));
@@ -1135,7 +1138,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         }
     }
 
-    SECTION( "a tier 2 agent holding a Persuadotron keeps it and does not fire") {
+    SECTION( "an agent holding a Persuadotron keeps it and does not fire") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance *pPersuadotron = scenario.giveWeapon(pAgent, fs_knl::Weapon::Persuadatron);
@@ -1148,7 +1151,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == nullptr );
     }
 
-    SECTION( "a tier 2 agent whose target dies fires at another tracked threat in range") {
+    SECTION( "an agent whose target dies fires at another tracked threat in range") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V1 track 2 threats
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
@@ -1167,7 +1170,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pOther );
     }
 
-    SECTION( "a tier 2 agent fires at the nearest threat within its weapon's range without having been hit") {
+    SECTION( "an agent fires at the nearest threat within its weapon's range without having been hit") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         // Unarmed guards never hit the agent
@@ -1180,7 +1183,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->trackedThreats().aggressor() == nullptr );
     }
 
-    SECTION( "a tier 2 agent keeps its target while it is tracked and in range, even when another threat comes closer") {
+    SECTION( "an agent keeps its target while it is tracked and in range, even when another threat comes closer") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V1 track 2 threats
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
@@ -1200,7 +1203,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pTarget );
     }
 
-    SECTION( "a tier 2 agent with a shotgun ignores a tracked threat beyond 1024 units and fires at a closer one") {
+    SECTION( "an agent with a shotgun ignores a tracked threat beyond 1024 units and fires at a closer one") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V1 track 2 threats within 1536 units
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
@@ -1217,7 +1220,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pCloser );
     }
 
-    SECTION( "a tier 2 agent with no tracked threat in range waits and does not move") {
+    SECTION( "an agent with no tracked threat in range waits and does not move") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V2 perceive threats within 1792 units
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V2));
@@ -1236,7 +1239,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->position().ty == position.ty );
     }
 
-    SECTION( "a tier 2 agent engaging a threat switches to its aggressor when hit by another threat within its perception range") {
+    SECTION( "an agent engaging a threat switches to its aggressor when hit by another threat within its perception range") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V1 track 2 threats within 1536 units
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
@@ -1256,10 +1259,10 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pAggressor );
     }
 
-    SECTION( "a tier 3 agent behaves like a tier 2 agent") {
+    SECTION( "a strongly stimulated agent behaves like any other reacting agent") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         pAgent->initAllLevelsForIPAType(IPAStim::Intelligence, 255, 0, 255);
-        REQUIRE( pAgent->getAutonomyTier() == 3 );
+        REQUIRE( pAgent->reactsToThreats() );
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
         pAgent->deselectWeapon();
@@ -1299,7 +1302,7 @@ static PedInstance *addArmedPersuadedPed(MissionScenario &scenario, PedInstance:
 TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
-    SECTION( "when a tier 1 agent fires back on its own, its persuaded peds fire with it, without aiming") {
+    SECTION( "when an agent fires back on its own, its persuaded peds fire with it, without aiming") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         PedInstance *pCivilian = addArmedPersuadedPed(scenario, PedInstance::kPedTypeCivilian,
             12, 11, pAgent, fs_knl::Weapon::Pistol);
@@ -1359,11 +1362,11 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
             }
         }
 
-        // Reaction delay of 200 ms and pistol reload time of 600 ms for both
+        // Persuaded reaction delay of 200 ms for both, with no reload term
         REQUIRE( shots[0].size() >= 3 );
         REQUIRE( shots[1] == shots[0] );
         for (size_t i = 1; i < shots[0].size(); i++) {
-            requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], 800);
+            requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], 200);
         }
     }
     SECTION( "a persuaded ped with an automatic weapon fires at its fire rate during its persuader's bursts") {
@@ -1431,7 +1434,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
     SECTION( "a threat near a persuaded ped but outside its persuader's tracked threats triggers no fire") {
         // Far from the guard, the agent does not track it, and would fire at it if it did
         PedInstance *pAgent = addAgentWithBrain(scenario, 2, 30, fs_knl::Mod::MOD_V3);
-        REQUIRE( pAgent->getAutonomyTier() >= 2 );
+        REQUIRE( pAgent->reactsToThreats() );
         fs_knl::WeaponInstance *pAgentPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pCivilian = addArmedPersuadedPed(scenario, PedInstance::kPedTypeCivilian,
             3, 30, pAgent, fs_knl::Weapon::Pistol);
@@ -1481,9 +1484,9 @@ TEST_CASE( "Peds in vehicles", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->health() == pAgent->startHealth() );
     }
 
-    SECTION( "a tier 2 player agent in a vehicle does not fire on its own") {
+    SECTION( "a player agent in a vehicle does not fire on its own") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        REQUIRE( pAgent->getAutonomyTier() == 2 );
+        REQUIRE( pAgent->reactsToThreats() );
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
         fs_knl::GenericCar *pCar = scenario.addCar(12, 10);
@@ -1653,9 +1656,9 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
 
         hitThenDisarm(scenario, pHitMember, pAggressor);
 
-        // Autonomous reaction delay of 700 ms (50 ticks) and reload time of 600 ms, without a new aim
+        // State timer of 700 ms (50 ticks) and no reload, without a new aim
         REQUIRE( agentTargetOf(pMember) == pAggressor );
-        requireTimeBetweenShots(advanceUntilShot(scenario, pMember), 1300);
+        requireTimeBetweenShots(advanceUntilShot(scenario, pMember), 700);
     }
 
     SECTION( "a member's own aggressor within its perception range comes before the aggressor of a member that is hit") {
@@ -1737,7 +1740,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V2);
-        REQUIRE( pAgent->getAutonomyTier() == 2 );
+        REQUIRE( pAgent->reactsToThreats() );
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
@@ -1752,27 +1755,27 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pNearest );
     }
 
-    SECTION( "a member below tier 2 ranks the aggressor of a member that is hit first, but does not fire at it") {
+    SECTION( "a non-reacting member still ranks the aggressor of a member that is hit, but never fires") {
         PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
         PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
-        // Calmed by an Intelligence near -1, a Brain V3 gives tier 0
+        // A negative Intelligence effect disables the func_318fe reaction gate
         pMember->initAllLevelsForIPAType(IPAStim::Intelligence, 0, 255, 0);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
         PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
         // Calmed, the member scans every 400 ms
         scenario.advance(440);
-        REQUIRE( pMember->getAutonomyTier() == 0 );
+        REQUIRE( !pMember->reactsToThreats() );
         REQUIRE( pMember->trackedThreats().first() == pNearest );
 
         hitThenDisarm(scenario, pHitMember, pAggressor);
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
         scenario.advance(1000);
 
-        REQUIRE( pMember->getAutonomyTier() == 1 );
+        REQUIRE( !pMember->reactsToThreats() );
         REQUIRE( agentTargetOf(pMember) == nullptr );
         REQUIRE( pPistol->ammoRemaining() == ammo );
     }
@@ -1935,7 +1938,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
 
     SECTION( "an agent without a Brain V3 and a member ignore each other's target") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V2);
-        REQUIRE( pAgent->getAutonomyTier() == 2 );
+        REQUIRE( pAgent->reactsToThreats() );
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pMember = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);

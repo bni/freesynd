@@ -196,6 +196,9 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         ped.adrenaline().setAmount(50);
         ped.perception().setAmount(50);
         ped.intelligence().setAmount(50);
+        const uint8_t adrenalineAmount = ped.adrenaline().amount256();
+        const uint8_t perceptionAmount = ped.perception().amount256();
+        const uint8_t intelligenceAmount = ped.intelligence().amount256();
 
         CPAgent agent;
         agent.status = 2;
@@ -203,9 +206,9 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         mgr.setAgents({agent});
         mgr.process();
 
-        REQUIRE( ped.adrenaline().amount() == 50 );
-        REQUIRE( ped.perception().amount() == 50 );
-        REQUIRE( ped.intelligence().amount() == 50 );
+        REQUIRE( ped.adrenaline().amount256() == adrenalineAmount );
+        REQUIRE( ped.perception().amount256() == perceptionAmount );
+        REQUIRE( ped.intelligence().amount256() == intelligenceAmount );
     }
 
     SECTION( "a turn sets up the objective") {

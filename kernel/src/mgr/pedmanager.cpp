@@ -211,10 +211,9 @@ void PedManager::initOurAgent(Agent *pAgent, unsigned int obj_group_id, PedInsta
 
     pPed->setObjGroupID(obj_group_id);
 
-    // Set components of behaviour for our agent
-    pPed->behaviour().addComponent(new CommonAgentBehaviourComponent(pPed));
+    // Set components of behaviour for our agent. The autonomous combat state is
+    // folded into PedInstance (agentTick/agentEvent).
     pPed->behaviour().addComponent(new PersuaderBehaviourComponent());
-    pPed->behaviour().addComponent(new PlayerAgentBehaviourComponent());
 }
 
 /*!
@@ -236,7 +235,9 @@ void PedManager::initEnemyAgent(PedInstance *pPed, uint16_t modsInfo) {
     equipModFromLevel(pPed, Mod::MOD_EYES, (modsInfo >> 9) & 0x3);
     equipModFromLevel(pPed, Mod::MOD_BRAIN, (modsInfo >> 11) & 0x3);
 
-    pPed->behaviour().addComponent(new PlayerHostileBehaviourComponent());
+    pPed->setHostileCombat(true);
+    // The combat states are driven by the state dispatcher (vtable_34054).
+    pPed->setNextStatePerson(PedInstance::kPersonStateGuardArea);
 }
 
 /*!
@@ -250,7 +251,9 @@ void PedManager::initGuard(PedInstance *pPed) {
 
     pPed->setObjGroupID(PedInstance::kGuardGroupId);
     
-    pPed->behaviour().addComponent(new PlayerHostileBehaviourComponent());
+    pPed->setHostileCombat(true);
+    // The combat states are driven by the state dispatcher (vtable_34054).
+    pPed->setNextStatePerson(PedInstance::kPersonStateGuardArea);
 }
 
 /*!
@@ -263,8 +266,7 @@ void PedManager::initPolice(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initPolice", ("Create police with id %d", pPed->id()))
 
     pPed->setObjGroupID(PedInstance::kPoliceGroupId);
-    
-    pPed->behaviour().addComponent(new PoliceBehaviourComponent());
+    // The police combat state is folded into PedInstance (policeTick/policeEvent).
 }
 
 /*!

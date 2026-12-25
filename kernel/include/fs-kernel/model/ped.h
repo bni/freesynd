@@ -94,8 +94,6 @@ class PedInstance : public ShootableMovableMapObject, public WeaponHolder,
 public:
     //! starting health for agents
     static const int kAgentMaxHealth;
-    //! Default time for a ped between two shoots
-    static const int kDefaultShootReactionTime;
     //! Id of the group for the player's agents
     static const uint32_t kPlayerGroupId;
     //! Id of the group for the enemy agents
@@ -112,6 +110,20 @@ public:
     static const int kAgentMaxSpeedWithOverweight;
     //! No per-agent limit on tracked threats (the original scans every person).
     static constexpr int kUnlimitedThreatsTracked = 1000000;
+    /*!
+     * Original person[0x19] state ids (the `fn_S_PERSON_*` dispatch).
+     */
+    static constexpr int kPersonStateStand = 0x00;
+    static constexpr int kPersonStateNextCommand = 0x01;
+    static constexpr int kPersonStateGotoPoint = 0x02;
+    static constexpr int kPersonStateWander = 0x1d;
+    static constexpr int kPersonStatePersuaded = 0x1e;
+    static constexpr int kPersonStateWaitToCrossRoad = 0x26;
+    static constexpr int kPersonStateWalkOffRoad = 0x27;
+    static constexpr int kPersonStateGuardArea = 0x1c;
+    static constexpr int kPersonStateRunAway = 0x1f;
+    static constexpr int kPersonStateGiveWarning = 0x20;
+    static constexpr int kPersonStateFollowAndAttack = 0x21;
     /*!
      * Type of Ped.
      */
@@ -215,6 +227,19 @@ public:
     void setNextStatePerson(int state) { nextStatePerson_ = state; }
     //! Original person[0x19]: the state id currently running.
     int currentStatePerson() const { return currentStatePerson_; }
+    //! Original person[0x5b]: the road direction stored before a turn-around.
+    uint8_t roadDirection() const { return roadDirection_; }
+    void setRoadDirection(uint8_t direction) { roadDirection_ = direction; }
+    //! Original person[0xb] bit 4: the ped is a walker (level-data state).
+    bool walks() const { return walks_; }
+    void setWalks(bool walks) { walks_ = walks; }
+    //! Original person[0x2a]: the linked target/flee-from person.
+    PedInstance *targetPerson() const { return targetPerson_; }
+    void setTargetPerson(PedInstance *pPed) { targetPerson_ = pPed; }
+    //! Original person[0x2c]: the state countdown timer.
+    int stateTimer() const { return stateTimer_; }
+    void setStateTimer(int ticks) { stateTimer_ = ticks; }
+    void decrStateTimer() { if (stateTimer_ > 0) --stateTimer_; }
 
     /*!
      * @brief Original person[0x55]: the raw speed stat used by
@@ -454,30 +479,22 @@ public:
     void adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW);
     /*!
      * @brief Gets the time before a ped can shoot again.
-     * For agents, the reaction part is the Arms baseline moved by the Adrenaline
-     * intensity toward a common ceiling or twice the baseline; a persuaded ped
-     * uses the fixed persuaded reaction delay, whatever its own Reactivity; other
-     * peds use kDefaultShootReactionTime. The weapon reload time is never changed.
-     * @param pWeapon The weapon used to shoot
+     * The original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0) sets the shoot
+     * timer to `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state 0xd,
+     * WAIT_FOR_TIME). The weapon's fire animation is waited separately by the
+     * ShootAction; there is no reload term.
+     * @param pWeapon The weapon used to shoot (unused; kept for the call sites)
      * @return Time to wait in milliseconds
      */
     int getTimeBetweenShoots(WeaponInstance *pWeapon);
     /*!
-     * @brief Gets the time before a ped firing on its own can shoot again:
-     * its autonomous reaction delay plus the weapon reload time.
-     * For an automatic weapon, it is the time between two bursts.
-     * @param pWeapon The weapon used to shoot
+     * @brief Gets the time before a ped firing on its own can shoot again.
+     * It is the same `person[0x2c]` state timer; for an automatic weapon, it is
+     * the time between two bursts.
+     * @param pWeapon The weapon used to shoot (unused; kept for the call sites)
      * @return Time to wait in milliseconds
      */
     int getTimeBetweenAutonomousShots(WeaponInstance *pWeapon) const;
-    /*!
-     * @brief Gets the time between two health regeneration steps.
-     * The Chest baseline is moved by the negated Adrenaline intensity: a calmed
-     * agent heals faster, down to a common ceiling, and a boosted one slower,
-     * up to twice the baseline.
-     * @return Period in milliseconds, 0 if ped does not have a Chest V2+
-     */
-    uint32_t getHealthRegenerationPeriod() const;
 
     //! Return true if ped has activated his energy shield
     bool isEnergyShieldActivated();
@@ -573,12 +590,8 @@ public:
      */
     void triggerPanicMode();
     
-    //! Update the state for each IPA
-    void updateAllIPA(uint32_t elapsed) {
-        adrenaline_.processTicks(elapsed);
-        perception_.processTicks(elapsed);
-        intelligence_.processTicks(elapsed);
-    }
+    //! Update the state for each IPA (original adjust_bar_levels, 0x2fae0)
+    void updateAllIPA(uint32_t elapsed);
     ///@}
 
     /*!
@@ -663,22 +676,21 @@ public:
 
     /*!
      * @brief Returns the reaction part of the delay between two shots fired on its own.
-     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
-     * a common ceiling or toward twice the baseline. Guards and other non-agent
-     * peds have a fixed value, and persuaded peds another one.
+     * Original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0):
+     * `50 - get_person_adrenlin(50)` ticks, independent of the Brain mod. Guards
+     * and other non-agent peds have a fixed value, and persuaded peds another one.
      * @return The autonomous reaction delay in milliseconds
      */
     int getAutonomousReactionDelay() const;
 
     /*!
-     * @brief Returns the level of combat initiative this ped takes on its own.
-     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
-     * a common computation ceiling or toward half the baseline, rounded down, then
-     * capped at the highest tier.
-     * Guards and other non-agent peds are at tier 0.
-     * @return The autonomy tier, from 0 to 3
+     * @brief Tells whether the ped reacts to spotted threats on its own.
+     * Original `func_318fe` (the `person_intel` observer pass) returns early
+     * when `get_person_intelligence(p, 100) <= 0`. There is no per-agent
+     * autonomy tier in the original.
+     * @return true when the ped's Intelligence level is above its dependency
      */
-    int getAutonomyTier() const;
+    bool reactsToThreats() const;
 
     bool hasAccessCard();
 
@@ -698,8 +710,83 @@ protected:
     void handleModAdded(Mod *pNewMod) override;
     //! See ModOwner::handleModsCleared()
     void handleModsCleared() override;
-    //! Sets the hold multiplier of all IPA levels from the Heart mod
-    void updateIPAHoldMultipliers();
+
+    //! Original adjust_bar_levels (0x2fae0): the per-tick health and IPA bars
+    void adjustBarLevels();
+
+    //! Original move_people state dispatch (vtable_34054): runs the handler for
+    //! `currentStatePerson_` (the port implements movement states as actions).
+    void executePersonState(uint32_t elapsed, Mission *pMission);
+
+    /*!
+     * @brief Runs the hostile combat state (GUARD_AREA / FOLLOW_AND_ATTACK),
+     * folded from the former `PlayerHostileBehaviourComponent`: scans threats,
+     * picks the target and drives the aim/follow/fire chain.
+     */
+    void hostileTick(uint32_t elapsed, Mission *pMission);
+    //! Records a shooter as aggressor and re-targets (former kBehvEvtHit handler).
+    void hostileHitBy(PedInstance *pShooter);
+    //! Ends the burst of an automatic weapon fired on its own, if any.
+    void stopAutonomousBurst();
+    //! Restarts the aim after a recoil (former loseAim helper).
+    void loseAim();
+    //! Sets the given target in the ped's chain of alternative actions.
+    void retargetAltActions(PedInstance *pTarget);
+    //! Finds an action of the given type in the alternative chain, or nullptr.
+    MovementAction *findAltAction(Action::ActionType type);
+
+public:
+    //! True when this ped runs the hostile combat state.
+    bool hasHostileCombat() const { return hostileCombat_; }
+    void setHostileCombat(bool val) { hostileCombat_ = val; }
+
+    /*!
+     * @brief Runs the police combat state (GIVE_WARNING / follow-and-shoot),
+     * folded from the former `PoliceBehaviourComponent`.
+     */
+    void policeTick(uint32_t elapsed, Mission *pMission);
+    //! Handles a behaviour event for the police state (folded from the component).
+    void policeEvent(const Behaviour::BehaviourEvent &event);
+
+    /*!
+     * @brief Runs the player-agent autonomous combat state (folded from the
+     * former `PlayerAgentBehaviourComponent`): scans threats, covers the
+     * tactical network and drives the autonomous aim/fire chain.
+     */
+    void agentTick(uint32_t elapsed, Mission *pMission);
+    //! Handles a behaviour event for the player-agent state (folded from the component).
+    void agentEvent(const Behaviour::BehaviourEvent &event);
+
+private:
+    //! Returns the threat to fire at on its own, or nullptr.
+    PedInstance *agentChooseTarget(bool keepTarget);
+    //! Engages the chosen target or disengages; returns true when it changed.
+    bool agentUpdateTarget(bool keepTarget);
+    //! Aims and fires at the given target, without approaching it.
+    void agentEngage(PedInstance *pTarget);
+    //! Stops firing on its own once its shot is over.
+    void agentDisengage();
+    //! Sets the aggressor and warns the other tactical-network members.
+    void agentSetAggressorAndWarnNetwork(PedInstance *pShooter);
+    //! Covers a tactical-network member that has a new aggressor.
+    void agentCoverTeammate(PedInstance *pHitMember);
+
+private:
+    void policeEjectionFromVehicle(PedInstance *pPed, void *pCtxt);
+    //! Find a nearby armed ped and follow and shoot him.
+    bool policeFindAndEngageNewTarget(Mission *pMission);
+    //! Returns an armed ped (not police) close to this officer, or nullptr.
+    PedInstance *policeFindArmedPedNotPolice(Mission *pMission);
+    //! Initiates the process of following and shooting at a target.
+    void policeFollowAndShootTarget(PedInstance *pArmedGuy);
+
+private:
+    //! Makes the ped follow and shoot at the given target.
+    void hostileEngage(PedInstance *pTarget);
+    //! Makes the ped finish its shot before going back to its default actions.
+    void hostileDisengage();
+    //! Makes the ped put its weapon away and resume its default actions at once.
+    void hostileResumeDefaultActions();
 
     //! Called when a weapon has no ammo to select another one
     void handleSelectedWeaponHasNoAmmo();
@@ -726,11 +813,6 @@ private:
      * @param baseline The delay given by the Arms mod, in milliseconds
      */
     int applyAdrenalineToDelay(float baseline) const;
-    /*!
-     * @brief Moves a decision delay by the Intelligence level (get_person_*).
-     * @param baseline The delay given by the Brain mod, in milliseconds
-     */
-    int applyIntelligenceToDelay(float baseline) const;
 
     //! set animation based on current state
     void synchDrawnAnimWithActionState(void);
@@ -765,6 +847,22 @@ protected:
     int currentStatePerson_;
     //! Original person[0x58]: the requested next state id.
     int nextStatePerson_;
+    //! Original person[0x5b]: the road direction stored before a turn-around.
+    uint8_t roadDirection_ = 0;
+    //! Original person[0xb] bit 4: the ped walks by default (wander state).
+    bool walks_ = false;
+    //! Original person[0x2a]: the linked target/flee-from person.
+    PedInstance *targetPerson_ = nullptr;
+    //! Original person[0x2c]: the state countdown timer.
+    int stateTimer_ = 0;
+    //! True when the ped runs the hostile combat state.
+    bool hostileCombat_ = false;
+    //! Hostile combat status (GUARD_AREA / FOLLOW_AND_ATTACK lifecycle).
+    int combatStatus_ = 0;
+    //! Police combat status (GIVE_WARNING / follow-and-shoot lifecycle).
+    int policeStatus_ = 0;
+    //! Police scout timer, in milliseconds.
+    int policeScoutTimer_ = 0;
     //! Original person[0x55]: the raw speed stat.
     int speedStat_;
 
@@ -819,6 +917,10 @@ protected:
     IPAStim perception_;
     //! Intelligence boost
     IPAStim intelligence_;
+    //! Original person[0x53]: the shared tick counter of adjust_bar_levels
+    uint8_t ipaCounter_ = 0;
+    //! Milliseconds accumulated toward the next adjust_bar_levels tick
+    uint32_t ipaAccumulator_ = 0;
 };
 
 /** \brief Event sent when our agent has died

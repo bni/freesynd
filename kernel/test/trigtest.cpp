@@ -584,6 +584,87 @@ TEST_CASE( "check_for_on_coming_cars scans the road lane",
     }
 }
 
+TEST_CASE( "A wandering ped on a road enters WALK_OFF_ROAD when blocked",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    fs_knl::Mission &mission = scenario.mission();
+    // Road side at the surface below the ped, and a wall right ahead (east).
+    mission.map()->patchMap(5, 5, 0, 106);
+    mission.buildNavigationGraph();
+    pPed->setOffX(250);
+    pPed->setDirection(0x40);
+    pPed->setWalks(true);
+    scenario.addWall(6, 5, MissionScenario::kWalkLevel);
+
+    scenario.advance(2 * MissionScenario::kTickDuration);
+
+    REQUIRE( pPed->currentStatePerson()
+        == fs_knl::PedInstance::kPersonStateWalkOffRoad );
+}
+
+TEST_CASE( "RunAway action flees the linked target", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    fs_knl::PedInstance *pFleer =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 8, 5);
+    scenario.mission().buildNavigationGraph();
+
+    pPed->setTargetPerson(pFleer);
+    pPed->setNextStatePerson(fs_knl::PedInstance::kPersonStateRunAway);
+    const int startX = fs_knl::WorldPoint(pPed->position()).x;
+    scenario.advance(200);
+
+    // The fleer is east, so the ped runs west.
+    REQUIRE( pPed->currentStatePerson()
+        == fs_knl::PedInstance::kPersonStateRunAway );
+    REQUIRE( fs_knl::WorldPoint(pPed->position()).x < startX );
+}
+
+TEST_CASE( "The state dispatch starts the state action", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    scenario.mission().buildNavigationGraph();
+
+    // No default action: newStatePerson/executePersonState (move_people /
+    // vtable_34054) must install the action for the requested state.
+    pPed->setNextStatePerson(fs_knl::PedInstance::kPersonStateWander);
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( pPed->currentStatePerson()
+        == fs_knl::PedInstance::kPersonStateWander );
+    REQUIRE( pPed->currentAction() != nullptr );
+    REQUIRE( pPed->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+}
+
+TEST_CASE( "WalkOffRoad action steers off a road", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    scenario.mission().buildNavigationGraph();
+    // Eastern half of the tile, heading east: the 0x40 bucket checks ox >= 0x40.
+    pPed->setOffX(0x40);
+    pPed->setDirection(0x40);
+
+    SECTION( "an unaligned heading turns around and stores the old direction") {
+        pPed->setRoadDirection(0xc0);  // |0x40 - 0xc0| = 0x80 > 0x40
+        pPed->addMovementAction(new fs_knl::WalkOffRoadAction(), false);
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE( pPed->direction() == 0xc0 );
+        REQUIRE( pPed->roadDirection() == 0x40 );
+    }
+
+    SECTION( "an aligned heading leaves the state") {
+        pPed->setRoadDirection(0x40);
+        pPed->addMovementAction(new fs_knl::WalkOffRoadAction(), false);
+        scenario.advance(MissionScenario::kTickDuration);
+        // The action succeeded and re-dispatched; the heading is unchanged.
+        REQUIRE( pPed->direction() == 0x40 );
+    }
+}
+
 TEST_CASE( "Road field parses mapNN.dat", "[kernel][movement]" ) {
     // Header {width=2, height=2, depth=3}, then four 32-bit column offsets,
     // then the columns themselves.

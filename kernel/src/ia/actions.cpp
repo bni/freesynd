@@ -345,9 +345,9 @@ bool GotoPointAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMis
     int heading = movement::getAngle(dx, dy);
     if (!movement::canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), forcePoint1)) {
+        // Faithful GOTO hug decision (0x307b0; the original passes timer 0x1f4).
         uint8_t newHeading = static_cast<uint8_t>(heading);
-        movement::quickDecideOnHugDirection(pMission, pos, step,
-            static_cast<uint8_t>(heading), newHeading, forcePoint1);
+        movement::decideOnHugDirection(pMission, pPed, step, 0x1f4, dest, newHeading);
         heading = newHeading;
     }
 
@@ -399,6 +399,14 @@ bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMissio
     bool forcePoint1 = pPed->walkProbeUsesPoint1();
 
     if (!movement::canWalkInDirection(pMission, pos, step, heading, forcePoint1)) {
+        // Original move_objects collision reaction (func_2c0e0): a pedestrian
+        // walking on a road switches to WALK_OFF_ROAD (0x27) when a model is in
+        // the way; the port uses the road test as the trigger.
+        if (movement::thereIsARoadHere(pMission, pos.x, pos.y, pos.z - 1)) {
+            pPed->setNextStatePerson(PedInstance::kPersonStateWalkOffRoad);
+            setSucceeded();
+            return true;
+        }
         // Original: quick_decide_on_hug_direction(person, 0xa) stores the hug
         // state and sets state HUG_RIGHT/HUG_LEFT; the ped then slides in the
         // hug state. Queue the hug and end this wander tick.
@@ -479,6 +487,165 @@ bool WaitToCrossRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
         return true;
     }
     return false;
+}
+
+WalkOffRoadAction::WalkOffRoadAction() :
+        MovementAction(kActTypeWalk) {
+    targetState_ = kPedActionStateWalking;
+}
+
+bool WalkOffRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_WALK_OFF_ROAD (0x33c00). The original steps the
+    // global cursor; the port uses the ped position. Step is the fixed 0x20.
+    WorldPoint pos(pPed->position());
+    const int step = 0x20;
+    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+
+    if (!movement::thereIsARoadHere(pMission, pos.x, pos.y, pos.z - 1)) {
+        const int ox = pos.x & 0xff;
+        const int oy = pos.y & 0xff;
+        const int roadDir = static_cast<int>(pPed->roadDirection());
+        const bool aligned =
+            std::abs(static_cast<int>(heading) - roadDir) <= 0x40;
+        // Only the four cardinal headings check the cursor offset; the other
+        // headings just keep moving (jump_33d67).
+        bool check = false;
+        if (heading == 0x00) {
+            check = oy >= 0x40;
+        } else if (heading == 0x40) {
+            check = ox >= 0x40;
+        } else if (heading == 0x80) {
+            check = oy <= 0xc0;
+        } else if (heading == 0xc0) {
+            check = ox <= 0xc0;
+        }
+
+        if (check) {
+            if (!aligned) {
+                // Turn around and store the old heading as the road direction
+                // (the original sets state 0x26 and person[0x5b]).
+                pPed->setRoadDirection(heading);
+                heading = static_cast<uint8_t>(heading + 0x80);
+            } else {
+                // Off the road and aligned: clear the flag and re-dispatch.
+                pPed->setNextStatePerson(0);
+                setSucceeded();
+                return true;
+            }
+        }
+    }
+
+    // Move one step along the heading, then commit with person_colide; on a
+    // collision slide along the wall.
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, heading);
+    pPed->setDirection(heading);
+    int z = cursor.z;
+    if (movement::personColide(pMission, pPed, cursor.x, cursor.y, z)) {
+        uint8_t newHeading = heading;
+        movement::quickDecideOnHugDirection(pMission, cursor, step, heading,
+            newHeading, pPed->walkProbeUsesPoint1());
+        pPed->setDirection(newHeading);
+    }
+    return true;
+}
+
+RunAwayAction::RunAwayAction() :
+        MovementAction(kActTypeWalk) {
+    targetState_ = kPedActionStateWalking;
+}
+
+bool RunAwayAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_RUNAWAY (0x33660): run away from the linked person
+    // (person[0x2a]) at step 0x28; leave the state once far enough.
+    PedInstance *pFleer = pPed->targetPerson();
+    if (pFleer == nullptr || pFleer->isDead()) {
+        pPed->setNextStatePerson(0);
+        setSucceeded();
+        return true;
+    }
+
+    WorldPoint pos(pPed->position());
+    WorldPoint other(pFleer->position());
+    // Opposite direction from the fleer.
+    int heading = (movement::getAngle(other.x - pos.x, other.y - pos.y) + 0x80) & 0xff;
+    const int step = 0x28;
+    pPed->setDirection(heading);
+
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
+    int z = cursor.z;
+    if (movement::personColide(pMission, pPed, cursor.x, cursor.y, z)) {
+        uint8_t newHeading = static_cast<uint8_t>(heading);
+        movement::quickDecideOnHugDirection(pMission, cursor, step,
+            static_cast<uint8_t>(heading), newHeading, pPed->walkProbeUsesPoint1());
+        pPed->setDirection(newHeading);
+    }
+
+    const int rdist = movement::getRDist(other.x - cursor.x, other.y - cursor.y);
+    if (rdist > pPed->getPersonPerception(0xa00)) {
+        pPed->setNextStatePerson(0);
+        setSucceeded();
+        return true;
+    }
+    return true;
+}
+
+GiveWarningAction::GiveWarningAction() :
+        MovementAction(kActTypeUndefined) {
+    targetState_ = kPedActionStateStanding;
+}
+
+bool GiveWarningAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_GIVE_WARNING (0x33740): face the target, count down
+    // person[0x2c]; the warning ends when the target puts its weapon away or
+    // the timer runs out.
+    PedInstance *pTarget = pPed->targetPerson();
+    if (pTarget == nullptr || pPed->stateTimer() == 0
+            || !pTarget->isArmed()) {
+        // Stay in GIVE_WARNING while the target is still armed.
+        return true;
+    }
+    pPed->setDirectionTowardObject(*pTarget);
+    pPed->decrStateTimer();
+    return true;
+}
+
+GuardAreaAction::GuardAreaAction() :
+        MovementAction(kActTypeUndefined) {
+    targetState_ = kPedActionStateStanding;
+}
+
+bool GuardAreaAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        [[maybe_unused]] Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
+    // Original fn_S_PERSON_GUARD_AREA (0x33120): stand and scan. The original
+    // person_intel pass fills the threats; when one is visible the state moves
+    // to FOLLOW_AND_ATTACK. The port keeps the tactical targeting in the
+    // behaviour component and only stands here.
+    return false;
+}
+
+FollowAndAttackAction::FollowAndAttackAction() :
+        MovementAction(kActTypeWalk) {
+    targetState_ = kPedActionStateWalking;
+}
+
+bool FollowAndAttackAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0). The port bridges this to
+    // its AimAction/FollowToShootAction/FireWeaponAction chain through the
+    // hostile behaviour; this handler only turns toward the linked target.
+    PedInstance *pTarget = pPed->targetPerson();
+    if (pTarget == nullptr || pTarget->isDead()) {
+        pPed->setNextStatePerson(PedInstance::kPersonStateGuardArea);
+        setSucceeded();
+        return true;
+    }
+    pPed->setDirectionTowardObject(*pTarget);
+    return true;
 }
 
 bool WalkToDirectionAction::doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {

@@ -132,7 +132,8 @@ fs_eng::FSColor AgentSelectorRenderer::dim_colour(IPAStim::IPAType type, const f
  */
 void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const fs_eng::Palette &palette)
 {
-    // Convert those percentages to pixels
+    // Convert those percentages to pixels. The effect is the player-set level
+    // (bright); the amount chases it and the dependency follows both (adjust_bar).
     int amount_x = (float)kIpaBarWidth * ((float)stim.amount()/100.0);
     int effect_x = (float)kIpaBarWidth * ((float)stim.effect()/100.0);
     int dependency_x = (float)kIpaBarWidth * ((float)stim.dependency()/100.0);
@@ -142,17 +143,17 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
     // Draw a bar between the current level and the dependency marker
     // x needs to be leftmost...
     int left, width;
-    fs_utl::boxify(left, width, amount_x, dependency_x);
+    fs_utl::boxify(left, width, effect_x, dependency_x);
     if(width > 0) {
         g_System.drawFillRect({getIpaBarLeftForAgent(agent) + left,
                           getIpaBarTop(agent, type)},
                           width, kIpaBarHeight, colourForIpaType(type, palette));
     }
 
-    // NB: this bar stops rendering when it's neck-a-neck with 'amount'
+    // NB: this bar stops rendering when it's neck-a-neck with 'effect'
     if(amount_x != effect_x)
     {
-        fs_utl::boxify(left, width, effect_x, dependency_x);
+        fs_utl::boxify(left, width, amount_x, dependency_x);
         if(width > 0) {
             g_System.drawFillRect({getIpaBarLeftForAgent(agent) + left,
                               getIpaBarTop(agent, type)},

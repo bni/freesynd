@@ -559,5 +559,89 @@ int quickDecideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
     return 0x0e;
 }
 
+namespace {
+/*!
+ * `check_a_hug` (0x30db0): probes up to four directions starting at
+ * `heading + delta`, stepping by `-delta`, and keeps the first walkable one.
+ */
+void checkAHug(const Mission *pMission, WorldPoint &pos, uint8_t &heading,
+        int step, int delta) {
+    uint8_t dir = static_cast<uint8_t>(heading + delta);
+    for (int i = 0; i < 4; ++i) {
+        int x = pos.x + ((trig::sin8(dir) * step) >> 8);
+        int y = pos.y + ((trig::cos8(dir) * step) >> 8);
+        if (canWalkHere(pMission, x, y, pos.z)) {
+            break;
+        }
+        dir = static_cast<uint8_t>(dir - delta);
+    }
+    heading = dir;
+}
+}  // namespace
+
+int decideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
+        int timerArg, const WorldPoint &dest, uint8_t &newHeading) {
+    // Original decide_on_hug_direction (0x307b0). The original works on a copy
+    // of the person struct; the port simulates a local position.
+    WorldPoint pos(pPed->position());
+    const int rdist = getRDist(dest.x - pos.x, dest.y - pos.y);
+    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    const bool forcePoint1 = pPed->walkProbeUsesPoint1();
+    const int init = ((((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40) & 0xff;
+
+    // First walkable direction stepping +0x40 (quick probe), and the full probe.
+    int dirA = init;
+    for (int i = 0; i < 4 && canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(dirA), forcePoint1); ++i) {
+        dirA = (dirA + 0x40) & 0xff;
+    }
+    int dirB = init;
+    int j = 0;
+    for (; j < 4; ++j) {
+        if (!canWalkInDirection(pMission, pos, step,
+                static_cast<uint8_t>(dirB), forcePoint1)) {
+            break;
+        }
+        dirB = (dirB + 0x40) & 0xff;
+    }
+    if (j >= 4) {
+        // Fully blocked.
+        return 0;
+    }
+
+    pPed->setHugDir(static_cast<uint8_t>(dirB));
+    pPed->setHugLastDist(rdist);
+    pPed->setHugCounter(4);
+    pPed->setHugTimer(timerArg);
+
+    // Simulate the eight directions around dirB and keep the closest to the
+    // destination.
+    int bestDist = 0x7fffffff;
+    int bestDir = dirB;
+    for (int k = 0; k < 8; ++k) {
+        WorldPoint sim = pos;
+        uint8_t simHeading = static_cast<uint8_t>(dirB + k * 0x40);
+        checkAHug(pMission, sim, simHeading, 0x80, -0x40);
+        sim.x += (trig::sin8(simHeading) * 0x80) >> 8;
+        sim.y += (trig::cos8(simHeading) * 0x80) >> 8;
+        const int d = getDist(dest.x - sim.x, dest.y - sim.y);
+        if (d < bestDist) {
+            bestDist = d;
+            bestDir = simHeading;
+        }
+    }
+
+    newHeading = static_cast<uint8_t>(bestDir);
+    if ((bestDir & 0x3f) != 0) {
+        return bestDir;
+    }
+    if (static_cast<int8_t>(bestDir) >= static_cast<int8_t>(heading)) {
+        newHeading = static_cast<uint8_t>(bestDir - 0x40);
+        return 0x0f;
+    }
+    newHeading = static_cast<uint8_t>(bestDir + 0x40);
+    return 0x0e;
+}
+
 }  // namespace movement
 }  // namespace fs_knl

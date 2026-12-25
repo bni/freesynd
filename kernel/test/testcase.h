@@ -115,12 +115,12 @@ public:
     static constexpr uint32_t kTickDuration = fs_knl::Mission::kSimulationTickMs;
     //! Id of the group of the player's agents
     static constexpr uint32_t kPlayerGroupId = 1;
-    //! IPA triple loaded into enemy agents, in the original 0..255 data units
+    //! IPA triple used by the test scenario, in the original 0..255 data units
     //! (amount, dependency, effect). Effect above dependency gives a positive
     //! get_person_* delta, as the real level files do.
-    static constexpr uint8_t kEnemyIPAAmount = 128;
-    static constexpr uint8_t kEnemyIPADependency = 110;
-    static constexpr uint8_t kEnemyIPAEffect = 238;
+    static constexpr uint8_t kTestIPAAmount = 128;
+    static constexpr uint8_t kTestIPADependency = 110;
+    static constexpr uint8_t kTestIPAEffect = 238;
 
     MissionScenario();
     ~MissionScenario();

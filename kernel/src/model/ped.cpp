@@ -46,9 +46,6 @@ namespace fs_knl {
 // Constant definition
 //*************************************
 const int PedInstance::kAgentMaxHealth = 16;
-// Peds without the Arms baseline use the "no Arms" delay of the balance table
-const int PedInstance::kDefaultShootReactionTime =
-    static_cast<int>(capability::kArmsShotDelays[capability::kNoModIndex]);
 const uint32_t PedInstance::kPlayerGroupId = 1;
 const uint32_t PedInstance::kEnemyAgentGroupId = 2;
 const uint32_t PedInstance::kGuardGroupId = 3;
@@ -406,6 +403,9 @@ void PedInstance::setAnimations(uint16_t baseSpriteAnimationId) {
 
 void PedInstance::doUpdateState(uint32_t elapsed) {
     Mission *mission = g_missionCtrl.mission();
+    // Original move_people (0x34110) dispatch (vtable_34054).
+    executePersonState(elapsed, mission);
+
     // Execute current behaviour
     behaviour_.execute(elapsed, mission);
 
@@ -415,6 +415,467 @@ void PedInstance::doUpdateState(uint32_t elapsed) {
     // cannot shoot if ped is doing something exlusive
     if (currentAction_ == NULL || !currentAction_->isExclusive()) {
         executeUseWeaponAction(elapsed, mission);
+    }
+}
+
+void PedInstance::executePersonState(uint32_t elapsed, Mission *pMission) {
+    // Original move_people (0x34110) dispatches person[0x19] through
+    // vtable_34054 to the fn_S_PERSON_* handlers. A handler requests the next
+    // state through person[0x58] (nextStatePerson_); 0 means "derive the
+    // default" (new_state_person, 0x30250). The port implements the movement
+    // states as MovementActions: when no action is running, the state machine
+    // starts the action that matches the current state. The combat/vehicle
+    // states are handled by their (state-driven) behaviour components, which the
+    // dispatcher now runs instead of Behaviour::execute.
+    if (nextStatePerson_ != 0) {
+        currentStatePerson_ = nextStatePerson_;
+    } else {
+        newStatePerson();
+    }
+
+    // Hostile combat (GUARD_AREA / FOLLOW_AND_ATTACK) is now a ped state handler.
+    if (hasHostileCombat()) {
+        hostileTick(elapsed, pMission);
+    }
+    // Police combat (GIVE_WARNING / follow-and-shoot) is a ped state handler too.
+    if (type_ == kPedTypePolice) {
+        policeTick(elapsed, pMission);
+    }
+    // Player-agent autonomy is a ped state handler too (folded from its component).
+    if (isOurAgent()) {
+        agentTick(elapsed, pMission);
+    }
+
+    if (currentAction_ != nullptr || pUseWeaponAction_ != nullptr) {
+        return;
+    }
+    switch (currentStatePerson_) {
+        case kPersonStateWander:
+            addMovementAction(new WanderAction(), false);
+            break;
+        case kPersonStateRunAway:
+            addMovementAction(new RunAwayAction(), false);
+            break;
+        case kPersonStateGiveWarning:
+            addMovementAction(new GiveWarningAction(), false);
+            break;
+        case kPersonStateWaitToCrossRoad:
+            addMovementAction(new WaitToCrossRoadAction(), false);
+            break;
+        case kPersonStateWalkOffRoad:
+            addMovementAction(new WalkOffRoadAction(), false);
+            break;
+        // STAND (0x00) runs no action: the behaviour components handle its
+        // reactions and must be free to install their action chains.
+        default:
+            break;
+    }
+}
+
+MovementAction *PedInstance::findAltAction(Action::ActionType type) {
+    for (MovementAction *pAction = altAction_; pAction != nullptr; pAction = pAction->next()) {
+        if (pAction->type() == type) {
+            return pAction;
+        }
+    }
+    return nullptr;
+}
+
+void PedInstance::stopAutonomousBurst() {
+    FireWeaponAction *pFire =
+        dynamic_cast<FireWeaponAction *>(findAltAction(Action::kActTypeFire));
+    if (pFire != nullptr) {
+        pFire->stopBurst(this);
+    }
+}
+
+void PedInstance::loseAim() {
+    AimAction *pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
+    if (pAim == nullptr || pAim->isAiming()) {
+        return;
+    }
+    pAim->loseAim();
+    stopAutonomousBurst();
+    setCurrentActionWithSource(Action::kActionAlt);
+}
+
+void PedInstance::retargetAltActions(PedInstance *pTarget) {
+    for (MovementAction *pAction = altAction_; pAction != nullptr; pAction = pAction->next()) {
+        switch (pAction->type()) {
+        case Action::kActTypeAim:
+            static_cast<AimAction *>(pAction)->setTarget(pTarget);
+            break;
+        case Action::kActTypeFollowToShoot:
+            static_cast<FollowToShootAction *>(pAction)->setTarget(pTarget);
+            break;
+        case Action::kActTypeFire:
+            static_cast<FireWeaponAction *>(pAction)->setTarget(pTarget);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+void PedInstance::hostileEngage(PedInstance *pTarget) {
+    combatStatus_ = 1;  // engaging
+    setTargetPerson(pTarget);
+    setNextStatePerson(kPersonStateFollowAndAttack);
+    stopAutonomousBurst();
+    if (altAction_ == nullptr) {
+        addToAltActions(new AimAction(pTarget));
+        addToAltActions(new FollowToShootAction(pTarget));
+        addToAltActions(new FireWeaponAction(pTarget, kShotAutonomous));
+        addToAltActions(new ResetScriptedAction(Action::kActionAlt));
+    } else {
+        retargetAltActions(pTarget);
+    }
+    setCurrentActionWithSource(Action::kActionAlt);
+}
+
+void PedInstance::hostileDisengage() {
+    setTargetPerson(nullptr);
+    setNextStatePerson(kPersonStateGuardArea);
+    combatStatus_ = 2;  // disengaging
+    // The current shot cannot be interrupted: the wait starts once it is over.
+    WaitAction *pWait = new WaitAction(WaitAction::kWaitWeapon);
+    pWait->setWarnBehaviour(true);
+    addMovementAction(pWait, false);
+}
+
+void PedInstance::hostileResumeDefaultActions() {
+    combatStatus_ = 0;  // default
+    deselectWeapon();
+    setCurrentActionWithSource(Action::kActionDefault);
+}
+
+void PedInstance::hostileTick(uint32_t elapsed, Mission *pMission) {
+    // Former PlayerHostileBehaviourComponent::execute, now the GUARD_AREA /
+    // FOLLOW_AND_ATTACK state handler (folded into the state dispatcher).
+    AimAction *pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
+    if (pAim != nullptr) {
+        pAim->elapse(elapsed);
+    }
+
+    TrackedThreats &threats = trackedThreats();
+    threats.update(elapsed, pMission, this);
+
+    if (isInVehicle()) {
+        // A ped in a vehicle does not fire on its own.
+        setTargetPerson(nullptr);
+        if (combatStatus_ != 0) {
+            stopAutonomousBurst();
+            hostileResumeDefaultActions();
+        }
+        return;
+    }
+
+    PedInstance *pTarget = targetPerson();
+    if (pTarget != nullptr && threats.contains(pTarget)) {
+        return;
+    }
+
+    setTargetPerson(nullptr);
+    if (!threats.isEmpty()) {
+        hostileEngage(threats.first());
+    } else if (combatStatus_ == 1) {
+        hostileDisengage();
+    } else if (combatStatus_ == 2 && currentAction_ == nullptr) {
+        // The last shot is over: the WaitAction has finished.
+        combatStatus_ = 3;
+    } else if (combatStatus_ == 3) {
+        hostileResumeDefaultActions();
+    }
+}
+
+void PedInstance::hostileHitBy(PedInstance *pShooter) {
+    // Former PlayerHostileBehaviourComponent::handleHitBy + the kBehvEvtHit part.
+    PedInstance *pPreviousTarget = targetPerson();
+    if (pShooter->isPersuaded() && isCloseTo(pShooter, getPerceptionRange())) {
+        recordThreat(pShooter);
+    }
+    if (isThreat(pShooter)) {
+        TrackedThreats &threats = trackedThreats();
+        threats.setAggressor(g_missionCtrl.mission(), this, pShooter);
+        if (threats.first() != targetPerson()) {
+            hostileEngage(threats.first());
+        }
+    }
+    // A shot makes the ped lose its aim. A new target already restarts the
+    // engagement cycle with an aim.
+    if (combatStatus_ == 1 && targetPerson() == pPreviousTarget) {
+        loseAim();
+    }
+}
+
+void PedInstance::policeTick(uint32_t elapsed, Mission *pMission) {
+    // Former PoliceBehaviourComponent::execute, now a ped state handler.
+    if (policeStatus_ == 1) {  // kPoliceStatusAlert
+        policeScoutTimer_ -= static_cast<int>(elapsed);
+        if (policeScoutTimer_ <= 0) {
+            policeScoutTimer_ = 200;
+            policeFindAndEngageNewTarget(pMission);
+        }
+    } else if (policeStatus_ == 4) {  // kPoliceStatusCheckReengageOrDefault
+        bool foundNewTarget = policeFindAndEngageNewTarget(pMission);
+        if (!foundNewTarget && !isCurrentActionFromSource(Action::kActionDefault)) {
+            deselectWeapon();
+            setCurrentActionWithSource(Action::kActionDefault);
+            policeStatus_ = (pMission->numArmedPeds() != 0) ? 1 : 0;
+        }
+    }
+}
+
+void PedInstance::policeEvent(const Behaviour::BehaviourEvent &event) {
+    if (type_ != kPedTypePolice) {
+        return;
+    }
+    switch (event.evtType) {
+    case Behaviour::kBehvEvtEjectedFromVehicle:
+        policeEjectionFromVehicle(event.pPed, event.pCtxt);
+        break;
+    case Behaviour::kBehvEvtWeaponOut:
+        if (policeStatus_ == 0 && !inVehicle()) {
+            policeStatus_ = 1;  // alert
+        }
+        break;
+    case Behaviour::kBehvEvtWeaponCleared:
+        if (policeStatus_ == 2 && targetPerson() == event.pCtxt) {
+            policeStatus_ = 3;  // pending end of follow
+            stopShooting();
+            WaitAction *pWait = new WaitAction(WaitAction::kWaitWeapon, 1500);
+            pWait->setWarnBehaviour(true);
+            addMovementAction(pWait, false);
+        } else if (policeStatus_ == 1) {
+            policeStatus_ = 4;  // check re-engage or default
+        }
+        break;
+    case Behaviour::kBehvEvtActionEnded: {
+        auto *pType = static_cast<Action::ActionType *>(event.pCtxt);
+        policeStatus_ = (*pType == Action::kActTypeWait) ? 4 : 1;
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void PedInstance::policeEjectionFromVehicle(PedInstance *pPed, void *pCtxt) {
+    pPed->destroyAllActions(true);
+    pPed->addToDefaultActions(new WalkToDirectionAction());
+    PedInstance *pShooter = static_cast<PedInstance *>(pCtxt);
+    pPed->setDirectionTowardObject(*pShooter);
+    // Add a walk action just to get away from the vehicle so that the ped can
+    // shoot without being blocked by the vehicle.
+    WalkToDirectionAction *outOfCarAction = new WalkToDirectionAction();
+    outOfCarAction->setMaxDistanceToWalk(20);
+    outOfCarAction->setWarnBehaviour(true);
+    pPed->addMovementAction(outOfCarAction, true);
+    policeStatus_ = 5;  // out of vehicle
+}
+
+bool PedInstance::policeFindAndEngageNewTarget(Mission *pMission) {
+    PedInstance *pArmedGuy = policeFindArmedPedNotPolice(pMission);
+    if (pArmedGuy != nullptr) {
+        policeFollowAndShootTarget(pArmedGuy);
+    }
+    return pArmedGuy != nullptr;
+}
+
+PedInstance *PedInstance::policeFindArmedPedNotPolice(Mission *pMission) {
+    for (size_t i = 0; i < pMission->numArmedPeds(); i++) {
+        PedInstance *pOtherPed = pMission->armedPedAtIndex(i);
+        if (this != pOtherPed && pOtherPed->type() != kPedTypePolice
+                && isCloseTo(pOtherPed, 1500)) {
+            return pOtherPed;
+        }
+    }
+    return nullptr;
+}
+
+void PedInstance::policeFollowAndShootTarget(PedInstance *pArmedGuy) {
+    setTargetPerson(pArmedGuy);
+    setNextStatePerson(kPersonStateGiveWarning);
+    policeStatus_ = 2;  // follow and shoot
+    if (altAction_ == nullptr) {
+        addToAltActions(new WaitBeforeShootingAction(pArmedGuy));
+        addToAltActions(new FollowToShootAction(pArmedGuy));
+        // Police officers keep their short delay between two shots.
+        addToAltActions(new FireWeaponAction(pArmedGuy, kShotOrdered));
+        addToAltActions(new ResetScriptedAction(Action::kActionAlt));
+    } else {
+        for (MovementAction *pAction = altAction_; pAction != nullptr; pAction = pAction->next()) {
+            switch (pAction->type()) {
+            case Action::kActTypeWaitShoot:
+                static_cast<WaitBeforeShootingAction *>(pAction)->setTarget(pArmedGuy);
+                break;
+            case Action::kActTypeFollowToShoot:
+                static_cast<FollowToShootAction *>(pAction)->setTarget(pArmedGuy);
+                break;
+            case Action::kActTypeFire:
+                static_cast<FireWeaponAction *>(pAction)->setTarget(pArmedGuy);
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    setCurrentActionWithSource(Action::kActionAlt);
+}
+
+PedInstance *PedInstance::agentChooseTarget(bool keepTarget) {
+    // Former PlayerAgentBehaviourComponent::chooseTarget.
+    if (!reactsToThreats()) {
+        return nullptr;
+    }
+    TrackedThreats &threats = trackedThreats();
+    WeaponInstance *pWeapon = selectedWeapon();
+    if (!threats.isEmpty()) {
+        selectShootingWeaponWithAmmoIfEmptyHanded();
+        pWeapon = selectedWeapon();
+    }
+    if (pWeapon == nullptr || !pWeapon->canShoot() || pWeapon->ammoRemaining() == 0) {
+        return nullptr;
+    }
+    PedInstance *pNearest = threats.nearest(this);
+    if (pNearest != nullptr) {
+        int distance = static_cast<int>(distanceToPosition(WorldPoint(pNearest->position())));
+        if (distance > pWeapon->range()) {
+            WeaponInstance *pBetter = selectBestShootingWeaponForDistance(distance);
+            if (pBetter != nullptr) {
+                pWeapon = pBetter;
+            }
+        }
+    }
+    PedInstance *pTarget = targetPerson();
+    if (keepTarget && pTarget != nullptr && threats.contains(pTarget)
+            && isCloseTo(pTarget, pWeapon->range())) {
+        return pTarget;
+    }
+    Mission *pMission = g_missionCtrl.mission();
+    if (pMission->isTacticalNetworkMember(this)) {
+        // Members spread their fire over the threats that no other member engages.
+        PedInstance *pOwn = targetPerson();
+        std::vector<PedInstance *> others;
+        for (PedInstance *pMember : pMission->tacticalNetwork()) {
+            PedInstance *pThreat = pMember->targetPerson();
+            if (pMember != this && pThreat != nullptr && pThreat != pOwn) {
+                others.push_back(pThreat);
+            }
+        }
+        return threats.firstNotEngagedWithin(pMission, this, pWeapon->range(), others);
+    }
+    return threats.firstWithin(this, pWeapon->range());
+}
+
+bool PedInstance::agentUpdateTarget(bool keepTarget) {
+    PedInstance *pNewTarget = agentChooseTarget(keepTarget);
+    if (pNewTarget == targetPerson()) {
+        return false;
+    }
+    if (pNewTarget != nullptr) {
+        agentEngage(pNewTarget);
+    } else {
+        agentDisengage();
+    }
+    return true;
+}
+
+void PedInstance::agentEngage(PedInstance *pTarget) {
+    setTargetPerson(pTarget);
+    stopAutonomousBurst();
+    if (altAction_ == nullptr) {
+        // No approach: the agent fires from where it stands.
+        addToAltActions(new AimAction(pTarget));
+        addToAltActions(new FireWeaponAction(pTarget, kShotAutonomous));
+        addToAltActions(new ResetScriptedAction(Action::kActionAlt));
+    } else {
+        retargetAltActions(pTarget);
+    }
+    setCurrentActionWithSource(Action::kActionAlt);
+}
+
+void PedInstance::agentDisengage() {
+    setTargetPerson(nullptr);
+    // Player's agents have no default actions: the agent stands still once its
+    // current shot, which cannot be interrupted, is over.
+    setCurrentActionWithSource(Action::kActionDefault);
+}
+
+void PedInstance::agentSetAggressorAndWarnNetwork(PedInstance *pShooter) {
+    Mission *pMission = g_missionCtrl.mission();
+    trackedThreats().setAggressor(pMission, this, pShooter);
+    if (!pMission->isTacticalNetworkMember(this)) {
+        return;
+    }
+    for (PedInstance *pMember : pMission->tacticalNetwork()) {
+        if (pMember != this) {
+            pMember->behaviour().handleBehaviourEvent(Behaviour::kBehvEvtTeammateHit, this);
+        }
+    }
+}
+
+void PedInstance::agentCoverTeammate(PedInstance *pHitMember) {
+    pHitMember->trackedThreats().rank(g_missionCtrl.mission(), pHitMember);
+    if (pHitMember->reactsToThreats() && !pHitMember->isCarryingOutOrder()) {
+        pHitMember->agentUpdateTarget(false);
+    }
+}
+
+void PedInstance::agentTick(uint32_t elapsed, Mission *pMission) {
+    // Former PlayerAgentBehaviourComponent::execute.
+    if (targetPerson() != nullptr) {
+        AimAction *pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
+        if (pAim != nullptr) {
+            pAim->elapse(elapsed);
+        }
+    }
+    trackedThreats().update(elapsed, pMission, this);
+
+    if (isInVehicle()) {
+        if (targetPerson() != nullptr) {
+            stopAutonomousBurst();
+            agentDisengage();
+        }
+        return;
+    }
+    if (isCarryingOutOrder()) {
+        if (targetPerson() != nullptr) {
+            stopAutonomousBurst();
+        }
+        setTargetPerson(nullptr);
+        return;
+    }
+    agentUpdateTarget(true);
+}
+
+void PedInstance::agentEvent(const Behaviour::BehaviourEvent &event) {
+    // Former PlayerAgentBehaviourComponent::handleBehaviourEvent (this ped owns it).
+    if (!isOurAgent()) {
+        return;
+    }
+    if (event.evtType == Behaviour::kBehvEvtTeammateHit) {
+        agentCoverTeammate(event.pPed);
+        return;
+    }
+    if (event.evtType != Behaviour::kBehvEvtHit || isDead() || isInVehicle()) {
+        return;
+    }
+    ShootableMapObject *pShooter = static_cast<ShootableMapObject *>(event.pCtxt);
+    if (pShooter == nullptr) {
+        return;
+    }
+    if (pShooter->nature() == MapObject::kNaturePed) {
+        PedInstance *pShooterPed = static_cast<PedInstance *>(pShooter);
+        if (isThreat(pShooterPed)) {
+            agentSetAggressorAndWarnNetwork(pShooterPed);
+        }
+    }
+    if (isCarryingOutOrder()) {
+        return;
+    }
+    if (!agentUpdateTarget(false) && targetPerson() != nullptr) {
+        loseAim();
     }
 }
 
@@ -546,39 +1007,21 @@ void PedInstance::retargetShooting(PedInstance *pTarget) {
  * \param pWeapon The weapon used to shoot
  * \return Time to wait
  */
-int PedInstance::getTimeBetweenShoots(WeaponInstance *pWeapon) {
-    int reactionTime = kDefaultShootReactionTime;
-
-    if (isPersuaded()) {
-        reactionTime = capability::kPersuadedReactionDelay;
-    } else if (type_ == kPedTypeAgent) {
-        // Adrenaline moves the Arms baseline toward a ceiling common to all agents
-        reactionTime = applyAdrenalineToDelay(getArmsShotDelay());
-    }
-
-    return reactionTime + pWeapon->getClass()->reloadTime();
+int PedInstance::getTimeBetweenShoots([[maybe_unused]] WeaponInstance *pWeapon) {
+    // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0): the cadence is the
+    // `person[0x2c] = 50 - get_person_adrenlin(50)` tick timer (state 0xd,
+    // WAIT_FOR_TIME). The fire animation is waited separately by the ShootAction;
+    // the weapon's `reloadTime` is not part of the original cadence.
+    return getAutonomousReactionDelay();
 }
 
-int PedInstance::getTimeBetweenAutonomousShots(WeaponInstance *pWeapon) const {
-    return getAutonomousReactionDelay() + pWeapon->getClass()->reloadTime();
+int PedInstance::getTimeBetweenAutonomousShots([[maybe_unused]] WeaponInstance *pWeapon) const {
+    return getAutonomousReactionDelay();
 }
 
 int PedInstance::applyAdrenalineToDelay(float baseline) const {
     // Faithful get_person_*: an Adrenaline boost reduces the delay.
     return applyIPA(static_cast<int>(baseline), adrenaline_, false);
-}
-
-int PedInstance::applyIntelligenceToDelay(float baseline) const {
-    return applyIPA(static_cast<int>(baseline), intelligence_, false);
-}
-
-uint32_t PedInstance::getHealthRegenerationPeriod() const {
-    if (!hasHealthRegeneration()) {
-        return 0;
-    }
-    // Faithful get_person_*: a boost reduces the period.
-    return static_cast<uint32_t>(applyIPA(
-        static_cast<int>(getChestRegenerationPeriod()), adrenaline_, false));
 }
 
 /*!
@@ -891,8 +1334,6 @@ void PedInstance::handleModAdded(Mod *pNewMod) {
     if (pNewMod->getType() == Mod::MOD_LEGS) {
         updateMaxSpeed();
     }
-
-    updateIPAHoldMultipliers();
 }
 
 /*!
@@ -900,17 +1341,6 @@ void PedInstance::handleModAdded(Mod *pNewMod) {
  */
 void PedInstance::handleModsCleared() {
     updateMaxSpeed();
-    updateIPAHoldMultipliers();
-}
-
-/*!
- * Sets the hold multiplier of all three IPA levels according to the Heart mod.
- */
-void PedInstance::updateIPAHoldMultipliers() {
-    const float holdMultiplier = getIPAHoldMultiplier();
-    adrenaline_.setHoldMultiplier(holdMultiplier);
-    perception_.setHoldMultiplier(holdMultiplier);
-    intelligence_.setHoldMultiplier(holdMultiplier);
 }
 
 /*!
@@ -1045,6 +1475,10 @@ void PedInstance::handleHit(DamageToInflict &d) {
         insertHitAction(d);
 
         // Alert behaviour
+        if (hasHostileCombat() && d.d_owner != nullptr
+                && d.d_owner->nature() == MapObject::kNaturePed) {
+            hostileHitBy(static_cast<PedInstance *>(d.d_owner));
+        }
         behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit, d.d_owner);
         return;
     }
@@ -1158,6 +1592,47 @@ void PedInstance::setIPAAmount(IPAStim::IPAType ipaType, uint8_t percentage) {
     }
 }
 
+void PedInstance::updateAllIPA(uint32_t elapsed) {
+    // Original adjust_bar_levels (0x2fae0) runs once per tick; the game loop and
+    // the test scenario pass the fixed simulation step. Accumulate so a
+    // fine-grained caller still ticks at the original ~70 Hz cadence.
+    ipaAccumulator_ += elapsed;
+    while (ipaAccumulator_ >= Mission::kSimulationTickMs) {
+        ipaAccumulator_ -= Mission::kSimulationTickMs;
+        adjustBarLevels();
+    }
+}
+
+void PedInstance::adjustBarLevels() {
+    // Original adjust_bar_levels (0x2fae0).
+    uint8_t counter = static_cast<uint8_t>(ipaCounter_ + 1);
+    ipaCounter_ = counter;
+    // A very low adrenaline effect makes the shared counter wrap every 8 ticks.
+    if (adrenaline_.effect256() < 10) {
+        counter &= 0x7;
+        ipaCounter_ = counter;
+    }
+
+    // Health tick: a living agent heals on the Chest version period (128/64/32
+    // ticks for V1/V2/V3), up to the agent max health.
+    if (type_ == kPedTypeAgent && health() >= 0 && health() < kAgentMaxHealth) {
+        switch (getModVersionBits(Mod::MOD_CHEST)) {
+            case 1: if ((counter & 0x7f) == 0) increaseHealth(1); break;
+            case 2: if ((counter & 0x3f) == 0) increaseHealth(1); break;
+            case 3: if ((counter & 0x1f) == 0) increaseHealth(1); break;
+            default: break;
+        }
+    }
+
+    // Each bar's rate comes from its linked mod version (Heart/Brain/Eyes).
+    adrenaline_.adjustBar(counter,
+        static_cast<uint8_t>(getModVersionBits(Mod::MOD_HEART)));
+    intelligence_.adjustBar(counter,
+        static_cast<uint8_t>(getModVersionBits(Mod::MOD_BRAIN)));
+    perception_.adjustBar(counter,
+        static_cast<uint8_t>(getModVersionBits(Mod::MOD_EYES)));
+}
+
 int PedInstance::getPersonStat(int v, int base, int cur) {
     // Original get_person_* (0x30060 / 0x300c0 / 0x30120).
     int diff = cur - base;
@@ -1221,7 +1696,7 @@ int PedInstance::newStatePerson() {
     if (next == currentStatePerson_ || next == 0) {
         if (isPersuaded()) {
             next = 0x1e;  // PERSUADED
-        } else if (isState(kPedActionStateWalking)) {
+        } else if (walks_ || isState(kPedActionStateWalking)) {
             next = 0x1d;  // WANDER
         } else if (defaultAction_ != nullptr) {
             next = 0x01;  // NEXT_COMMAND
@@ -1431,25 +1906,19 @@ int PedInstance::getAutonomousReactionDelay() const {
     return ticks * static_cast<int>(Mission::kSimulationTickMs);
 }
 
-int PedInstance::getAutonomyTier() const {
-    if (type_ != kPedTypeAgent) {
-        return capability::kNonAgentAutonomyTier;
-    }
-
-    // Faithful get_person_*: Intelligence raises the Brain autonomy baseline,
-    // capped at the highest tier.
-    const float baseline = getBrainAutonomyTier();
-    const int tier = applyIPA(static_cast<int>(baseline), intelligence_, true);
-    return std::min(tier, static_cast<int>(capability::kAutonomyTierCeiling));
+bool PedInstance::reactsToThreats() const {
+    // Original func_318fe: `if get_person_intelligence(p, 100) <= 0: return`.
+    return getPersonIntelligence(100) > 0;
 }
 
 PedInstance *PedInstance::autonomousTarget() {
-    PlayerAgentBehaviourComponent *pComp = behaviour_.component<PlayerAgentBehaviourComponent>();
-    // The component forgets its target only at its next execution after an order starts
-    if (pComp == nullptr || isCarryingOutOrder()) {
+    // The autonomous target now lives on the ped (folded from the agent
+    // component). The ped forgets its target at its next execution after an
+    // order starts.
+    if (isCarryingOutOrder()) {
         return nullptr;
     }
-    return pComp->target();
+    return targetPerson();
 }
 
 bool PedInstance::hasAccessCard()

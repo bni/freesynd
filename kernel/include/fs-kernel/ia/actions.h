@@ -394,6 +394,66 @@ protected:
 };
 
 /*!
+ * Ports the original `fn_S_PERSON_WALK_OFF_ROAD` (0x33c00): a pedestrian on a
+ * road steers off it. The original uses the global cursor `data_60b28/2a` and
+ * the road direction `person[0x5b]`; the port uses the ped position and heading.
+ * The step is the original's fixed 0x10/0x20 value.
+ */
+class WalkOffRoadAction : public MovementAction {
+public:
+    WalkOffRoadAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * Ports `fn_S_PERSON_RUNAWAY` (0x33660): run away from the linked person
+ * (`person[0x2a]`) at step 0x28, and leave the state once the distance exceeds
+ * `get_person_perception(person, 0xa00)`.
+ */
+class RunAwayAction : public MovementAction {
+public:
+    RunAwayAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * Ports `fn_S_PERSON_GIVE_WARNING` (0x33740): face the linked target and count
+ * down `person[0x2c]`; the state stays until the timer runs out or the target
+ * puts its weapon away.
+ */
+class GiveWarningAction : public MovementAction {
+public:
+    GiveWarningAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * Ports `fn_S_PERSON_GUARD_AREA` (0x33120): stand and scan; the person_intel
+ * pass fills the threats and the state moves to FOLLOW_AND_ATTACK when one is
+ * visible.
+ */
+class GuardAreaAction : public MovementAction {
+public:
+    GuardAreaAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * Ports `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0): pursue the linked target and
+ * fire on it once in range with line of sight, otherwise walk toward it.
+ */
+class FollowAndAttackAction : public MovementAction {
+public:
+    FollowAndAttackAction();
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
  * A trigger is an action that ends only when one of our agent
  * enter a zone defined by a center and a radius.
  */

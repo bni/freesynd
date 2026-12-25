@@ -85,14 +85,6 @@ public:
     }
 
     /*!
-     * @brief Return true if ped has the right version of mod (Chest) to auto heal
-     * @return True if the balance table gives a regeneration period to the Chest (V2+)
-     */
-    bool hasHealthRegeneration() const {
-        return getChestRegenerationPeriod() != capability::kNoRegeneration;
-    }
-
-    /*!
      * @brief Returns the factor applied to the base max speed by the Legs mod.
      * @return x1 if owner has no Legs mod
      */
@@ -114,11 +106,12 @@ public:
     }
 
     /*!
-     * @brief Returns the shot delay baseline given by the Arms mod.
-     * @return The delay in milliseconds before the IPA intensity is applied
+     * @brief The version of a mod, 0 for none and 1..3 for V1..V3.
+     * This is the index `adjust_bar` switches on to pick its bar rate.
      */
-    float getArmsShotDelay() const {
-        return baselineFor(Mod::MOD_ARMS, capability::kArmsShotDelays);
+    int getModVersionBits(Mod::EModType type) const {
+        Mod *pMod = slots_[type];
+        return pMod == nullptr ? 0 : pMod->getVersion() + 1;
     }
 
     /*!
@@ -127,38 +120,6 @@ public:
      */
     float getArmsAimingDelay() const {
         return baselineFor(Mod::MOD_ARMS, capability::kArmsAimingDelays);
-    }
-
-    /*!
-     * @brief Returns the health regeneration period baseline given by the Chest mod.
-     * @return The period in milliseconds, or capability::kNoRegeneration below Chest V2
-     */
-    float getChestRegenerationPeriod() const {
-        return baselineFor(Mod::MOD_CHEST, capability::kChestRegenerationPeriods);
-    }
-
-    /*!
-     * @brief Returns the accuracy baseline given by the Eyes mod.
-     * @return The accuracy before the IPA intensity is applied
-     */
-    float getEyesAccuracy() const {
-        return baselineFor(Mod::MOD_EYES, capability::kEyesAccuracies);
-    }
-
-    /*!
-     * @brief Returns the perception range baseline given by the Eyes mod.
-     * @return The range in distance units before the IPA intensity is applied
-     */
-    float getEyesPerceptionRange() const {
-        return baselineFor(Mod::MOD_EYES, capability::kEyesPerceptionRanges);
-    }
-
-    /*!
-     * @brief Returns the autonomy tier baseline given by the Brain mod.
-     * @return The tier before the IPA intensity is applied
-     */
-    float getBrainAutonomyTier() const {
-        return baselineFor(Mod::MOD_BRAIN, capability::kBrainAutonomyTiers);
     }
 
     /*!
@@ -189,14 +150,6 @@ public:
     int getBulletArmourDivisor() const {
         static const int kDivisors[4] = {1, 2, 4, 6};
         return kDivisors[getChestArmourLevel()];
-    }
-
-    /*!
-     * @brief Returns how much longer the boost of every IPA level lasts with the Heart mod.
-     * @return x1 if owner has no Heart mod
-     */
-    float getIPAHoldMultiplier() const {
-        return baselineFor(Mod::MOD_HEART, capability::kHeartHoldMultipliers);
     }
 
     int getMaxWeight() {

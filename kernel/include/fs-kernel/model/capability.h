@@ -53,9 +53,6 @@ static_assert(Mod::MOD_V1 == 0 && Mod::MOD_V3 + 2 == kModTableSize);
 //! Speed baseline for each Legs mod, as a factor of the agent base max speed
 constexpr std::array<float, kModTableSize> kLegsSpeedFactors = {1.0f, 1.25f, 1.5f, 1.75f};
 
-//! Baseline delay between two shots in milliseconds for each Arms mod
-constexpr std::array<float, kModTableSize> kArmsShotDelays = {200.0f, 175.0f, 150.0f, 125.0f};
-
 //! Baseline aiming delay in milliseconds for each Arms mod
 constexpr std::array<float, kModTableSize> kArmsAimingDelays = {2000.0f, 1600.0f, 1200.0f, 800.0f};
 //! Fixed aiming delay in milliseconds of guards and other non-agent peds
@@ -64,35 +61,11 @@ constexpr int kGuardAimingDelay = 2000;
 //! Fixed reaction delay in milliseconds of persuaded peds, whatever their own Reactivity
 constexpr int kPersuadedReactionDelay = 200;
 
-/*!
- * Value in kChestRegenerationPeriods meaning the agent does not regenerate.
- * It is not a period: callers must check for it before using the value.
- */
-constexpr float kNoRegeneration = 0.0f;
-//! Baseline health regeneration period in milliseconds for each Chest mod
-constexpr std::array<float, kModTableSize> kChestRegenerationPeriods =
-    {kNoRegeneration, kNoRegeneration, 10000.0f, 4000.0f};
-
-//! Baseline accuracy modifier for each Eyes mod
-constexpr std::array<float, kModTableSize> kEyesAccuracies = {0.5f, 0.6f, 0.7f, 0.8f};
-
-//! Baseline perception range in distance units for each Eyes mod
-constexpr std::array<float, kModTableSize> kEyesPerceptionRanges = {1280.0f, 1536.0f, 1792.0f, 2048.0f};
 //! Fixed perception range in distance units of guards and other non-agent peds
 constexpr int kGuardPerceptionRange = 1500;
 
 //! Fixed autonomous reaction delay in milliseconds of guards and other non-agent peds
 constexpr int kGuardAutonomousReactionDelay = 800;
-
-//! Baseline autonomy tier for each Brain mod
-constexpr std::array<float, kModTableSize> kBrainAutonomyTiers = {0.0f, 1.0f, 2.0f, 2.5f};
-//! Highest autonomy tier an agent can reach: the computed tier is capped at this value
-constexpr float kAutonomyTierCeiling = 3.0f;
-//! Autonomy tier of non-agent peds, which never act as player agents do
-constexpr int kNonAgentAutonomyTier = 0;
-
-//! Factor by which each Heart mod slows the timers of all IPA levels while boosted
-constexpr std::array<float, kModTableSize> kHeartHoldMultipliers = {1.0f, 1.25f, 1.5f, 2.0f};
 
 /*!
  * @brief Returns the index of a mod in a table indexed by mod.

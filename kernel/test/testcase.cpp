@@ -291,10 +291,11 @@ fs_knl::PedInstance *MissionScenario::createPed(fs_knl::PedInstance::PedType typ
     pPed->setPosition(fs_knl::TilePoint(tx, ty, kWalkLevel));
     // Faithful detection needs a non-neutral Perception level: the original
     // get_person_perception scales the held weapon's range by the IPA effect.
-    // Adrenaline and Intelligence stay neutral so the "no drug" timing and
-    // reaction tests keep their baseline.
+    // Adrenaline and Intelligence stay neutral so the "no drug" timing tests keep
+    // their baseline and a passive target never auto-engages; autonomy tests set
+    // Intelligence explicitly through addAgentWithBrain().
     pPed->initAllLevelsForIPAType(IPAStim::Perception,
-        kEnemyIPAAmount, kEnemyIPADependency, kEnemyIPAEffect);
+        kTestIPAAmount, kTestIPADependency, kTestIPAEffect);
     mission_.addPed(pPed);
     return pPed;
 }

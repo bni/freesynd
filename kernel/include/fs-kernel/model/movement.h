@@ -107,6 +107,19 @@ int quickDecideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
         int timerArg, const WorldPoint &dest, uint8_t &newHeading);
 
 /*!
+ * Port of `decide_on_hug_direction` (0x307b0), the faithful GOTO variant. It
+ * probes the four quadrant directions, then simulates eight directions with
+ * `check_a_hug` (0x30db0) and picks the one whose step gets closest to the
+ * destination. It also stores the hug state (`hugDir_` 0x5a, `hugCounter_`
+ * 0x59, `hugLastDist_` 0x1e, `hugTimer_` 0x42).
+ * \param newHeading Set to the heading the ped should take
+ * \return The hug state (0x0e HUG_RIGHT / 0x0f HUG_LEFT), or 0 when the ped is
+ *     fully blocked
+ */
+int decideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
+        int timerArg, const WorldPoint &dest, uint8_t &newHeading);
+
+/*!
  * Port of `check_point1` (0x12400): the ground altitude at the world point
  * (x, y, z) for a tile of the given type (the original `h_col[tile]`). The
  * tile types are the engine's `Tile::EType` values, which match the original's

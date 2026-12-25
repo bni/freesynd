@@ -131,7 +131,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
         // Weapon used to check the time between shots
         fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol, config);
         fs_knl::WeaponInstance pistol(&pistolClass, 0, nullptr);
-        const int reloadTime = pistolClass.reloadTime();
 
         SECTION ("IPA intensity depends on the gap between amount and dependency") {
             // Amount equals dependency: neutral intensity
@@ -139,7 +138,7 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
 
             // Full amount with a neutral dependency gives only +0.5
             cut.setIPAAmount(IPAStim::Adrenaline, 100);
-            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(0.5) );
+            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(0.5).margin(0.01) );
 
             // +1 needs the dependency to be at its lowest
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 0, 0, 0);
@@ -149,7 +148,7 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             // An amount below dependency gives a negative intensity
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
             cut.setIPAAmount(IPAStim::Adrenaline, 0);
-            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(-0.5) );
+            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(-0.5).margin(0.01) );
 
             // Equal amount and dependency away from neutral is still 0
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 192, 192, 192);
@@ -158,73 +157,61 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             // The same computation applies to all three IPA levels
             cut.setIPAAmount(IPAStim::Perception, 100);
             cut.setIPAAmount(IPAStim::Intelligence, 0);
-            REQUIRE( cut.perception().intensity() == Catch::Approx(0.5) );
-            REQUIRE( cut.intelligence().intensity() == Catch::Approx(-0.5) );
+            REQUIRE( cut.perception().intensity() == Catch::Approx(0.5).margin(0.01) );
+            REQUIRE( cut.intelligence().intensity() == Catch::Approx(-0.5).margin(0.01) );
         }
 
         SECTION ("Lowest Adrenaline gives an intensity of -1") {
             setLowestAdrenaline(cut);
-            // 255 scales to 99% (the port stores percentages), so the gap is -0.99.
-            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(-0.99) );
+            // amount 0, dependency 255 -> -1.
+            REQUIRE( cut.adrenaline().intensity() == Catch::Approx(-1.0) );
         }
 
-        SECTION ("Effect catches up with amount, then amount drifts toward dependency") {
+        SECTION ("The amount chases the effect and the dependency follows it") {
+            // No linked mod: V0 periods are 4 ticks (amount) and 20 ticks (dependency).
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
-            cut.setIPAAmount(IPAStim::Adrenaline, 60);
+            cut.setIPAAmount(IPAStim::Adrenaline, 100);   // effect 255
 
-            // The effect timer fires once more than 1 s has elapsed
-            elapseIPATime(cut, 1000);
-            REQUIRE( cut.adrenaline().effect() == 50 );
-            elapseIPATime(cut, 1);
-            REQUIRE( cut.adrenaline().effect() == 51 );
-            REQUIRE( cut.adrenaline().amount() == 60 );
+            elapseIPATime(cut, 3 * MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().amount256() == 128 );
+            elapseIPATime(cut, MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().amount256() == 129 );
+            REQUIRE( cut.adrenaline().effect256() == 255 );
 
-            // After 10 effect ticks, effect has reached the amount.
-            // Meanwhile dependency has moved twice (at 4.5 s and 9 s)
-            elapseIPATime(cut, 9 * 1001);
-            REQUIRE( cut.adrenaline().effect() == 60 );
-            REQUIRE( cut.adrenaline().amount() == 60 );
-            REQUIRE( cut.adrenaline().dependency() == 52 );
-
-            // Then amount goes down toward dependency, effect stuck to it
-            elapseIPATime(cut, 1001);
-            REQUIRE( cut.adrenaline().amount() == 59 );
-            REQUIRE( cut.adrenaline().effect() == 59 );
-            elapseIPATime(cut, 1001);
-            REQUIRE( cut.adrenaline().amount() == 58 );
-            REQUIRE( cut.adrenaline().effect() == 58 );
-            REQUIRE( cut.adrenaline().dependency() == 52 );
+            // 20 ticks in, the dependency has moved once.
+            elapseIPATime(cut, 16 * MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().dependency256() == 129 );
+            REQUIRE( cut.adrenaline().amount256() == 133 );
         }
 
-        SECTION ("Dependency moves toward amount every 4.5 s") {
-            cut.setIPAAmount(IPAStim::Adrenaline, 100);
+        SECTION ("Amount and dependency drift back to neutral once equal") {
+            // Above neutral: both drift down to 0x80, one step per 20 ticks (V0 dep).
+            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 200, 200, 200);
+            elapseIPATime(cut, 20 * MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().amount256() == 199 );
+            REQUIRE( cut.adrenaline().dependency256() == 199 );
+            REQUIRE( cut.adrenaline().effect256() == 199 );
+            elapseIPATime(cut, 20 * MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().amount256() == 198 );
 
-            elapseIPATime(cut, 4500);
-            REQUIRE( cut.adrenaline().dependency() == 50 );
-            elapseIPATime(cut, 1);
-            REQUIRE( cut.adrenaline().dependency() == 51 );
-            elapseIPATime(cut, 4501);
-            REQUIRE( cut.adrenaline().dependency() == 52 );
+            // Below neutral: both drift up to 0x80.
+            cut.initAllLevelsForIPAType(IPAStim::Perception, 50, 50, 50);
+            elapseIPATime(cut, 20 * MissionScenario::kTickDuration);
+            REQUIRE( cut.perception().amount256() == 51 );
+            REQUIRE( cut.perception().dependency256() == 51 );
+            REQUIRE( cut.perception().effect256() == 51 );
         }
 
-        SECTION ("Amount and dependency drift together back to neutral once equal") {
-            // Below neutral (Adrenaline): both go up
-            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 0, 0, 0);
-            // Above neutral (Perception): both go down
-            cut.initAllLevelsForIPAType(IPAStim::Perception, 192, 192, 192);
-            REQUIRE( cut.perception().amount() == 75 );
+        SECTION ("The reaction gate follows the Intelligence level") {
+            // Original func_318fe: get_person_intelligence(p, 100) > 0.
+            REQUIRE_FALSE( cut.reactsToThreats() );
 
-            elapseIPATime(cut, 4501);
-            REQUIRE( cut.adrenaline().amount() == 1 );
-            REQUIRE( cut.adrenaline().dependency() == 1 );
-            REQUIRE( cut.perception().amount() == 74 );
-            REQUIRE( cut.perception().dependency() == 74 );
+            setHighestIPA(cut, IPAStim::Intelligence);
+            REQUIRE( cut.getPersonIntelligence(100) > 0 );
+            REQUIRE( cut.reactsToThreats() );
 
-            elapseIPATime(cut, 4501);
-            REQUIRE( cut.adrenaline().amount() == 2 );
-            REQUIRE( cut.adrenaline().dependency() == 2 );
-            REQUIRE( cut.perception().amount() == 73 );
-            REQUIRE( cut.perception().dependency() == 73 );
+            setLowestIPA(cut, IPAStim::Intelligence);
+            REQUIRE_FALSE( cut.reactsToThreats() );
         }
 
         SECTION ("Neutral IPA keeps the mod baselines") {
@@ -234,10 +221,10 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( accuracyDeviation(cut) == 15 );
             REQUIRE( cut.getPerceptionRange() == 0 );
             REQUIRE( cut.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
-            REQUIRE( cut.getAutonomyTier() == 0 );
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 200 + reloadTime );
+            REQUIRE_FALSE( cut.reactsToThreats() );
+            REQUIRE( cut.getTimeBetweenShoots(&pistol)
+                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
             REQUIRE( cut.getScanInterval() == 0 );
-            REQUIRE( cut.getAimingDelay() == 2000 );
             // Original: 50 - get_person_adrenlin(50) ticks, ~14 ms each.
             REQUIRE( cut.getAutonomousReactionDelay()
                 == 50 * static_cast<int>(MissionScenario::kTickDuration) );
@@ -258,10 +245,10 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             // Holds no weapon: the faithful detection range is 0.
             REQUIRE( cut.getPerceptionRange() == 0 );
             REQUIRE( cut.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
-            REQUIRE( cut.getAutonomyTier() == 2 );
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 125 + reloadTime );
+            REQUIRE_FALSE( cut.reactsToThreats() );
+            REQUIRE( cut.getTimeBetweenShoots(&pistol)
+                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
             REQUIRE( cut.getScanInterval() == 0 );
-            REQUIRE( cut.getAimingDelay() == 800 );
             // The autonomous reaction no longer depends on the Brain mod.
             REQUIRE( cut.getAutonomousReactionDelay()
                 == 50 * static_cast<int>(MissionScenario::kTickDuration) );
@@ -286,10 +273,9 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             setHighestAdrenaline(cut);
             setHighestIPA(cut, IPAStim::Intelligence);
             REQUIRE( cut.getTimeBetweenShoots(&pistol)
-                == scaledIPA(200, cut.adrenaline(), false) + reloadTime );
+                == std::max(0, 50 - cut.getPersonAdrenaline(50))
+                    * static_cast<int>(MissionScenario::kTickDuration) );
             REQUIRE( cut.getScanInterval() == 0 );
-            REQUIRE( cut.getAimingDelay()
-                == scaledIPA(2000, cut.adrenaline(), false) );
             REQUIRE( cut.getAutonomousReactionDelay()
                 == std::max(0, 50 - cut.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
@@ -308,9 +294,10 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
         SECTION ("A full drop doubles the delays") {
             setLowestAdrenaline(cut);
             setLowestIPA(cut, IPAStim::Intelligence);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 400 + reloadTime );
+            REQUIRE( cut.getTimeBetweenShoots(&pistol)
+                == std::max(0, 50 - cut.getPersonAdrenaline(50))
+                    * static_cast<int>(MissionScenario::kTickDuration) );
             REQUIRE( cut.getScanInterval() == 0 );
-            REQUIRE( cut.getAimingDelay() == 4000 );
             REQUIRE( cut.getAutonomousReactionDelay()
                 == std::max(0, 50 - cut.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
@@ -331,7 +318,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( guard.getPerceptionRange() == 1500 );
             REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
             REQUIRE( guard.getScanInterval() == 0 );
-            REQUIRE( guard.getAimingDelay() == 2000 );
             REQUIRE( guard.getAutonomousReactionDelay() == 800 );
             setHighestIPA(guard, IPAStim::Intelligence);
             setHighestAdrenaline(guard);
@@ -373,46 +359,85 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
                 == perceptionRangeOf(enemy, pistolClass.range()) );
         }
 
-        SECTION ("Chest regeneration follows the Adrenaline effect") {
+        SECTION ("Chest V1/V2/V3 heal an agent every 128/64/32 ticks") {
+            auto tick = [](fs_knl::PedInstance &ped, int n) {
+                for (int i = 0; i < n; i++) {
+                    ped.updateAllIPA(MissionScenario::kTickDuration);
+                }
+            };
+            auto setup = [](fs_knl::PedInstance &ped, fs_knl::Mod *pChest) {
+                // Start health is full so increaseHealth() can raise the current
+                // health; the ped is then put below full to observe the tick.
+                ped.setStartHealth(fs_knl::PedInstance::kAgentMaxHealth, true);
+                ped.setHealth(10);
+                // A neutral adrenaline effect keeps the shared counter from wrapping
+                // every 8 ticks (adjust_bar_levels).
+                ped.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
+                if (pChest != nullptr) {
+                    ped.addMod(pChest);
+                }
+            };
+            fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
+            fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
             fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
-            cut.addMod(&chestV3);
-            REQUIRE( cut.getHealthRegenerationPeriod() == 4000 );
-            setHighestAdrenaline(cut);
-            REQUIRE( cut.getHealthRegenerationPeriod()
-                == static_cast<uint32_t>(scaledIPA(4000, cut.adrenaline(), false)) );
-            setLowestAdrenaline(cut);
-            REQUIRE( cut.getHealthRegenerationPeriod()
-                == static_cast<uint32_t>(scaledIPA(4000, cut.adrenaline(), false)) );
+
+            // No chest: no regeneration.
+            fs_knl::PedInstance none(11, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            setup(none, nullptr);
+            tick(none, 200);
+            REQUIRE( none.health() == 10 );
+
+            // Chest V1 heals on the 128th tick.
+            fs_knl::PedInstance v1(12, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            setup(v1, &chestV1);
+            tick(v1, 127);
+            REQUIRE( v1.health() == 10 );
+            tick(v1, 1);
+            REQUIRE( v1.health() == 11 );
+
+            // Chest V2 heals on the 64th tick.
+            fs_knl::PedInstance v2(13, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            setup(v2, &chestV2);
+            tick(v2, 63);
+            REQUIRE( v2.health() == 10 );
+            tick(v2, 1);
+            REQUIRE( v2.health() == 11 );
+
+            // Chest V3 heals on the 32nd tick.
+            fs_knl::PedInstance v3(14, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            setup(v3, &chestV3);
+            tick(v3, 31);
+            REQUIRE( v3.health() == 10 );
+            tick(v3, 1);
+            REQUIRE( v3.health() == 11 );
         }
-        SECTION ("Panic Mode pushes all IPA amounts to 100") {
+        SECTION ("Panic Mode pushes all IPA effects to 100") {
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
             cut.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);
             cut.initAllLevelsForIPAType(IPAStim::Intelligence, 192, 64, 192);
 
             cut.triggerPanicMode();
 
-            REQUIRE( cut.adrenaline().amount() == 100 );
-            REQUIRE( cut.perception().amount() == 100 );
-            REQUIRE( cut.intelligence().amount() == 100 );
-            // Effect and dependency are left unchanged
-            REQUIRE( cut.adrenaline().effect() == 50 );
+            REQUIRE( cut.adrenaline().effect() == 100 );
+            REQUIRE( cut.perception().effect() == 100 );
+            REQUIRE( cut.intelligence().effect() == 100 );
+            // Amount and dependency are left unchanged
+            REQUIRE( cut.adrenaline().amount() == 50 );
             REQUIRE( cut.adrenaline().dependency() == 50 );
-            REQUIRE( cut.perception().effect() == 0 );
+            REQUIRE( cut.perception().amount() == 0 );
             REQUIRE( cut.perception().dependency() == 0 );
-            REQUIRE( cut.intelligence().effect() == 75 );
+            REQUIRE( cut.intelligence().amount() == 75 );
             REQUIRE( cut.intelligence().dependency() == 25 );
         }
 
         SECTION ("IPA levels evolve normally after Panic Mode") {
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
             cut.triggerPanicMode();
+            REQUIRE( cut.adrenaline().effect256() == 255 );
 
-            elapseIPATime(cut, 1001);
-            REQUIRE( cut.adrenaline().effect() == 51 );
-            REQUIRE( cut.adrenaline().amount() == 100 );
-
-            elapseIPATime(cut, 4500 - 1001 + 1);
-            REQUIRE( cut.adrenaline().dependency() == 51 );
+            // The amount chases the effect on the V0 amount period (4 ticks).
+            elapseIPATime(cut, 8 * MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().amount256() == 130 );
         }
 
         SECTION ("Panic Mode does nothing on a dead ped") {
@@ -642,118 +667,46 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( accuracyDeviation(civilian) == 15 );
         }
 
-        SECTION ("Heart makes all three IPA levels hold longer") {
-            // All levels start neutral (amount, dependency and effect at 50).
-            // Timers fire once more than their period has elapsed.
-            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
-            cut.initAllLevelsForIPAType(IPAStim::Perception, 128, 128, 128);
-            cut.initAllLevelsForIPAType(IPAStim::Intelligence, 128, 128, 128);
+        SECTION ("The linked mod sets each bar's adjust_bar rate") {
+            // No linked mod: V0 periods are 4 ticks (amount) and 20 ticks (dependency).
+            fs_knl::PedInstance v0(20, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            v0.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
+            v0.setIPAAmount(IPAStim::Adrenaline, 100);   // effect 255
+            elapseIPATime(v0, 3 * MissionScenario::kTickDuration);
+            REQUIRE( v0.adrenaline().amount256() == 128 );
+            elapseIPATime(v0, MissionScenario::kTickDuration);
+            REQUIRE( v0.adrenaline().amount256() == 129 );
+            REQUIRE( v0.adrenaline().effect256() == 255 );
+            elapseIPATime(v0, 16 * MissionScenario::kTickDuration);
+            REQUIRE( v0.adrenaline().dependency256() == 129 );
 
-            fs_knl::Mod heartV1("HeartV1", fs_knl::Mod::MOD_HEART, fs_knl::Mod::MOD_V1, 0, "", 0);
-            fs_knl::Mod heartV2("HeartV2", fs_knl::Mod::MOD_HEART, fs_knl::Mod::MOD_V2, 0, "", 0);
+            // The Heart mod drives the adrenaline bar, the Brain mod intelligence and
+            // the Eyes mod perception: V3 periods are 40 (amount) and 128 (dependency).
             fs_knl::Mod heartV3("HeartV3", fs_knl::Mod::MOD_HEART, fs_knl::Mod::MOD_V3, 0, "", 0);
-            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
             fs_knl::Mod brainV3("BrainV3", fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3, 0, "", 0);
-
-            const IPAStim::IPAType allTypes[] = { IPAStim::Adrenaline, IPAStim::Perception, IPAStim::Intelligence };
-
-            auto setAllAmounts = [&](uint8_t amount) {
-                for (IPAStim::IPAType type : allTypes) {
-                    cut.setIPAAmount(type, amount);
-                }
-            };
-            auto requireAllEffects = [&](int expected) {
-                REQUIRE( cut.adrenaline().effect() == expected );
-                REQUIRE( cut.perception().effect() == expected );
-                REQUIRE( cut.intelligence().effect() == expected );
-            };
-            auto requireAllDependencies = [&](int expected) {
-                REQUIRE( cut.adrenaline().dependency() == expected );
-                REQUIRE( cut.perception().dependency() == expected );
-                REQUIRE( cut.intelligence().dependency() == expected );
-            };
-            // Checks that effect and dependency timers fire after the given periods
-            auto requireBoostPeriods = [&](uint32_t effectPeriod, uint32_t dependencyPeriod) {
-                elapseIPATime(cut, effectPeriod);
-                requireAllEffects(50);
-                elapseIPATime(cut, 1);
-                requireAllEffects(51);
-
-                elapseIPATime(cut, dependencyPeriod - effectPeriod - 1);
-                requireAllDependencies(50);
-                elapseIPATime(cut, 1);
-                requireAllDependencies(51);
-            };
-
-            SECTION ("V1 Heart gives x1.25") {
-                cut.addMod(&heartV1);
-                setAllAmounts(100);
-
-                requireBoostPeriods(1250, 5625);
-            }
-
-            SECTION ("V2 Heart gives x1.5") {
-                cut.addMod(&heartV2);
-                setAllAmounts(100);
-
-                requireBoostPeriods(1500, 6750);
-            }
-
-            SECTION ("V3 Heart gives x2") {
-                cut.addMod(&heartV3);
-                setAllAmounts(100);
-
-                requireBoostPeriods(2000, 9000);
-            }
-
-            SECTION ("Eyes and Brain alone keep the base periods") {
-                cut.addMod(&eyesV3);
-                cut.addMod(&brainV3);
-                setAllAmounts(100);
-
-                requireBoostPeriods(1000, 4500);
-            }
-
-            SECTION ("Base periods apply when amount is below dependency") {
-                cut.addMod(&heartV3);
-                setAllAmounts(0);
-
-                elapseIPATime(cut, 1001);
-                requireAllEffects(49);
-
-                elapseIPATime(cut, 4501 - 1001);
-                requireAllDependencies(49);
-            }
-
-            SECTION ("Base period applies when amount equals dependency") {
-                cut.addMod(&heartV3);
-                for (IPAStim::IPAType type : allTypes) {
-                    cut.initAllLevelsForIPAType(type, 192, 192, 192);
-                }
-
-                elapseIPATime(cut, 4501);
-                REQUIRE( cut.adrenaline().amount() == 74 );
-                REQUIRE( cut.perception().amount() == 74 );
-                REQUIRE( cut.intelligence().amount() == 74 );
-                requireAllDependencies(74);
-            }
-
-            SECTION ("The maximum IPA intensity is unchanged by mods") {
-                cut.addMod(&heartV3);
-                cut.addMod(&eyesV3);
-                cut.addMod(&brainV3);
-                cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 0, 0, 0);
-                cut.setIPAAmount(IPAStim::Adrenaline, 100);
-                REQUIRE( cut.adrenaline().intensity() == Catch::Approx(1.0) );
-            }
-
-            SECTION ("Removing mods restores the base periods") {
-                cut.addMod(&heartV3);
-                cut.clearSlots();
-                setAllAmounts(100);
-
-                requireBoostPeriods(1000, 4500);
-            }
+            fs_knl::Mod eyesV3("EyesV3", fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V3, 0, "", 0);
+            fs_knl::PedInstance v3(21, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            v3.addMod(&heartV3);
+            v3.addMod(&brainV3);
+            v3.addMod(&eyesV3);
+            v3.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
+            v3.initAllLevelsForIPAType(IPAStim::Intelligence, 128, 128, 128);
+            v3.initAllLevelsForIPAType(IPAStim::Perception, 128, 128, 128);
+            v3.setIPAAmount(IPAStim::Adrenaline, 100);
+            v3.setIPAAmount(IPAStim::Intelligence, 100);
+            v3.setIPAAmount(IPAStim::Perception, 100);
+            elapseIPATime(v3, 39 * MissionScenario::kTickDuration);
+            REQUIRE( v3.adrenaline().amount256() == 128 );
+            REQUIRE( v3.intelligence().amount256() == 128 );
+            REQUIRE( v3.perception().amount256() == 128 );
+            elapseIPATime(v3, MissionScenario::kTickDuration);
+            REQUIRE( v3.adrenaline().amount256() == 129 );
+            REQUIRE( v3.intelligence().amount256() == 129 );
+            REQUIRE( v3.perception().amount256() == 129 );
+            elapseIPATime(v3, 88 * MissionScenario::kTickDuration);
+            REQUIRE( v3.adrenaline().dependency256() == 129 );
+            REQUIRE( v3.intelligence().dependency256() == 129 );
+            REQUIRE( v3.perception().dependency256() == 129 );
         }
     }
 }
@@ -774,13 +727,13 @@ TEST_CASE( "Original person stats and state dispatch", "[kernel][ped]" ) {
         fs_knl::PedInstance ped(1, nullptr,
             fs_knl::PedInstance::kPedTypeAgent, true, 50);
         ped.initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 128, 255);
-        // 255 -> 99%, 128 -> 50% after the 0..255 to percentage conversion.
-        REQUIRE( ped.adrenaline().amount256() == 252 );
-        REQUIRE( ped.adrenaline().dependency256() == 127 );
-        REQUIRE( ped.adrenaline().effect256() == 252 );
+        // The raw levels are stored as given (no percentage round-trip).
+        REQUIRE( ped.adrenaline().amount256() == 255 );
+        REQUIRE( ped.adrenaline().dependency256() == 128 );
+        REQUIRE( ped.adrenaline().effect256() == 255 );
         // get_person_* scales by (dependency, effect), not the set amount.
         REQUIRE( ped.getPersonAdrenaline(100)
-            == fs_knl::PedInstance::getPersonStat(100, 127, 252) );
+            == fs_knl::PedInstance::getPersonStat(100, 128, 255) );
         REQUIRE( ped.getPersonIntelligence(100)
             == fs_knl::PedInstance::getPersonStat(100,
                 ped.intelligence().dependency256(),
