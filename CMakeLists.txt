@@ -40,7 +40,7 @@ endif ()
 
 # ------------------------------------------------------------------
 # System libraries (libpng, SDL3*, Catch2) are looked up with
-# find_package(). The other dependencies (CLI11, utfcpp, CRCpp, Tracy,
+# find_package(). The other dependencies (CLI11, utfcpp, CRCpp,
 # libADLMIDI) have no system lookup and are always downloaded with
 # CMake's FetchContent.
 # ------------------------------------------------------------------
@@ -93,20 +93,6 @@ set_target_properties(crcpp::crcpp PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${crccpp_SOURCE_DIR}/inc"
     INTERFACE_LINK_LIBRARIES CRCpp
 )
-
-# --- Tracy (profiler) ---------------------------------------------
-set(TRACY_ENABLE ON CACHE BOOL "Enable profiling with Tracy" FORCE)
-FetchContent_Declare(
-    tracy
-    GIT_REPOSITORY https://github.com/wolfpld/tracy.git
-    GIT_TAG        v0.13.1
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(tracy)
-
-if(NOT TARGET Tracy::TracyClient)
-    message(FATAL_ERROR "Tracy::TracyClient target not found after FetchContent_MakeAvailable")
-endif()
 
 # --- libADLMIDI ---------------------------------------------------
 set(USE_JAVA_EMULATOR OFF CACHE BOOL "Disable the Java OPL3 emulator")

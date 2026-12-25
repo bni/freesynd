@@ -63,7 +63,6 @@ for f in *; do n=$(tr '[:upper:]' '[:lower:]' <<<"$f"); [ "$f" = "$n" ] || mv --
 * CLI11
 * utfcpp
 * CRCpp
-* Tracy
 * libADLMIDI
 
 ```bash

@@ -76,9 +76,6 @@ add_executable (freesynd MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 
 target_link_libraries (freesynd PRIVATE Freesynd::Utils Freesynd::Engine Freesynd::Kernel)
 
-target_link_libraries(freesynd PRIVATE Tracy::TracyClient)
-target_compile_definitions(freesynd PRIVATE TRACY_ENABLE)
-
 # We only define an install target if we're doing a release build.
 if (APPLE)
     install (TARGETS freesynd BUNDLE DESTINATION .)
