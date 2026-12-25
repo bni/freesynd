@@ -43,7 +43,7 @@ public:
 
     PedInstance *loadInstance(const LevelData::People & ped_data, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId);
     //! Initialize the groups and the behaviour of the ped according to its type
-    void initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId);
+    void initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId, uint16_t modsInfo);
     /*!
      * @brief Returns the default max speed for a given type of Ped.
      * @param type The type of ped
@@ -56,7 +56,7 @@ protected:
     //! Initialize the ped instance as our agent
     void initOurAgent(Agent *p_agent, unsigned int obj_group_id, PedInstance *pPed);
     //! Initialize the ped instance as an enemy agent
-    void initEnemyAgent(PedInstance *pPed);
+    void initEnemyAgent(PedInstance *pPed, uint16_t modsInfo);
     //! Initialize the ped instance as a guard
     void initGuard(PedInstance *pPed);
     //! Initialize the ped instance as a police

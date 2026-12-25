@@ -993,11 +993,15 @@ bool PedInstance::isFollowing() {
  */
 bool PedInstance::takeDamage(DamageToInflict &damage) {
     if (damage.dtype == kDmgTypeBullet) {
-        // A bullet costs one health point, but chest armour gives a chance to
-        // absorb the hit entirely (penetration probability 1/2, 1/4 or 1/6 for
-        // mod versions V1, V2 and V3).
-        if (fs_utl::Random::nextU(static_cast<uint32_t>(getBulletArmourDivisor())) == 0) {
-            decreaseHealth(1);
+        // Each projectile costs one health point, and chest armour gives a
+        // chance to absorb it entirely (penetration probability 1/2, 1/4 or
+        // 1/6 for mod versions V1, V2 and V3).
+        int divisor = getBulletArmourDivisor();
+        int projectiles = damage.hitCount > 0 ? damage.hitCount : 1;
+        for (int i = 0; i < projectiles; i++) {
+            if (fs_utl::Random::nextU(static_cast<uint32_t>(divisor)) == 0) {
+                decreaseHealth(1);
+            }
         }
         return isDead();
     }
@@ -1047,6 +1051,15 @@ void PedInstance::handleHit(DamageToInflict &d) {
 
         // Alert behaviour
         behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit, d.d_owner);
+        return;
+    }
+
+    // The ped is already reacting to a hit, so no new reaction is inserted, but
+    // the damage still applies: in the original every projectile reduces health
+    // regardless of the current animation, otherwise a burst would be absorbed
+    // by the flinch.
+    if (isAlive() && takeDamage(d)) {
+        handleDeath(d);
     }
 }
 
@@ -1267,12 +1280,17 @@ void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldP
     }
 
     // 2- Adjust Accuracy
-    double accuracy = pWeaponClass->shotAcurracy();
-    getAccuracy(accuracy);
-    // accuracy now holds the fraction of the weapon's max angle used to
-    // randomize the shot (0 = precise, close to 1 = imprecise)
-    *pAimedLocW = computeAngularDeviation(originLocW, *pAimedLocW,
-        pWeaponClass->shotAngle() * accuracy);
+    // Multi-projectile weapons (shotgun, minigun) get their spread from
+    // InstantImpactShot::diffuseImpact(), one deviation per projectile.
+    // Applying the aim deviation again here would widen the pattern twice.
+    if (pWeaponClass->impactsPerAmmo() <= 1) {
+        double accuracy = pWeaponClass->shotAcurracy();
+        getAccuracy(accuracy);
+        // accuracy now holds the fraction of the weapon's max angle used to
+        // randomize the shot (0 = precise, close to 1 = imprecise)
+        *pAimedLocW = computeAngularDeviation(originLocW, *pAimedLocW,
+            pWeaponClass->shotAngle() * accuracy);
+    }
 }
 
 void PedInstance::getAccuracy(double &base_acc)

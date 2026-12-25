@@ -34,6 +34,18 @@
 
 namespace fs_knl {
 
+namespace {
+/*!
+ * Equips a mod of the given type from a level-data mod level.
+ * A level of 0 means no mod, 1/2/3 means version V1/V2/V3.
+ */
+void equipModFromLevel(PedInstance *pPed, Mod::EModType type, int level) {
+    if (level >= 1 && level <= 3) {
+        pPed->addMod(g_modMgr.getMod(type, static_cast<Mod::EModVersion>(level - 1)));
+    }
+}
+}  // namespace
+
 /*!
  * Instanciate a PedInstance from the given data.
  * \param gamdata
@@ -101,7 +113,7 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
 
     // Our agents embody an agent of the squad
     Agent *pAg = isOurAgent ? g_agentMgr.squadMember(ped_idx) : nullptr;
-    initPedByType(newped, pAg, playerGroupId);
+    initPedByType(newped, pAg, playerGroupId, fs_utl::READ_LE_UINT16(gamdata.mods_info));
 
     return newped;
 }
@@ -112,13 +124,13 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
  * @param pAgent The agent the ped embodies, or nullptr if the ped is not one of our agents
  * @param playerGroupId Id of the group of our agents
  */
-void PedManager::initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId) {
+void PedManager::initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId, uint16_t modsInfo) {
     if (pAgent) {
         initOurAgent(pAgent, playerGroupId, pPed);
     } else {
         switch (pPed->type()) {
         case PedInstance::kPedTypeAgent:
-            initEnemyAgent(pPed);
+            initEnemyAgent(pPed, modsInfo);
             break;
         case PedInstance::kPedTypeGuard:
             initGuard(pPed);
@@ -209,18 +221,19 @@ void PedManager::initOurAgent(Agent *pAgent, unsigned int obj_group_id, PedInsta
  * \param obj_group_id Id of the agent's group.
  * \param pPed The ped to initialize
  */
-void PedManager::initEnemyAgent(PedInstance *pPed) {
+void PedManager::initEnemyAgent(PedInstance *pPed, uint16_t modsInfo) {
     LOG(Log::k_FLG_GAME, "PedManager","initEnemyAgent", ("Create enemy agent with id %d", pPed->id()))
 
     pPed->setObjGroupID(PedInstance::kEnemyAgentGroupId);
-    // enemies get top version of mods
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_LEGS));
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_ARMS));
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_CHEST));
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_HEART));
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_EYES));
-    pPed->addMod(g_modMgr.getHighestVersion(Mod::MOD_BRAIN));
-    
+    // Enemy agents get the mods stored in the level data (2 bits per mod).
+    // A value of 0 means no mod, otherwise V1/V2/V3 for 1/2/3.
+    equipModFromLevel(pPed, Mod::MOD_LEGS, (modsInfo >> 1) & 0x3);
+    equipModFromLevel(pPed, Mod::MOD_ARMS, (modsInfo >> 3) & 0x3);
+    equipModFromLevel(pPed, Mod::MOD_CHEST, (modsInfo >> 5) & 0x3);
+    equipModFromLevel(pPed, Mod::MOD_HEART, (modsInfo >> 7) & 0x3);
+    equipModFromLevel(pPed, Mod::MOD_EYES, (modsInfo >> 9) & 0x3);
+    equipModFromLevel(pPed, Mod::MOD_BRAIN, (modsInfo >> 11) & 0x3);
+
     pPed->behaviour().addComponent(new PlayerHostileBehaviourComponent());
 }
 

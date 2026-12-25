@@ -56,6 +56,12 @@ namespace fs_knl {
         double range;
         //! The value of the damage
         int dvalue;
+        /*!
+         * Number of times this damage is applied. For bullets this is the
+         * number of projectiles that hit the target in one shot (e.g. 5 for a
+         * minigun, 6 for a shotgun, 1 otherwise).
+         */
+        int hitCount = 1;
         //! direction damage comes from, should be angle 256 degree based
         int ddir;
         //! Location of aimed point

@@ -17,6 +17,7 @@ Make it playable with modern controls and high-resolution screens.
 - Syndicate Plus data files supported.
 - Accurate game logic verified against the original (In Progress)
 - Ported to SDL3, so will use Metal on macOS.
+- Much easier to get a build going, updated and less obscure dependencies.
 
 All credits to the original FreeSynd authors and Bullfrog.
 
@@ -76,6 +77,7 @@ cmake --build build --target all -j 6
 ## TODO
 * Read GOG data files from "~/Library/Application Support/Syndicate"
 * Clean up freesynd.ini, freesynd.conf, macOS defaults config mess. Make it consistent across platforms.
-* American Revolt support
+* American Revolt support.
 * Rename the project to make it distinct from FreeSynd, still a fork but goals are different.
-* Optional bottom corners HUD layout
+* Optional bottom corners HUD layout.
+* Fix build warnings. Use CLion MCP to fix static anlysis warnings.

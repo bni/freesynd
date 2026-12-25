@@ -293,14 +293,14 @@ fs_knl::PedInstance *MissionScenario::addPlayerAgent(int tx, int ty) {
 
     fs_knl::PedInstance *pPed = createPed(fs_knl::PedInstance::kPedTypeAgent, true, tx, ty);
     fs_knl::Agent agent("TestAgent", true);
-    pedMgr_.initPedByType(pPed, &agent, kPlayerGroupId);
+    pedMgr_.initPedByType(pPed, &agent, kPlayerGroupId, 0xFFFF);
     pSquad->setMember(pSquad->size(), pPed);
     return pPed;
 }
 
 fs_knl::PedInstance *MissionScenario::addPed(fs_knl::PedInstance::PedType type, int tx, int ty) {
     fs_knl::PedInstance *pPed = createPed(type, false, tx, ty);
-    pedMgr_.initPedByType(pPed, nullptr, kPlayerGroupId);
+    pedMgr_.initPedByType(pPed, nullptr, kPlayerGroupId, 0xFFFF);
     return pPed;
 }
 

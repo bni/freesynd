@@ -109,6 +109,9 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     std::map<ShootableMapObject *, int>::iterator it;
     for (it = hitsByObject.begin(); it != hitsByObject.end(); it++) {
         dmg_.dvalue = (*it).second * dmg_.pWeapon->getClass()->damagePerShot();
+        // One hit per projectile: the target model applies the per-projectile
+        // rules (e.g. a bullet costs one health point per penetrating projectile).
+        dmg_.hitCount = (*it).second;
         (*it).first->handleHit(dmg_);
 
         if (dmg_.pWeapon->owner()->isOurAgent()) {

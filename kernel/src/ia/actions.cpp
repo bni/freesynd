@@ -826,6 +826,8 @@ void FireWeaponAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *
         setFailed();
     } else {
         WorldPoint targetLocW(pTarget_->position());
+        // Aim at the body centre, not the feet (the player's aim does the same)
+        targetLocW.z += pTarget_->sizeZ() >> 1;
 
         shootType_ = pPed->addActionShootAt(targetLocW, shotKind_);
         if (shootType_ == ShootAction::kShootActionNotAdded) {
@@ -874,6 +876,7 @@ HitAction::HitAction(DamageToInflict &d) :
     damage_.aimedLocW = d.aimedLocW;
     damage_.dtype = d.dtype;
     damage_.dvalue = d.dvalue;
+    damage_.hitCount = d.hitCount;
     damage_.d_owner = d.d_owner;
     damage_.originLocW = d.originLocW;
     damage_.pWeapon = d.pWeapon;
