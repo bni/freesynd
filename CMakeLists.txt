@@ -150,8 +150,6 @@ if (NOT FS_DATA_DIR)
 endif (NOT FS_DATA_DIR)
 
 # FS_ORIGINAL_DATA selects which original Syndicate data set is bundled.
-# It is either the name of a folder in the repository root (data_floppy,
-# data_plus, data_revolt) or an absolute path to an original "DATA" directory.
 set(FS_ORIGINAL_DATA "data_floppy" CACHE STRING
     "Original Syndicate data set: data_floppy|data_plus|data_revolt or an absolute path")
 set_property(CACHE FS_ORIGINAL_DATA PROPERTY STRINGS data_floppy data_plus data_revolt)
@@ -173,11 +171,11 @@ endif ()
 
 # Human readable name of the selected data set, used in log messages.
 if (FS_ORIGINAL_DATA STREQUAL "data_floppy")
-    set(FS_ORIGINAL_DATA_LABEL "Floppy")
+    set(FS_ORIGINAL_DATA_LABEL "Syndicate")
 elseif (FS_ORIGINAL_DATA STREQUAL "data_plus")
-    set(FS_ORIGINAL_DATA_LABEL "Plus")
+    set(FS_ORIGINAL_DATA_LABEL "Syndicate Plus")
 elseif (FS_ORIGINAL_DATA STREQUAL "data_revolt")
-    set(FS_ORIGINAL_DATA_LABEL "Revolt")
+    set(FS_ORIGINAL_DATA_LABEL "Syndicate: American Revolt")
 else ()
     set(FS_ORIGINAL_DATA_LABEL "${FS_ORIGINAL_DATA}")
 endif ()

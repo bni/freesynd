@@ -252,12 +252,9 @@ void WalkAction::resume(Mission *pMission, PedInstance *pPed) {
     MovementAction::resume(pMission, pPed);
 }
 
-void WalkAction::doStart(Mission *pMission, PedInstance *pPed) {
-    // Go to given location at given speed
-    if (!pPed->initMovementToDestination(pMission, destLocT_)) {
-        setFailed();
-        return;
-    }
+void WalkAction::doStart([[maybe_unused]] Mission *pMission,
+        [[maybe_unused]] PedInstance *pPed) {
+    // The faithful person_goto step needs no precomputed path.
 }
 
 /*!
@@ -269,13 +266,14 @@ void WalkAction::doStart(Mission *pMission, PedInstance *pPed) {
  * \param pMission Mission data
  * \param pPed The ped executing the action.
  */
-bool WalkAction::doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
-    bool updated = pPed->doMove(elapsed);
-    if (!pPed->hasDestination()) {
+bool WalkAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
+        PedInstance *pPed) {
+    // Faithful GOTO step (same as fn_S_PERSON_GOTO_POINT), no A* path.
+    if (pPed->gotoPointStep(pMission, WorldPoint(destLocT_), 0x1f4)) {
         // Ped has arrived at destination
         setSucceeded();
     }
-    return updated;
+    return true;
 }
 
 WalkToDirectionAction::WalkToDirectionAction(const WorldPoint &destLocW) :
@@ -299,10 +297,8 @@ bool WalkToDirectionAction::suspend(PedInstance *pPed) {
     return MovementAction::suspend(pPed);
 }
 
-void WalkToDirectionAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
-    moveDirdesc_.clear();
-    moveDirdesc_.bounce = true;
-    pPed->setSpeedToMax();
+void WalkToDirectionAction::doStart([[maybe_unused]] Mission *pMission,
+        [[maybe_unused]] PedInstance *pPed) {
     distWalked_ = 0;
 }
 
@@ -323,39 +319,12 @@ void GotoPointAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *p
 
 bool GotoPointAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
         PedInstance *pPed) {
-    // Original person_goto: step toward the goal, set the heading; on arrival
-    // (goto_point returns -1) the state ends.
-    WorldPoint pos(pPed->position());
-    WorldPoint dest(dest_);
-    int dx = dest.x - pos.x;
-    int dy = dest.y - pos.y;
-    // The original steps by `get_person_speed` (person[0x54]).
-    const int step = pPed->movementStep();
-    bool forcePoint1 = pPed->walkProbeUsesPoint1();
-    if (movement::getDist(dx, dy) <= step) {
-        // person_goto moves the cursor by (dx, dy); person_colide then snaps z
-        // and commits the position (move_mapwho).
-        int z = pos.z;
-        movement::personColide(pMission, pPed, pos.x + dx, pos.y + dy, z);
+    // Original fn_S_PERSON_GOTO_POINT (0x32130): person_goto + person_colide,
+    // hugging with decide_on_hug_direction (timer 0x1f4) when blocked.
+    if (pPed->gotoPointStep(pMission, WorldPoint(dest_), 0x1f4)) {
         pPed->clearDestination();
         setSucceeded();
-        return true;
     }
-
-    int heading = movement::getAngle(dx, dy);
-    if (!movement::canWalkInDirection(pMission, pos, step,
-            static_cast<uint8_t>(heading), forcePoint1)) {
-        // Faithful GOTO hug decision (0x307b0; the original passes timer 0x1f4).
-        uint8_t newHeading = static_cast<uint8_t>(heading);
-        movement::decideOnHugDirection(pMission, pPed, step, 0x1f4, dest, newHeading);
-        heading = newHeading;
-    }
-
-    WorldPoint cursor = pos;
-    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
-    pPed->setDirection(heading);
-    int z = cursor.z;
-    movement::personColide(pMission, pPed, cursor.x, cursor.y, z);
     return true;
 }
 
@@ -600,18 +569,19 @@ GiveWarningAction::GiveWarningAction() :
 }
 
 bool GiveWarningAction::doExecute([[maybe_unused]] uint32_t elapsed,
-        Mission *pMission, PedInstance *pPed) {
-    // Original fn_S_PERSON_GIVE_WARNING (0x33740): face the target, count down
-    // person[0x2c]; the warning ends when the target puts its weapon away or
-    // the timer runs out.
+        [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_GIVE_WARNING (0x33740): face the target and count
+    // `person[0x2c]` down; when it runs out, or the target is unarmed, go to
+    // FOLLOW_AND_ATTACK (state 0x20).
     PedInstance *pTarget = pPed->targetPerson();
-    if (pTarget == nullptr || pPed->stateTimer() == 0
-            || !pTarget->isArmed()) {
-        // Stay in GIVE_WARNING while the target is still armed.
-        return true;
+    if (pTarget != nullptr) {
+        pPed->setDirectionTowardObject(*pTarget);
     }
-    pPed->setDirectionTowardObject(*pTarget);
-    pPed->decrStateTimer();
+    if (pTarget != nullptr && pTarget->isArmed() && pPed->stateTimer() > 0) {
+        pPed->decrStateTimer();
+    } else {
+        pPed->setNextStatePerson(PedInstance::kPersonStateFollowAndAttack);
+    }
     return true;
 }
 
@@ -649,49 +619,21 @@ bool FollowAndAttackAction::doExecute([[maybe_unused]] uint32_t elapsed,
     return true;
 }
 
-bool WalkToDirectionAction::doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
+bool WalkToDirectionAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
     bool endAction = false;
-    int distanceToWalk = 0;
     if (destLocW_.x != -1) {
-        int diffx = destLocW_.x - pPed->tileX() * 256 - pPed->offX();
-        int diffy = destLocW_.y - pPed->tileY() * 256 - pPed->offY();
-
-        // In this case, distance is the distance between ped and destination location
-        distanceToWalk = (int)sqrt((double)(diffx * diffx + diffy * diffy));
-
-        if (distanceToWalk > 0) {
-            pPed->moveToDir(pMission,
-                            elapsed,
-                            moveDirdesc_,
-                            -1,
-                            destLocW_.x, destLocW_.y,
-                            &distanceToWalk);
-
-            if (pPed->tileX() * 256 - pPed->offX() == destLocW_.x
-                && pPed->tileY() * 256 - pPed->offY() == destLocW_.y)
-                // TODO: add correct z or ignore it?
-            {
-                endAction = true;
-            }
-        } else {
+        // Walk to a world point with the faithful person_goto step.
+        if (pPed->gotoPointStep(pMission, destLocW_, 0x1f4)) {
             endAction = true;
         }
     } else if (maxDistanceToWalk_ != 0) {
-        distanceToWalk = maxDistanceToWalk_ - distWalked_;
-        pPed->moveToDir(pMission,
-                        elapsed,
-                        moveDirdesc_,
-                        -1,
-                        -1, -1,
-                        &distanceToWalk, true);
-
-        distWalked_ += distanceToWalk;
+        const int remaining = maxDistanceToWalk_ - distWalked_;
+        distWalked_ += pPed->stepAlongHeading(pMission, pPed->direction(), remaining);
         endAction = distWalked_ >= maxDistanceToWalk_;
     } else {
-        // just keep moving
-        pPed->moveToDir(pMission,
-                        elapsed,
-                        moveDirdesc_);
+        // just keep moving along the current heading
+        pPed->stepAlongHeading(pMission, pPed->direction(), 0);
     }
 
     if (endAction) {
@@ -759,50 +701,36 @@ void FollowAction::updateLastTargetPos() {
     targetLastPos_ = pTarget_->position();
 }
 
-void FollowAction::doStart(Mission *pMission, PedInstance *pPed) {
+void FollowAction::doStart([[maybe_unused]] Mission *pMission,
+        [[maybe_unused]] PedInstance *pPed) {
     updateLastTargetPos();
-    // If target is not too close, then initiate movement.
-    if (!pPed->isCloseTo(pTarget_, kFollowDistance)) {
-        if (!pPed->initMovementToDestination(pMission, targetLastPos_)) {
-            setFailed();
-        }
-    } else {
-        // Else, Ped must stay standing. But the method Action::execute() will do a goToState()
-        // right after doStart() has been called. So we'll have a walking
-        // animation without the ped moving. See doExecute() for more
+    // If the target is close, the ped stays standing until it moves away.
+    if (pPed->isCloseTo(pTarget_, kFollowDistance)) {
         targetState_ = kPedActionStateStanding;
     }
 }
 
-bool FollowAction::doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
+bool FollowAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
+        PedInstance *pPed) {
     bool updated = false;
 
     if (pTarget_->isDead()) {
         // target is dead so stop moving and terminate action
-        pPed->clearDestination();
         setFailed();
     } else {
-        if (pPed->speed() != 0) {
-            if (pPed->isCloseTo(pTarget_, kFollowDistance)) {
-                // We reached the target so stop moving temporarily
-                pPed->clearDestination();
-                pPed->leaveState(targetState_);
-            } else {
-                updated = pPed->doMove(elapsed);
-            }
+        if (pPed->isCloseTo(pTarget_, kFollowDistance)) {
+            // We reached the target so stop moving temporarily
+            pPed->leaveState(targetState_);
+        } else {
+            pPed->stepToward(pMission, WorldPoint(pTarget_->position()), 0xa);
+            updated = true;
         }
 
-        // target has moved: we use checkCurrPosTileOnly() to give time to ped
-        // to walk away else animation is buggy
+        // target has moved: reset the followed position and walk again
         if (!pTarget_->sameTile(targetLastPos_)) {
-            // resetting target position
             updateLastTargetPos();
-            if (pPed->initMovementToDestination(pMission, targetLastPos_)) {
-                targetState_ = kPedActionStateWalking;
-                pPed->goToState(targetState_);
-            } else {
-                setFailed();
-            }
+            targetState_ = kPedActionStateWalking;
+            pPed->goToState(targetState_);
         }
     }
     return updated;
@@ -843,14 +771,9 @@ void FollowToShootAction::doStart([[maybe_unused]] Mission *pMission, PedInstanc
     }
 
     updateLastTargetPos();
-    // If target is close enough, then we can stop the action without changing the state -> so fail.
+    // If target is close enough, then we can stop the action without changing state.
     if (pPed->isCloseTo(pTarget_, followDistance_)) {
         setFailed();
-    } else {
-        // Else, start moving towards the target
-        if (!pPed->initMovementToDestination(pMission, pTarget_->position())) {
-            setFailed();
-        }
     }
 }
 
@@ -870,19 +793,11 @@ bool FollowToShootAction::doExecute(uint32_t elapsed, Mission *pMission, PedInst
             pMission->checkBlockedByTile(pedPosW, &targetNewPosW, true, followDistance_) == 1) {
             // We reached the target so stop moving
             setSucceeded();
-            pPed->clearDestination();
         } else {
-            // If target has moved significantly since last time, then update path to it
-            if (!pTarget_->isCloseTo(targetLastPosW_, 256)) {
-                updateLastTargetPos();
-                pPed->clearDestination();
-                if (!pPed->initMovementToDestination(pMission, pTarget_->position())) {
-                    setFailed();
-                    return true;
-                }
-            }
-            // move towards target
-            updated = pPed->doMove(elapsed);
+            // move towards the target (fn_S_PERSON_FOLLOW_AND_ATTACK)
+            updateLastTargetPos();
+            pPed->stepToward(pMission, targetNewPosW, 0xa);
+            updated = true;
         }
 
     }
@@ -1362,9 +1277,8 @@ bool WalkBurnHitAction::doExecute(uint32_t elapsed, Mission *pMission, PedInstan
     switch (phase_) {
     case kBurnPhaseWalk:
     {
-        int walkDistDiff = 0;
-        pPed->moveToDir(pMission, elapsed, moveDirdesc_, moveDirection_, -1, -1, &walkDistDiff, true);
-        walkedDist_ += walkDistDiff;
+        // The burning ped runs along its random heading (cursor primitives).
+        walkedDist_ += pPed->stepAlongHeading(pMission, moveDirection_, 0);
 
         if (burnTimer_.update(elapsed)) {
             pPed->takeDamage(damage_);
@@ -1458,7 +1372,7 @@ void ShootAction::setAimedAt(const WorldPoint &aimedAt) {
 bool ShootAction::execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
     if (status_ == kActStatusNotStarted) {
         // TODO : stop moving only if shooting in different direction of movement
-        if (pPed->hasDestination()) {
+        if (pPed->isMovingToDestination()) {
             pPed->currentAction()->suspend(pPed);
         }
         // Turn to target
@@ -1562,7 +1476,7 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
         pPed->goToState(kPedActionStateFiring);
         // If ped was moving, stop during shooting
         // TODO : stop moving only if shooting in different direction of movement
-        if (pPed->hasDestination()) {
+        if (pPed->isMovingToDestination()) {
             pPed->currentAction()->suspend(pPed);
         }
         pWeapon_->setDirection(0);

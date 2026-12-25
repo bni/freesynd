@@ -35,6 +35,7 @@
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/squad.h"
 #include "fs-kernel/model/shot.h"
+#include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/capability.h"
 #include "fs-kernel/mgr/agentmanager.h"
 #include "fs-kernel/mgr/missionmanager.h"
@@ -424,6 +425,13 @@ void PedInstance::executePersonState(uint32_t elapsed, Mission *pMission) {
     if (isDead()) {
         return;
     }
+    // Original move_people (0x34110) runs person_on_block (0x31340) on the
+    // ped's own position before dispatching the state.
+    personOnBlock(pMission);
+    if (isDead()) {
+        // The ped drowned this tick (func_313e7): its corpse keeps the animation.
+        return;
+    }
     // Original move_people (0x34110) dispatches person[0x19] through
     // vtable_34054 to the fn_S_PERSON_* handlers. A handler requests the next
     // state through person[0x58] (nextStatePerson_); 0 means "derive the
@@ -701,6 +709,8 @@ PedInstance *PedInstance::policeFindArmedPedNotPolice(Mission *pMission) {
 void PedInstance::policeFollowAndShootTarget(PedInstance *pArmedGuy) {
     setTargetPerson(pArmedGuy);
     setNextStatePerson(kPersonStateGiveWarning);
+    // Original set_who_shot_me: person[0x2c] = 30 - get_person_adrenlin(30).
+    setStateTimer(getWarningDelayTicks());
     policeStatus_ = 2;  // follow and shoot
     if (altAction_ == nullptr) {
         addToAltActions(new WaitBeforeShootingAction(pArmedGuy));
@@ -1138,7 +1148,12 @@ void PedInstance::showPath(int scrollX, int scrollY, fs_eng::FSColor color) {
 void PedInstance::playStandOrWalkAnimation() {
     Weapon::WeaponAnimIndex weapon_idx =
         selectedWeapon() ? selectedWeapon()->index() : Weapon::Unarmed_Anim;
-    if (isMoving()) {
+    // The walking animation follows the action state, not `speed_`: the faithful
+    // movement (gotoPointStep/stepToward/stepAlongHeading) does not go through
+    // the removed A* path that used to set `speed_`. `synchDrawnAnimWithActionState`
+    // only calls this for the standing/walking states, so `state_` is the
+    // authority.
+    if (state_ == kPedActionStateWalking) {
         animationPlayer_->play(animations_.walkAnimations[weapon_idx]);
     } else {
         animationPlayer_->play(animations_.standAnimations[weapon_idx]);
@@ -1729,6 +1744,109 @@ int PedInstance::movementStep() {
         adrenaline_.effect256());
 }
 
+bool PedInstance::initMovementToDestination([[maybe_unused]] Mission *m,
+        [[maybe_unused]] const TilePoint &destinationPt) {
+    // Peds move with the original cursor primitives (gotoPointStep/stepToward);
+    // there is no planned path. Kept to satisfy ShootableMovableMapObject.
+    return false;
+}
+
+bool PedInstance::doMove([[maybe_unused]] uint32_t elapsed) {
+    return false;
+}
+
+bool PedInstance::gotoPointStep(Mission *pMission, const WorldPoint &destW, int hugTimer) {
+    // Original person_goto (0x2fc10) + person_colide (0x2fc70), then the
+    // fn_S_PERSON_GOTO_POINT step. The cursor is the port's own position.
+    WorldPoint pos(position());
+    int dx = destW.x - pos.x;
+    int dy = destW.y - pos.y;
+    const int step = movementStep();
+    const bool forcePoint1 = walkProbeUsesPoint1();
+    if (movement::getDist(dx, dy) <= step) {
+        // goto_point moved the cursor exactly by (dx, dy) and returned -1.
+        int z = pos.z;
+        movement::personColide(pMission, this, pos.x + dx, pos.y + dy, z);
+        return true;
+    }
+    int heading = movement::getAngle(dx, dy);
+    if (!movement::canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(heading), forcePoint1)) {
+        uint8_t newHeading = static_cast<uint8_t>(heading);
+        movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
+        heading = newHeading;
+    }
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
+    setDirection(heading);
+    int z = cursor.z;
+    movement::personColide(pMission, this, cursor.x, cursor.y, z);
+    return false;
+}
+
+void PedInstance::personOnBlock(Mission *pMission) {
+    // Original person_on_block (0x31340) -> func_3135f: the column type at the
+    // ped's own position (z - 1) is dispatched through jpt_313DF. Type 0x0A
+    // (kWall / no ground) runs func_313e7: DROWN (state 0x21), quantity -1.
+    if (isInVehicle()) {
+        return;
+    }
+    WorldPoint pos(position());
+    if (movement::tileTypeAt(pMission, pos.x, pos.y, pos.z - 1) != 0x0A) {
+        return;
+    }
+    setHealth(-1);
+    currentStatePerson_ = kPersonStateDrown;
+    nextStatePerson_ = 0;
+    playDyingAnimation();
+}
+
+int PedInstance::stepAlongHeading(Mission *pMission, int heading, int maxStep) {
+    WorldPoint pos(position());
+    int step = movementStep();
+    if (maxStep > 0 && step > maxStep) {
+        step = maxStep;
+    }
+    if (step <= 0) {
+        return 0;
+    }
+    const bool forcePoint1 = walkProbeUsesPoint1();
+    if (!movement::canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(heading), forcePoint1)) {
+        uint8_t newHeading = static_cast<uint8_t>(heading);
+        movement::quickDecideOnHugDirection(pMission, pos, step,
+            static_cast<uint8_t>(heading), newHeading, forcePoint1);
+        heading = newHeading;
+    }
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
+    setDirection(static_cast<uint8_t>(heading));
+    int z = cursor.z;
+    movement::personColide(pMission, this, cursor.x, cursor.y, z);
+    WorldPoint newPos(position());
+    return movement::getDist(newPos.x - pos.x, newPos.y - pos.y);
+}
+
+void PedInstance::stepToward(Mission *pMission, const WorldPoint &destW, int hugTimer) {
+    // fn_S_PERSON_FOLLOW_AND_ATTACK: face the target, step the speed stat along
+    // the heading and hug on collision (goto_angle + person_colide, no arrival).
+    WorldPoint pos(position());
+    const int step = movementStep();
+    int heading = movement::getAngle(destW.x - pos.x, destW.y - pos.y);
+    const bool forcePoint1 = walkProbeUsesPoint1();
+    if (!movement::canWalkInDirection(pMission, pos, step,
+            static_cast<uint8_t>(heading), forcePoint1)) {
+        uint8_t newHeading = static_cast<uint8_t>(heading);
+        movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
+        heading = newHeading;
+    }
+    WorldPoint cursor = pos;
+    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
+    setDirection(heading);
+    int z = cursor.z;
+    movement::personColide(pMission, this, cursor.x, cursor.y, z);
+}
+
 /*!
  * Triggers Panic Mode: the amount of each IPA level is pushed to the maximum.
  * Nothing else changes, levels then evolve under the normal rules.
@@ -1831,10 +1949,10 @@ void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldP
     // InstantImpactShot::diffuseImpact(), one deviation per projectile.
     // Applying the aim deviation again here would widen the pattern twice.
     if (pWeaponClass->impactsPerAmmo() <= 1) {
-        // Original move_weapons (0x3a970): an absolute deviation of
-        // `15 - get_person_perception(p, 15)`, not a fraction of the weapon angle.
-        *pAimedLocW = computeAngularDeviation(originLocW, *pAimedLocW,
-            static_cast<double>(getAccuracyDeviation()));
+        // Original move_weapons (0x3a970): the heading is offset by the absolute
+        // deviation `15 - get_person_perception(p, 15)` in 0..255 angle units.
+        *pAimedLocW = computeHeadingDeviation(originLocW, *pAimedLocW,
+            getAccuracyDeviation());
     }
 }
 

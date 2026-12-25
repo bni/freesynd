@@ -33,6 +33,7 @@
 #include "fs-engine/sound/soundmanager.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/trig.h"
 #include "fs-kernel/model/vehicle.h"
 
 namespace fs_knl {
@@ -71,6 +72,31 @@ WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
     deviatedLocW.x = std::max(0, originLocW.x + (int)(cos(angx) * dist));
     deviatedLocW.y = std::max(0, originLocW.y + (int)(cos(angy) * dist));
     deviatedLocW.z = std::max(0, originLocW.z + (int)(cos(angz) * dist));
+    return deviatedLocW;
+}
+
+WorldPoint computeHeadingDeviation(const WorldPoint &originLocW,
+    const WorldPoint &targetLocW, int deviation) {
+    if (deviation <= 0)
+        return targetLocW;
+
+    // Original move_weapons (0x3a970): `offset = random(dev) - dev / 2` added to
+    // the 0..255 heading `person[0x1a]` (horizontal only).
+    int offset = static_cast<int>(fs_utl::Random::nextU(
+        static_cast<uint32_t>(deviation))) - deviation / 2;
+    if (offset == 0)
+        return targetLocW;
+
+    int dx = targetLocW.x - originLocW.x;
+    int dy = targetLocW.y - originLocW.y;
+    // Heading 0 = +y, 64 = +x, so (dx, dy) = step * (sin8, cos8); rotate the
+    // horizontal vector by `offset` angle units with the 8.8 fixed-point tables.
+    const uint8_t angle = static_cast<uint8_t>(offset);
+    const int s = trig::sin8(angle);
+    const int c = trig::cos8(angle);
+    WorldPoint deviatedLocW = targetLocW;
+    deviatedLocW.x = originLocW.x + ((dx * c + dy * s) >> 8);
+    deviatedLocW.y = originLocW.y + ((dy * c - dx * s) >> 8);
     return deviatedLocW;
 }
 
@@ -131,16 +157,29 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     }
 }
 
-void InstantImpactShot::diffuseImpact([[maybe_unused]] Mission *pMission, const WorldPoint &originLocW, WorldPoint *pImpactPosW) {
-    // Original move_weapons (0x3a970): the spread is the absolute deviation
-    // `15 - get_person_perception(p, 15)`, not the weapon's max angle.
-    double angle = 0.0;
+void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &originLocW, WorldPoint *pImpactPosW) {
+    // Original move_weapons (0x3a970): a ped offsets each projectile's heading by
+    // the absolute deviation `15 - get_person_perception(p, 15)` in 0..255 angle
+    // units (`random(dev) - dev/2`), horizontal only.
     PedInstance *pShooter = dynamic_cast<PedInstance *>(dmg_.d_owner);
     if (pShooter != nullptr) {
-        angle = static_cast<double>(pShooter->getAccuracyDeviation());
-    } else {
-        angle = dmg_.pWeapon->getClass()->shotAngle();
+        const int deviation = pShooter->getAccuracyDeviation();
+        if (deviation <= 0)
+            return;
+        *pImpactPosW = computeHeadingDeviation(originLocW, *pImpactPosW, deviation);
+        // Keep the impact inside the map (the original effect stops at the edge).
+        const int max_x = (pMission->mmax_x_ - 1) * 256;
+        const int max_y = (pMission->mmax_y_ - 1) * 256;
+        const int max_z = (pMission->mmax_z_ - 1) * 128;
+        pImpactPosW->x = std::clamp(pImpactPosW->x, 0, max_x);
+        pImpactPosW->y = std::clamp(pImpactPosW->y, 0, max_y);
+        pImpactPosW->z = std::clamp(pImpactPosW->z, 0, max_z);
+        return;
     }
+
+    // No ped accuracy (e.g. a vehicle weapon): fall back to the weapon's own
+    // spread, in degrees, as before.
+    double angle = dmg_.pWeapon->getClass()->shotAngle();
     if (angle == 0)
         return;
 

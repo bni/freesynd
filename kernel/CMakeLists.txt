@@ -78,7 +78,6 @@ set(SOURCE_LIST
     "${Freesynd_SOURCE_DIR}/kernel/src/model/roadfield.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/model/ped.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/model/pedactions.cpp"
-    "${Freesynd_SOURCE_DIR}/kernel/src/model/pedpathfinding.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/model/research.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/model/static.cpp"
     "${Freesynd_SOURCE_DIR}/kernel/src/model/sfxobject.cpp"

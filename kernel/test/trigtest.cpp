@@ -662,6 +662,58 @@ TEST_CASE( "The state dispatch starts the state action", "[kernel][movement]" ) 
     REQUIRE( pPed->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
 }
 
+TEST_CASE( "Ped state ids match the original fn_S_PERSON_* vtable",
+        "[kernel][movement]" ) {
+    // vtable_34054 (0x34054) maps person[0x19] to the fn_S_PERSON_* handlers:
+    // 0x1c GUARD_AREA, 0x1d WANDER, 0x1e PERSUADED, 0x1f RUNAWAY,
+    // 0x20 FOLLOW_AND_ATTACK, 0x21 DROWN, 0x22 GIVE_WARNING,
+    // 0x26 WAIT_TO_CROSS_ROAD, 0x27 WALK_OFF_ROAD.
+    REQUIRE( fs_knl::PedInstance::kPersonStateGuardArea == 0x1c );
+    REQUIRE( fs_knl::PedInstance::kPersonStateWander == 0x1d );
+    REQUIRE( fs_knl::PedInstance::kPersonStatePersuaded == 0x1e );
+    REQUIRE( fs_knl::PedInstance::kPersonStateRunAway == 0x1f );
+    REQUIRE( fs_knl::PedInstance::kPersonStateFollowAndAttack == 0x20 );
+    REQUIRE( fs_knl::PedInstance::kPersonStateDrown == 0x21 );
+    REQUIRE( fs_knl::PedInstance::kPersonStateGiveWarning == 0x22 );
+    REQUIRE( fs_knl::PedInstance::kPersonStateWaitToCrossRoad == 0x26 );
+    REQUIRE( fs_knl::PedInstance::kPersonStateWalkOffRoad == 0x27 );
+}
+
+TEST_CASE( "A ped over a no-ground tile drowns", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 6, 5);
+    scenario.mission().buildNavigationGraph();
+    // person_on_block (0x31340) looks at the column below the ped (z - 1).
+    scenario.addWall(6, 5, MissionScenario::kWalkLevel - 1);
+
+    REQUIRE_FALSE( pPed->isDead() );
+    scenario.advance(2 * MissionScenario::kTickDuration);
+
+    // func_313e7 puts the ped in DROWN and sets its quantity to -1.
+    REQUIRE( pPed->isDead() );
+    REQUIRE( pPed->currentStatePerson()
+        == fs_knl::PedInstance::kPersonStateDrown );
+}
+
+TEST_CASE( "WalkAction uses the faithful cursor step, not the A* path",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    scenario.mission().buildNavigationGraph();
+
+    fs_knl::TilePoint dest(12, 5, MissionScenario::kWalkLevel);
+    pPed->addMovementAction(new fs_knl::WalkAction(dest), false);
+    scenario.advance(20000);
+
+    // The ped walks the original person_goto step straight to the destination.
+    REQUIRE( pPed->tileX() >= 11 );
+    REQUIRE( pPed->tileY() == 5 );
+    // The port's A* path is no longer used for movement.
+    REQUIRE_FALSE( pPed->hasDestination() );
+}
+
 TEST_CASE( "WalkOffRoad action steers off a road", "[kernel][movement]" ) {
     MissionScenario scenario;
     fs_knl::PedInstance *pPed =

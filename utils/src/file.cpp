@@ -56,7 +56,7 @@
 #include "fs-utils/io/portablefile.h"
 #include "fs-utils/io/formatversion.h"
 
-// Name of the original data set bundled at build time (Floppy, Plus, Revolt).
+// Name of the original data set bundled at build time.
 #ifndef FS_ORIGINAL_DATA_LABEL
 #define FS_ORIGINAL_DATA_LABEL "unknown"
 #endif

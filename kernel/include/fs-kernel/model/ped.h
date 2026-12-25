@@ -122,8 +122,11 @@ public:
     static constexpr int kPersonStateWalkOffRoad = 0x27;
     static constexpr int kPersonStateGuardArea = 0x1c;
     static constexpr int kPersonStateRunAway = 0x1f;
-    static constexpr int kPersonStateGiveWarning = 0x20;
-    static constexpr int kPersonStateFollowAndAttack = 0x21;
+    //! `vtable_34054` (0x34054) index of each `fn_S_PERSON_*` handler:
+    //! 0x20 = FOLLOW_AND_ATTACK, 0x21 = DROWN, 0x22 = GIVE_WARNING.
+    static constexpr int kPersonStateFollowAndAttack = 0x20;
+    static constexpr int kPersonStateDrown = 0x21;
+    static constexpr int kPersonStateGiveWarning = 0x22;
     /*!
      * Type of Ped.
      */
@@ -359,6 +362,17 @@ public:
         return currentAction_ != NULL &&
                 currentAction_->type() == type;
     }
+    //! True when the current action walks/follows toward a destination. The
+    //! faithful movement has no A* `dest_path_`, so the shoot actions use this
+    //! to suspend walking while firing.
+    bool isMovingToDestination() const {
+        if (currentAction_ == NULL) {
+            return false;
+        }
+        const Action::ActionType t = currentAction_->type();
+        return t == Action::kActTypeWalk || t == Action::kActTypeFollow
+            || t == Action::kActTypeFollowToShoot;
+    }
     //! Returns the ped's first default action (can be null)
     MovementAction * defaultAction() { return defaultAction_; }
     //! Returns true if ped's current action is from given source
@@ -431,15 +445,52 @@ public:
     bool doMove(uint32_t elapsed) override;
 
     /*!
+     * @brief One faithful movement tick: `person_goto` (0x2fc10) followed by
+     * `person_colide` (0x2fc70). It sets the step from `get_person_speed`
+     * (`person[0x54]`), turns toward `destW` (or hugs an obstacle with
+     * `decide_on_hug_direction`), advances the cursor and commits the position.
+     * @param pMission Mission data
+     * @param destW The destination (the original `person[0x2e/0x30]`)
+     * @param hugTimer The original `person[0x42]` timer passed to the hug
+     *     decision (0x1f4 from GOTO_POINT, 0xa from FOLLOW_AND_ATTACK)
+     * @return true when the destination is reached (original `goto_point` = -1)
+     */
+    bool gotoPointStep(Mission *pMission, const WorldPoint &destW, int hugTimer);
+
+    /*!
+     * @brief Ports `person_on_block` (0x31340): `move_people` (0x34110) calls it
+     * on the ped's own position before dispatching the state. The column type
+     * at the position (`h_col[data_55358[...]]`) is dispatched through
+     * `jpt_313DF`; type 0x0A (`kWall`, no ground) runs `func_313e7` which puts
+     * the ped in the DROWN state (0x21), sets its quantity to -1 and marks the
+     * `person[0xa]` 0x108 bits.
+     */
+    void personOnBlock(Mission *pMission);
+
+
+    /*!
+     * @brief One faithful `fn_S_PERSON_FOLLOW_AND_ATTACK` movement tick: set
+     * the heading toward `destW` and step along it (no arrival test).
+     */
+    void stepToward(Mission *pMission, const WorldPoint &destW, int hugTimer);
+
+    /*!
+     * @brief Steps along an explicit heading using the cursor primitives
+     * (`goto_angle` + `person_colide`), hugging with
+     * `quick_decide_on_hug_direction` when blocked. Used by the "walk in a
+     * direction" states (vehicle exit, on-fire run) that have no destination.
+     * @param heading The 0..255 heading to walk along
+     * @param maxStep Upper bound for this tick's step, or 0 for `movementStep()`
+     * @return The distance actually moved
+     */
+    int stepAlongHeading(Mission *pMission, int heading, int maxStep);
+
+    /*!
      * @brief Moves the ped by a world-space offset, applying collision and
      * wrapping. Used by the wander state to apply its cursor step.
      * @return true if the offset was applied
      */
     bool moveByOffset(int dx, int dy) { return addOffsetToPosition(dx, dy); }
-
-    uint8_t moveToDir(Mission *m, uint32_t elapsed, DirMoveType &dir_move,
-        int dir = -1, int t_posx = -1, int t_posy = -1, int *dist = NULL,
-        bool set_dist = false);
     ///@}
 
     /**
@@ -684,6 +735,18 @@ public:
     int getAutonomousReactionDelay() const;
 
     /*!
+     * @brief The police GIVE_WARNING countdown, in simulation ticks.
+     * Original `set_who_shot_me` (0x127a0) sets
+     * `person[0x2c] = 30 - get_person_adrenlin(30)` before entering the state;
+     * `fn_S_PERSON_GIVE_WARNING` (0x33740) counts it down and then goes to
+     * FOLLOW_AND_ATTACK. Zero clamps negative values.
+     */
+    int getWarningDelayTicks() const {
+        int ticks = 30 - getPersonAdrenaline(30);
+        return ticks < 0 ? 0 : ticks;
+    }
+
+    /*!
      * @brief Tells whether the ped reacts to spotted threats on its own.
      * Original `func_318fe` (the `person_intel` observer pass) returns early
      * when `get_person_intelligence(p, 100) <= 0`. There is no per-agent
@@ -816,13 +879,6 @@ private:
 
     //! set animation based on current state
     void synchDrawnAnimWithActionState(void);
-
-    inline int getClosestDirs(int dir, int& closest, int& closer);
-    bool floodMap(Mission *m, const TilePoint &clippedDestPt, FloodNode *mdpmirror);
-    void removeTilesWithNoChildsFromBase(Mission *m, unsigned short blvl, std::vector <FloodTile> &bv, std::vector <FloodLevelRange> &bn, FloodNode *mdpmirror);
-    void removeTilesWithNoChildsFromTarget(Mission *m, unsigned short tlvl, std::vector <FloodTile> &tv, std::vector <FloodLevelRange> &tn, FloodNode *mdpmirror);
-    void createPath(Mission *m, FloodNode *mdpmirror, std::vector<TilePoint> &cdestpath);
-    void buildFinalDestinationPath(Mission *m, std::vector<TilePoint> &cdestpath, const TilePoint &destinationPt);
 
 protected:
     //! Type of Ped

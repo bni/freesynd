@@ -164,7 +164,7 @@ int checkPoint2(int x, int y, int z, int type, const Mission *pMission) {
  * tile numbers (`Tile::EType` == the original h_col value). The original
  * truncates to the tile column (x / 256, y / 256, z / 128).
  */
-static int tileTypeAt(const Mission *pMission, int x, int y, int z) {
+int tileTypeAt(const Mission *pMission, int x, int y, int z) {
     if (pMission == nullptr) {
         return 0;
     }

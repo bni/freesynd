@@ -53,6 +53,21 @@ WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
     const WorldPoint &targetLocW, double angleDegrees);
 
 /*!
+ * Applies the original ped shooting deviation. `move_weapons` (0x3a970) makes
+ * every weapon handler offset the effect heading by
+ * `random(dev) - dev/2` in the 0..255 angle domain, where
+ * `dev = 15 - get_person_perception(p, 15)` (an absolute deviation, not a
+ * fraction of an angle) and the offset is horizontal only (the vertical
+ * heading `person[0x1b]` is left unchanged).
+ * \param originLocW Where the shot comes from (the shooter)
+ * \param targetLocW The aimed point to deviate
+ * \param deviation The absolute deviation `15 - perception`, 0..15
+ * \return The deviated point, unchanged when `deviation <= 0`
+ */
+WorldPoint computeHeadingDeviation(const WorldPoint &originLocW,
+    const WorldPoint &targetLocW, int deviation);
+
+/*!
  * A shot is the result of the action of a weapon.
  * It's the shot that inflicts damage.
  */

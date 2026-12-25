@@ -42,6 +42,13 @@ int getDist(int dx, int dy);
 int getRDist(int dx, int dy);
 
 /*!
+ * The tile column type at the world point (x, y, z) — the original
+ * `h_col[data_55358[...]]`. `person_on_block` (0x31340) uses it to decide the
+ * reaction (type 0x0A = `kWall`/no ground → DROWN).
+ */
+int tileTypeAt(const Mission *pMission, int x, int y, int z);
+
+/*!
  * Original `get_angle` (0x29460): the direction of (dx, dy) as 0..255
  * (0 = +y, 64 = +x, 128 = -y, 192 = -x).
  */

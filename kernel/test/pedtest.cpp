@@ -20,7 +20,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include <cstdlib>
+
+#include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/shot.h"
 #include "testcase.h"
 #include "fs-engine/appcontext.h"
 
@@ -795,4 +799,62 @@ TEST_CASE( "Original person stats and state dispatch", "[kernel][ped]" ) {
         // Neutral agent with no Legs: the agent floor applies.
         REQUIRE( agent.movementStep() == 0x10 );
     }
+}
+
+TEST_CASE( "Shot deviation is the original absolute heading offset", "[kernel][ped][shot]" ) {
+    // Original move_weapons (0x3a970): the effect heading is
+    // `person[0x1a] + random(dev) - dev/2` in 0..255 angle units, horizontal
+    // only, with dev = 15 - get_person_perception(p, 15).
+    fs_knl::WorldPoint origin;
+    origin.x = 1000; origin.y = 1000; origin.z = 128;
+    fs_knl::WorldPoint target;
+    target.x = 1512; target.y = 1000; target.z = 128;  // 512 units east (+x)
+
+    // No deviation leaves the aimed point untouched.
+    REQUIRE( fs_knl::computeHeadingDeviation(origin, target, 0).equals(target) );
+
+    const int refDist = fs_knl::movement::getRDist(
+        target.x - origin.x, target.y - origin.y);
+    const int refHeading = fs_knl::movement::getAngle(
+        target.x - origin.x, target.y - origin.y);
+
+    for (int dev = 1; dev <= 15; ++dev) {
+        for (int i = 0; i < 64; ++i) {
+            fs_knl::WorldPoint p = fs_knl::computeHeadingDeviation(origin, target, dev);
+            // Horizontal-only deviation: the height is preserved.
+            REQUIRE( p.z == target.z );
+            // Same distance from the shooter (8.8 fixed-point rotation rounding).
+            const int d = fs_knl::movement::getRDist(p.x - origin.x, p.y - origin.y);
+            REQUIRE( d <= refDist + 3 );
+            REQUIRE( d >= refDist - 3 );
+            // The heading moves by at most dev/2 angle units.
+            int diff = (fs_knl::movement::getAngle(p.x - origin.x, p.y - origin.y)
+                - refHeading + 256) % 256;
+            if (diff > 128) {
+                diff -= 256;
+            }
+            REQUIRE( std::abs(diff) <= dev / 2 + 1 );
+        }
+    }
+}
+
+TEST_CASE( "Police GIVE_WARNING uses the original person[0x2c] timer",
+        "[kernel][ped]" ) {
+    fs_eng::AppContext appCtx;
+
+    fs_knl::PedInstance police(1, nullptr,
+        fs_knl::PedInstance::kPedTypePolice, false, 50);
+    police.setStartHealth(10, true);
+
+    // Original set_who_shot_me: person[0x2c] = 30 - get_person_adrenlin(30).
+    const int expected = 30 - police.getPersonAdrenaline(30);
+    REQUIRE( police.getWarningDelayTicks() == expected );
+
+    // The GIVE_WARNING handler counts it down one tick at a time.
+    police.setStateTimer(police.getWarningDelayTicks());
+    REQUIRE( police.stateTimer() == expected );
+    for (int i = 0; i < expected; ++i) {
+        police.decrStateTimer();
+    }
+    REQUIRE( police.stateTimer() == 0 );
 }
