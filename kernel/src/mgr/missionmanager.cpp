@@ -142,15 +142,15 @@ Mission *MissionManager::loadMission(int missionId, int paletteId)
 {
     LOG(Log::k_FLG_IO, "MissionManager", "loadMission()", ("loading mission %i", missionId));
 
-    // Seed the gameplay RNG deterministically for this mission. The original
-    // reads a 16-bit seed from the level file; until that is wired up we
-    // derive one from the mission id so that a mission always reproduces the
-    // same sequence.
-    fs_utl::Random::seed(static_cast<uint16_t>(missionId * 0x9E37u + 0x5EEDu));
-
     // Initialize LevelData structure from data read in file
     LevelData::LevelDataAll level_data;
     if (load_level_data(missionId, level_data)) {
+        // The original reads the 16-bit RNG seed from the level file: it is the
+        // first word of the decompressed file (level__Seed == LevelDataAll+0).
+        uint16_t seed = static_cast<uint16_t>(level_data.u01.unkn10[0])
+            | (static_cast<uint16_t>(level_data.u01.unkn10[1]) << 8);
+        fs_utl::Random::seed(seed);
+
         pMission_ = create_mission(level_data);
 
         if (pMission_) {
@@ -316,7 +316,8 @@ void MissionManager::hackScenarioLocation(uint8_t *data, int offset, ScenarioAtt
     scen_start[coord] = newCoord;
 }
 
-void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_data, Mission *pMission) {
+void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_data,
+        DataIndex &di, Mission *pMission) {
     // The original level data stores the computer-player configuration at
     // u11+24 and the objective list (128 x 15 bytes) at u11+32.
     const uint8_t *u11 = level_data.u11.unkn10;
@@ -349,6 +350,51 @@ void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_
         objectives.push_back(obj);
     }
     pMission->cpManager().setObjectives(CPObjectiveList(std::move(objectives)));
+
+    // Resolve the original "thing" indices (the offsets used by level__People
+    // and level__Cars) to the mission objects, so CPSetupNewObjective types
+    // 8..10 can store a real target (see re/docs/07-cp-ai.md).
+    std::unordered_map<int16_t, PedInstance *> pedTargets;
+    for (int i = 0; i < 256; ++i) {
+        if (di.pindx[i] != 0xFFFF) {
+            pedTargets[static_cast<int16_t>(2 + i * 92)] = pMission->ped(di.pindx[i]);
+        }
+    }
+    std::unordered_map<int16_t, Vehicle *> vehicleTargets;
+    for (int i = 0; i < 64; ++i) {
+        if (di.vindx[i] != 0xFFFF) {
+            vehicleTargets[static_cast<int16_t>(0x5C02 + i * 42)] =
+                pMission->vehicle(di.vindx[i]);
+        }
+    }
+    pMission->cpManager().setTargets(std::move(pedTargets), std::move(vehicleTargets));
+
+    // Weapon thing indices (level__Weapons offsets) for the equipment
+    // objectives and CPDoIOwnWeapon.
+    std::unordered_map<int16_t, WeaponInstance *> weaponTargets;
+    for (int i = 0; i < 512; ++i) {
+        if (di.weapons[i] != nullptr) {
+            weaponTargets[static_cast<int16_t>(0x9562 + i * 36)] = di.weapons[i];
+        }
+    }
+    pMission->cpManager().setWeaponTargets(std::move(weaponTargets));
+
+    // The runtime `level__Objectives` the type-4 CP objective works on. Its
+    // state starts as the objective type from the level data.
+    std::vector<CPMissionObjective> missionObjectives;
+    for (int i = 0; i < 6; ++i) {
+        const LevelData::Objectives &o = level_data.objectives[i];
+        CPMissionObjective obj;
+        uint16_t type = fs_utl::READ_LE_UINT16(o.type);
+        obj.active = type != 0;
+        obj.state = static_cast<uint8_t>(type);
+        obj.target = static_cast<int16_t>(fs_utl::READ_LE_UINT16(o.offset));
+        obj.x = fs_utl::READ_LE_INT16(o.mapposx);
+        obj.y = fs_utl::READ_LE_INT16(o.mapposy);
+        obj.z = fs_utl::READ_LE_INT16(o.mapposz);
+        missionObjectives.push_back(obj);
+    }
+    pMission->cpManager().setMissionObjectives(std::move(missionObjectives));
 }
 
 void MissionManager::exportMissionData(LevelData::LevelDataAll &level_data, Mission *pMission) {
@@ -468,7 +514,7 @@ Mission * MissionManager::create_mission(LevelData::LevelDataAll &level_data) {
         createObjectives(level_data, di, p_mission);
 
         LOG(Log::k_FLG_GAME, "MissionManager", "create_mission", ("Computer players creation"));
-        createComputerPlayers(level_data, p_mission);
+        createComputerPlayers(level_data, di, p_mission);
 
 #ifdef SHOW_SCENARIOS_DEBUG
     for (uint16 i = 1; i < 2047; i++) {

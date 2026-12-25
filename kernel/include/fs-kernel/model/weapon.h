@@ -369,6 +369,14 @@ public:
 
     void reload() { ammo_remaining_ = pWeaponClass_->ammoCapacity(); }
 
+    /*!
+     * @brief Sets the remaining ammo directly.
+     * Used by the CP AI, whose original turn loop refills the wielded weapon
+     * to a quarter of its magazine (weapon_max_ammo / 4) each turn.
+     * @param n The new remaining ammo
+     */
+    void setAmmoRemaining(int n) { ammo_remaining_ = n; }
+
     void activate();
     void deactivate();
 

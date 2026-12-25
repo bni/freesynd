@@ -317,6 +317,21 @@ public:
     //! Check if tile or object blocks the line between originLoc and pTarget
     uint8_t checkIfBlockersInShootingLine(const WorldPoint & originLoc, const BlockerCriteria crits, 
         ShootableMapObject **pTarget, WorldPoint *pTargetPosW = nullptr, double * distTo = nullptr);
+    /*!
+     * @brief Tells whether the observer has a clear line of sight to the target
+     * within the given range.
+     *
+     * A solid tile or an object (other than the target, or the vehicle
+     * carrying it) between the two blocks the sight. Floors are ignored, like
+     * the original `sight_colide`: the check only looks along the straight
+     * line and never treats a z-level change as a blocker by itself.
+     * This is the port's `i_can_see_and_shoot_person` visibility test.
+     * @param pObserver The observing object
+     * @param pTarget The observed object
+     * @param range Maximum distance to check
+     * @return true if the line is clear
+     */
+    bool isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int range);
     //! Returns the distance between a ped and a object if a path exists between the two
     uint8_t getPathLengthBetween(PedInstance *pPed, ShootableMapObject* objectToReach, double distanceMax, double *length);
     //! Returns all dynamic objects present at tile this tick.

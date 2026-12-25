@@ -27,6 +27,7 @@
 
 #include "fs-engine/gfx/tile.h"
 #include "fs-kernel/model/map.h"
+#include "fs-kernel/model/trig.h"
 
 namespace fs_knl {
 
@@ -127,50 +128,18 @@ void MapObject::setDirection(int dir) {
  * if dir == NULL, object callers dir_ will be set
  */
 void MapObject::setDirection(int posx, int posy, int * dir) {
-
-    int newDirection = -1;
-
-    if (posx == 0) {
-        if (posy < 0) {
-            newDirection = 128;
-        } else if (posy > 0) {
-            newDirection = 0;
-        }
-    } else if (posy == 0) {
-        if (posx > 0) {
-            newDirection = 64;
-        } else if (posx < 0) {
-            newDirection = 192;
-        }
-    } else if (posx < 0) {
-        if (posy > 0) {
-            posx = -posx;
-            newDirection = (int)((128.0
-                * atan((double)posy / (double)posx)) / fs_utl::kPI + 192.0);
-        } else { // posy < 0
-            int swapx = -posx;
-            posx = -posy;
-            posy = swapx;
-            newDirection = (int)((128.0
-                * atan((double)posy / (double)posx)) / fs_utl::kPI + 128.0);
-        }
-    } else if (posx > 0 && posy < 0) {
-        posy = -posy;
-        newDirection = (int)((128.0
-            * atan((double)posy / (double)posx)) / fs_utl::kPI + 64.0);
-    } else { // posx > 0 && posy > 0
-        int swapx = posx;
-        posx = posy;
-        posy = swapx;
-        newDirection = (int)((128.0
-            * atan((double)posy / (double)posx)) / fs_utl::kPI);
+    // The null vector updates no direction (the original returns -1 from
+    // goto_point in that case); otherwise use the original arctan table so the
+    // direction is bit-identical to the DOS game.
+    if (posx == 0 && posy == 0) {
+        return;
     }
-    if (newDirection != -1) {
-        if (dir == NULL)
-            dir_ = newDirection;
-        else
-            *dir = newDirection;
-    }
+    int newDirection = trig::arctan(static_cast<int16_t>(posx),
+        static_cast<int16_t>(posy));
+    if (dir == NULL)
+        dir_ = newDirection;
+    else
+        *dir = newDirection;
 }
 
 void MapObject::setDirectionTowardObject(const MapObject &object) {

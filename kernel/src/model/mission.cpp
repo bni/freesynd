@@ -268,10 +268,22 @@ void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, We
                 weaponInstance->setOwner(ped);
             }
 
-            if (bomb) {
-                auto* bombInstance = WeaponInstance::createInstance(bomb);
-                ped->addWeapon(bombInstance);
-                bombInstance->setOwner(ped);
+            // Original InitAComputerPlayer: a bombing team carries a time
+            // bomb, a persuading team a Persuadatron, on top of its weapon.
+            if (cp_manager_.isBombingTeam()) {
+                Weapon *pBomb = bomb != nullptr ? bomb : weaponMgr.getWeapon(Weapon::TimeBomb);
+                if (pBomb != nullptr) {
+                    auto* bombInstance = WeaponInstance::createInstance(pBomb);
+                    ped->addWeapon(bombInstance);
+                    bombInstance->setOwner(ped);
+                }
+            }
+            if (cp_manager_.isPersuadingTeam()) {
+                if (Weapon *pPersuadatron = weaponMgr.getWeapon(Weapon::Persuadatron)) {
+                    auto* persuadatronInstance = WeaponInstance::createInstance(pPersuadatron);
+                    ped->addWeapon(persuadatronInstance);
+                    persuadatronInstance->setOwner(ped);
+                }
             }
         }
     }
@@ -317,6 +329,7 @@ void Mission::start(WeaponManager& weaponMgr) {
         if (pPed->type() == PedInstance::kPedTypeAgent && !pPed->isOurAgent()) {
             CPAgent agent;
             agent.pPed = pPed;
+            agent.flags = cp_manager_.flags();
             agent.team = static_cast<uint8_t>(agentIndex / teamSize);
             agent.status = 0x02;
             cpAgents.push_back(agent);
@@ -324,6 +337,7 @@ void Mission::start(WeaponManager& weaponMgr) {
         }
     }
     cp_manager_.setAgents(std::move(cpAgents));
+    cp_manager_.setMission(this);
 }
 
 
@@ -2326,6 +2340,49 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
     }
 
     return pBlocker;
+}
+
+bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int range) {
+    if (pObserver == nullptr || pTarget == nullptr) {
+        return false;
+    }
+    ShootableMapObject *pShootableObserver = dynamic_cast<ShootableMapObject *>(pObserver);
+    if (pShootableObserver == nullptr) {
+        return false;
+    }
+
+    WorldPoint origin(pObserver->position());
+    origin.z += pObserver->sizeZ() >> 1;
+    WorldPoint target(pTarget->position());
+
+    // A solid tile blocks sight. Floors are ignored: only tiles that the
+    // straight line actually crosses count, never a z-level change by itself.
+    WorldPoint tileTarget = target;
+    uint8_t tileMask = checkBlockedByTile(origin, &tileTarget, false, range, nullptr);
+    if (tileMask & (kBMaskBlockerBlockedByTile | kBMaskBlockerTargetOutOfMap)) {
+        return false;
+    }
+
+    // An object between the two blocks sight, unless it is the target itself or
+    // the vehicle carrying the target.
+    int dx = target.x - origin.x;
+    int dy = target.y - origin.y;
+    int dz = target.z - origin.z;
+    double dist = sqrt((double)(dx * dx + dy * dy + dz * dz));
+    if (dist == 0.0) {
+        return true;
+    }
+    WorldPoint start = origin;
+    WorldPoint end = target;
+    MapObject *pBlocker = checkBlockedByObject(&start, &end, &dist, pShootableObserver);
+    if (pBlocker == nullptr || pBlocker == pTarget) {
+        return true;
+    }
+    if (PedInstance *pPed = dynamic_cast<PedInstance *>(pTarget)) {
+        Vehicle *pVehicle = pPed->inVehicle();
+        return pVehicle != nullptr && pBlocker == pVehicle;
+    }
+    return false;
 }
 
 /*!

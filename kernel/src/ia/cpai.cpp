@@ -19,11 +19,89 @@
 
 #include "fs-kernel/ia/cpai.h"
 
+#include "fs-kernel/model/damage.h"
 #include "fs-kernel/model/ipastim.h"
+#include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/weapon.h"
 
 namespace fs_knl {
+
+/*!
+ * Original `vtable_34568`: the combat-strength weight added for each loaded
+ * weapon type (indexed by weapon type - 2). Types outside 2..9 contribute 0.
+ */
+//! Maps an original weapon type code to the FreeSynd WeaponType.
+static Weapon::WeaponType cpWeaponFromOriginal(uint8_t originalType) {
+    switch (originalType) {
+        case 0x01: return Weapon::Persuadatron;
+        case 0x02: return Weapon::Pistol;
+        case 0x03: return Weapon::GaussGun;
+        case 0x04: return Weapon::Shotgun;
+        case 0x05: return Weapon::Uzi;
+        case 0x06: return Weapon::Minigun;
+        case 0x07: return Weapon::Laser;
+        case 0x08: return Weapon::Flamer;
+        case 0x09: return Weapon::LongRange;
+        case 0x0A: return Weapon::Scanner;
+        case 0x0B: return Weapon::MediKit;
+        case 0x0C: return Weapon::TimeBomb;
+        case 0x0D: return Weapon::AccessCard;
+        case 0x11: return Weapon::EnergyShield;
+        default: return Weapon::Unknown;
+    }
+}
+
+//! Original `choose_best_weapon`: re-pick the best loaded shooting weapon.
+static void cpSelectBestWeapon(PedInstance *pPed) {
+    pPed->deselectWeapon();
+    pPed->selectShootingWeaponWithAmmo();
+}
+
+static void cpSelectWeaponOfType(PedInstance *pPed, uint8_t originalType) {
+    Weapon::WeaponType type = cpWeaponFromOriginal(originalType);
+    if (type == Weapon::Unknown) {
+        return;
+    }
+    for (size_t i = 0; i < pPed->numWeapons(); ++i) {
+        WeaponInstance *pWeapon = pPed->weapon(i);
+        if (pWeapon != nullptr && pWeapon->isInstanceOf(type)) {
+            pPed->selectWeapon(pWeapon);
+            return;
+        }
+    }
+}
+
+//! True for the process_action types that iterate the agent's team.
+static bool cpIsGroupAction(uint8_t action) {
+    return action == kCPActGroupGotoPoint || action == kCPActGroupGotoThing ||
+           action == kCPActGroupSelectWeapon || action == kCPActGroupSetPlayerOffset ||
+           action == kCPActGroupBestWeapon || action == kCPActGroupUseWeapon ||
+           action == kCPActGroupFollowPerson || action == kCPActGroupUseThing ||
+           action == kCPActGroupClearTarget || action == kCPActGroupSetAimX ||
+           action == kCPActGroupSetAimY || action == kCPActGroupSetAimZ ||
+           action == kCPActGroupState1C || action == kCPActGroupExplode ||
+           action == kCPActGroupBestWeapon2 || action == kCPActGroupState1F ||
+           action == kCPActGroupState20 || action == kCPActGroupSetAim ||
+           action == kCPActGroupReloadWeapon || action == kCPActGroupNetworkInit ||
+           action == kCPActGroupAim || action == kCPActGroupRoadFollow ||
+           action == kCPActGroupFormation;
+}
+
+static int cpWeaponStrengthWeight(Weapon::WeaponType type) {
+    switch (type) {
+        case Weapon::Pistol: return 1;
+        case Weapon::GaussGun: return 1000;
+        case Weapon::Shotgun: return 7;
+        case Weapon::Uzi: return 3;
+        case Weapon::Minigun: return 14;
+        case Weapon::Laser: return 112;
+        case Weapon::Flamer: return 2;
+        case Weapon::LongRange: return 5;
+        default: return 0;
+    }
+}
 
 CPObjectiveList::CPObjectiveList() {
     objectives_.resize(kMaxObjectives);
@@ -145,6 +223,14 @@ void CPManager::doTurn(CPAgent &agent) {
         return;
     }
 
+    // Original CPDoTurn: the wielded weapon is refilled to a quarter of its
+    // magazine (weapon_max_ammo / 4) at the start of every turn.
+    if (WeaponInstance *pWeapon = agent.pPed->selectedWeapon()) {
+        if (pWeapon->usesAmmo()) {
+            pWeapon->setAmmoRemaining(pWeapon->ammoCapacity() / 4);
+        }
+    }
+
     // Pick the objective the agent's team may perform (CPGetObjective) and run
     // its setup (CPSetupNewObjective).
     int objIndex = objectives_.getObjective(agent);
@@ -154,22 +240,496 @@ void CPManager::doTurn(CPAgent &agent) {
         executeObjective(agent, objectives_.objectiveAt(objIndex));
     }
 
-    // Computer-controlled agents run at maximum alertness: the original boosts
-    // their current IPA levels to the maximum (func_26c98). With FreeSynd's
-    // capability model this raises perception, accuracy and reaction speed.
-    agent.pPed->setIPAAmount(IPAStim::Adrenaline, IPAStim::kMaxAmount);
-    agent.pPed->setIPAAmount(IPAStim::Perception, IPAStim::kMaxAmount);
-    agent.pPed->setIPAAmount(IPAStim::Intelligence, IPAStim::kMaxAmount);
+    // There is no per-turn IPA boost: the original's `func_26c98` is the
+    // process_action 0x11 handler (`choose_best_weapon`), not an alertness
+    // boost. CP agents' capabilities come from their mods, which
+    // `init_computer_players` sets from `level__CPLvlInit` (see
+    // `initEnemyAgent` / `CPManager::setConfig`).
 }
 
 void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
-    // Original CPDoObjectiveStep. The behaviour-driven cases are delegated to
-    // the ped's behaviour components for now; handle the bridge-free ones.
+    // Original CPDoObjectiveStep (0x16550). Type 1 feeds its step to the
+    // process_action command engine; the other types run the behaviours.
     switch (objective.type) {
+        case kCPObjTypeGoto:
+            // func_166xx type 1: the step type + coordinates are a command.
+            processAction(agent, objective.stepType, objective.x, objective.y, objective.z);
+            break;
+        case kCPObjType3: {
+            // func_1667a: if a target was set, follow and attack it; otherwise
+            // the original picks the weakest player (`weakest_player`). The
+            // fallback only reacts once the player is within detection range,
+            // so an agent does not chase the player across the map from the
+            // start (it stands guard instead).
+            PedInstance *pTarget = resolvePed(agent.targetThingIdx);
+            if (pTarget == nullptr) {
+                PedInstance *pWeakest = weakestPlayerAgent();
+                if (pWeakest != nullptr
+                        && agent.pPed->isCloseTo(pWeakest, agent.pPed->getDetectionRange())) {
+                    pTarget = pWeakest;
+                }
+            }
+            if (pTarget != nullptr) {
+                followAndAttack(agent, pTarget, false);
+            }
+            break;
+        }
+        case kCPObjType5:
+            // func_168aa: data_5c358[team] = objective.x (the team's list start).
+            if (agent.team < teamObjectives_.size()) {
+                teamObjectives_[agent.team] = static_cast<uint8_t>(objective.x);
+            }
+            break;
+        case kCPObjType2: {
+            // func_16612: pick the access-card weapon and use it. FreeSynd has
+            // no access-card/door use, so selecting it is the closest state.
+            if (agent.pPed != nullptr) {
+                for (size_t i = 0; i < agent.pPed->numWeapons(); ++i) {
+                    WeaponInstance *pWeapon = agent.pPed->weapon(i);
+                    if (pWeapon != nullptr && pWeapon->isInstanceOf(Weapon::AccessCard)) {
+                        agent.pPed->selectWeapon(pWeapon);
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+        case kCPObjType4:
+            // func_166bf / CPSetupDoMissionObjective + CPDoObjectiveStep type 4.
+            executeMissionObjective(agent);
+            break;
         case kCPObjType6:
             // func_168be: mark the agent's status.
             agent.status = 4;
             break;
+        case kCPObjType7: {
+            // func_168c7: steer toward the nearest player, but only once the
+            // player is within 0xf00 (3840); otherwise the agent stands guard.
+            // Gating on the agent's detection range keeps unmodded agents idle
+            // until the player is actually close.
+            PedInstance *pTarget = closestPlayerAgent(agent.pPed);
+            if (pTarget != nullptr
+                    && agent.pPed->isCloseTo(pTarget, agent.pPed->getDetectionRange())) {
+                followAndAttack(agent, pTarget, false);
+            }
+            break;
+        }
+        case kCPObjType8:
+            // func_166f0: CPFollowAndAttackTarget(..., 0).
+            if (PedInstance *pTarget = resolvePed(agent.targetThingIdx)) {
+                followAndAttack(agent, pTarget, false);
+            }
+            break;
+        case kCPObjType9:
+            // func_16709: CPFollowAndAttackTarget(..., 1) - persuade the target.
+            if (PedInstance *pTarget = resolvePed(agent.targetThingIdx)) {
+                followAndAttack(agent, pTarget, true);
+            }
+            break;
+        case kCPObjType10:
+            // func_1681a: CPDestroyVehicle.
+            if (Vehicle *pVehicle = resolveVehicle(agent.targetThingIdx)) {
+                destroyVehicle(agent, pVehicle);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+PedInstance *CPManager::resolvePed(int16_t thingIdx) const {
+    auto it = pedTargets_.find(thingIdx);
+    return it == pedTargets_.end() ? nullptr : it->second;
+}
+
+Vehicle *CPManager::resolveVehicle(int16_t thingIdx) const {
+    auto it = vehicleTargets_.find(thingIdx);
+    return it == vehicleTargets_.end() ? nullptr : it->second;
+}
+
+WeaponInstance *CPManager::resolveWeapon(int16_t thingIdx) const {
+    auto it = weaponTargets_.find(thingIdx);
+    return it == weaponTargets_.end() ? nullptr : it->second;
+}
+
+bool CPManager::agentOwnsWeapon(const CPAgent &agent, int16_t thingIdx) const {
+    // Original CPDoIOwnWeapon walks the ped's weapon chain for the target
+    // weapon; the port resolves the weapon instance and compares its owner.
+    WeaponInstance *pWeapon = resolveWeapon(thingIdx);
+    return pWeapon != nullptr && pWeapon->owner() == agent.pPed;
+}
+
+void CPManager::executeMissionObjective(CPAgent &agent) {
+    // Original CPSetupDoMissionObjective (0x170e0): scan `level__Objectives`
+    // for a slot the agent may work on, then CPDoObjectiveStep type 4
+    // dispatches on the objective state (func_166bf / jpt_166E8).
+    if (agent.pPed == nullptr) {
+        return;
+    }
+
+    const CPMissionObjective *pChosen = nullptr;
+    int chosenIndex = -1;
+    for (size_t i = 0; i < missionObjectives_.size(); ++i) {
+        const CPMissionObjective &o = missionObjectives_[i];
+        if (!o.active) {
+            continue;
+        }
+        // Only these states have a behaviour in jpt_166E8.
+        if (o.state != 0x01 && o.state != 0x02 && o.state != 0x05 && o.state != 0x0E) {
+            continue;
+        }
+        // Equipment objectives are skipped once the agent owns the weapon.
+        if (o.state == 0x05 && agentOwnsWeapon(agent, o.target)) {
+            continue;
+        }
+        pChosen = &o;
+        chosenIndex = static_cast<int>(i);
+        break;
+    }
+
+    if (pChosen == nullptr) {
+        agent.field6 = 0;
+        agent.field5 = 0;
+        agent.targetThingIdx = 0;
+        return;
+    }
+
+    agent.field6 = static_cast<uint8_t>(chosenIndex);
+    agent.targetThingIdx = pChosen->target;
+
+    switch (pChosen->state) {
+        case 0x01:
+            // func_16709: CPFollowAndAttackTarget(..., persuade = 1).
+            followAndAttack(agent, resolvePed(pChosen->target), true);
+            break;
+        case 0x02:
+            // func_166f0: CPFollowAndAttackTarget(..., persuade = 0).
+            followAndAttack(agent, resolvePed(pChosen->target), false);
+            break;
+        case 0x05: {
+            // func_16722: go to and pick up the equipment.
+            if (!agentOwnsWeapon(agent, pChosen->target)) {
+                if (WeaponInstance *pWeapon = resolveWeapon(pChosen->target)) {
+                    MovementAction *pAction = agent.pPed->createActionPickup(pWeapon);
+                    if (pAction != nullptr) {
+                        agent.field5 = 1;
+                        agent.pPed->addMovementAction(pAction, false);
+                    }
+                }
+            }
+            break;
+        }
+        case 0x0E:
+            // func_1681a: CPDestroyVehicle.
+            destroyVehicle(agent, resolveVehicle(pChosen->target));
+            break;
+        default:
+            break;
+    }
+}
+
+PedInstance *CPManager::closestPlayerAgent(const PedInstance *pFrom) const {
+    if (pMission_ == nullptr || pFrom == nullptr) {
+        return nullptr;
+    }
+    WorldPoint fromPos(pFrom->position());
+    PedInstance *pClosest = nullptr;
+    double bestDistance = 0.0;
+    for (size_t i = 0; i < pMission_->numPeds(); ++i) {
+        PedInstance *p = pMission_->ped(i);
+        if (p == nullptr || !p->isOurAgent() || p->isDead()) {
+            continue;
+        }
+        double distance = p->distanceToPosition(fromPos);
+        if (pClosest == nullptr || distance < bestDistance) {
+            pClosest = p;
+            bestDistance = distance;
+        }
+    }
+    return pClosest;
+}
+
+void CPManager::followAndAttack(CPAgent &agent, PedInstance *pTarget, bool persuade) {
+    // Original CPFollowAndAttackTarget (0x17300) / CPShootPerson (0x163f0).
+    if (agent.pPed == nullptr || pTarget == nullptr) {
+        return;
+    }
+    if (pTarget->isDead()) {
+        // CPTargetAlive: a dead target makes the agent relax and go back to
+        // its old state (CPGotoOldStateAndRelax).
+        gotoOldStateAndRelax(agent, 0x7f);
+        return;
+    }
+    PedInstance *pPed = agent.pPed;
+    if (pPed->isInVehicle()) {
+        return;
+    }
+
+    if (persuade) {
+        persuadePerson(agent, pTarget);
+        return;
+    }
+
+    // CPShootPerson: with a weapon that reaches the visible target, shoot at
+    // its body centre; otherwise CPFollowAndAttackTarget walks up to the thing.
+    // cp_i_can_see_and_shoot_person requires a clear shooting line first.
+    WeaponInstance *pWeapon = pPed->selectedWeapon();
+    bool canShoot = pWeapon != nullptr && shouldShootTarget(agent, pTarget)
+        && pPed->isCloseTo(pTarget, pWeapon->range())
+        && pMission_ != nullptr
+        && pMission_->isLineOfSightClear(pPed, pTarget, pWeapon->range());
+    if (canShoot) {
+        if (pPed->isUsingWeapon()) {
+            // Keep tracking the moving target while a burst is in progress.
+            pPed->retargetShooting(pTarget);
+        } else {
+            WorldPoint aim(pTarget->position());
+            aim.z += pTarget->sizeZ() / 2;
+            pPed->addActionShootAt(aim, kShotAutonomous);
+        }
+    } else if (!pPed->isCurrentActionOfType(Action::kActTypeFollow)
+            && !pPed->isCurrentActionOfType(Action::kActTypeFollowToShoot)
+            && !pPed->isCurrentActionFromSource(Action::kActionAlt)) {
+        // Do not replace an engage chain already installed by the hostile
+        // behaviour (aim, follow-to-shoot, fire) with a plain follow: the two
+        // would fight every turn and the ped would restart its walk in place.
+        pPed->addActionFollowPed(pTarget);
+    }
+}
+
+void CPManager::destroyVehicle(CPAgent &agent, Vehicle *pVehicle) {
+    // Original CPDestroyVehicle (0x16930).
+    if (agent.pPed == nullptr || pVehicle == nullptr) {
+        return;
+    }
+    PedInstance *pPed = agent.pPed;
+    if (pPed->isInVehicle()) {
+        return;
+    }
+    WeaponInstance *pWeapon = pPed->selectedWeapon();
+    bool canShoot = pWeapon != nullptr
+        && pPed->isCloseTo(pVehicle, pWeapon->range())
+        && pMission_ != nullptr
+        && pMission_->isLineOfSightClear(pPed, pVehicle, pWeapon->range());
+    if (canShoot) {
+        WorldPoint aim(pVehicle->position());
+        aim.z += pVehicle->sizeZ() / 2;
+        pPed->addActionShootAt(aim, kShotAutonomous);
+    } else if (!pPed->isCurrentActionOfType(Action::kActTypeWalk)) {
+        pPed->addActionWalk(pVehicle->position(), false);
+    }
+}
+
+PedInstance *CPManager::weakestPlayerAgent() const {
+    if (pMission_ == nullptr) {
+        return nullptr;
+    }
+    PedInstance *pWeakest = nullptr;
+    long bestStrength = 0;
+    for (size_t i = 0; i < pMission_->numPeds(); ++i) {
+        PedInstance *p = pMission_->ped(i);
+        if (p == nullptr || !p->isOurAgent() || p->isDead()) {
+            continue;
+        }
+        long strength = 0;
+        for (size_t w = 0; w < p->numWeapons(); ++w) {
+            WeaponInstance *pWeapon = p->weapon(w);
+            if (pWeapon == nullptr || pWeapon->ammoRemaining() <= 0) {
+                continue;
+            }
+            strength += cpWeaponStrengthWeight(pWeapon->getClass()->getType());
+        }
+        if (pWeakest == nullptr || strength < bestStrength) {
+            pWeakest = p;
+            bestStrength = strength;
+        }
+    }
+    return pWeakest;
+}
+
+bool CPManager::livingPlayerAgents() const {
+    if (pMission_ == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < pMission_->numPeds(); ++i) {
+        PedInstance *p = pMission_->ped(i);
+        if (p != nullptr && p->isOurAgent() && !p->isDead()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint8_t CPManager::teamObjective(uint8_t team) const {
+    return team < teamObjectives_.size() ? teamObjectives_[team] : 0;
+}
+
+bool CPManager::shouldShootTarget(const CPAgent &agent, const PedInstance *pTarget) const {
+    if (agent.pPed == nullptr || pTarget == nullptr) {
+        return false;
+    }
+    // Never fire on a member of the agent's own group. The caller already
+    // rejects a dead target.
+    return pTarget->objGroupID() != agent.pPed->objGroupID();
+}
+
+void CPManager::persuadePerson(CPAgent &agent, PedInstance *pTarget) {
+    // Original CPPersuadePerson (0x16480): find the Persuadatron in the
+    // inventory, make it the target thing and issue the use command. The port
+    // selects it and applies the persuasion directly when in range; otherwise
+    // the agent walks in.
+    if (agent.pPed == nullptr || pTarget == nullptr || pTarget->isDead()) {
+        return;
+    }
+    PedInstance *pPed = agent.pPed;
+    WeaponInstance *pWeapon = pPed->selectedWeapon();
+    if (pWeapon == nullptr || !pWeapon->isInstanceOf(Weapon::Persuadatron)) {
+        cpSelectWeaponOfType(pPed, 0x01);  // original type code for the Persuadatron
+        pWeapon = pPed->selectedWeapon();
+    }
+    if (pWeapon != nullptr && pWeapon->isInstanceOf(Weapon::Persuadatron)
+            && pPed->canPersuade(pTarget, pWeapon->range())) {
+        DamageToInflict dmg;
+        dmg.dtype = kDmgTypePersuasion;
+        dmg.d_owner = pPed;
+        pTarget->insertHitAction(dmg);
+    } else if (!pPed->isCurrentActionOfType(Action::kActTypeFollow)) {
+        pPed->addActionFollowPed(pTarget);
+    }
+}
+
+void CPManager::gotoOldStateAndRelax(CPAgent &agent, uint8_t action) {
+    // Original CPGotoOldStateAndRelax (0x16380): clear the objective state and
+    // issue an aim-reset followed by a target clear.
+    agent.field5 = 0;
+    agent.status = 0;
+    processAction(agent, kCPActSetAim, 0x7f, 0x7f, 0x7f);
+    processAction(agent, kCPActClearTarget, static_cast<int16_t>(action), 0, 0);
+}
+
+void CPManager::processAction(CPAgent &agent, uint8_t action,
+        int16_t x, int16_t y, int16_t z) {
+    // Original process_action (0x25a10): apply the command packet to the
+    // agent's ped. The "group" variants iterate the four people of the
+    // player's group; the port applies them to every agent of the same CP
+    // team. The bridge reuses the same FreeSynd actions as
+    // MissionManager::createScriptedActionsForPed.
+    if (agent.pPed == nullptr) {
+        return;
+    }
+    if (cpIsGroupAction(action)) {
+        for (CPAgent &member : agents_) {
+            if (member.team == agent.team && member.pPed != nullptr) {
+                applyAction(member, action, x, y, z);
+            }
+        }
+    } else {
+        applyAction(agent, action, x, y, z);
+    }
+}
+
+void CPManager::applyAction(CPAgent &agent, uint8_t action,
+        int16_t x, int16_t y, int16_t z) {
+    PedInstance *pPed = agent.pPed;
+    if (pPed == nullptr) {
+        return;
+    }
+    switch (action) {
+        // ---- Movement -------------------------------------------------
+        case kCPActGotoPoint:
+        case kCPActGroupGotoPoint:
+        case kCPActGroupFormation:
+            // Formation offsets (func_25c58/25cd6) are not reproduced.
+            pPed->addActionWalk(TilePoint(x, y, z), false);
+            break;
+        case kCPActGotoThing:
+        case kCPActGroupGotoThing:
+            if (PedInstance *pTarget = resolvePed(x)) {
+                pPed->addActionFollowPed(pTarget);
+            } else if (Vehicle *pVehicle = resolveVehicle(x)) {
+                pPed->addActionWalk(pVehicle->position(), false);
+            }
+            break;
+        case kCPActFollowPerson:
+        case kCPActGroupFollowPerson:
+            if (PedInstance *pTarget = resolvePed(x)) {
+                pPed->addActionFollowPed(pTarget);
+            }
+            break;
+
+        // ---- Weapon ---------------------------------------------------
+        case kCPActSelectWeapon:
+        case kCPActGroupSelectWeapon:
+            pPed->selectShootingWeaponWithAmmoIfEmptyHanded();
+            break;
+        case kCPActBestWeapon:
+        case kCPActGroupBestWeapon:
+        case kCPActGroupBestWeapon2:
+            cpSelectBestWeapon(pPed);
+            break;
+        case kCPActGroupReloadWeapon:
+            pPed->selectShootingWeaponWithAmmoIfEmptyHanded();
+            break;
+        case kCPActWeaponOfType:
+            cpSelectWeaponOfType(pPed, static_cast<uint8_t>(x));
+            break;
+
+        // ---- Targeting ------------------------------------------------
+        case kCPActSetTargetThing:
+        case kCPActUseThing:
+        case kCPActGroupUseThing:
+            agent.targetThingIdx = x;
+            break;
+        case kCPActClearTarget:
+        case kCPActGroupClearTarget:
+            agent.targetThingIdx = 0;
+            pPed->stopShooting();
+            break;
+        case kCPActUseWeapon:
+        case kCPActGroupUseWeapon: {
+            WorldPoint aim;
+            aim.x = x;
+            aim.y = y;
+            aim.z = z;
+            pPed->addActionShootAt(aim, kShotAutonomous);
+            break;
+        }
+
+        // ---- State ----------------------------------------------------
+        case kCPActAim:
+        case kCPActGroupAim:
+            // func_25bbb: stand and clear the command.
+            pPed->stopShooting();
+            break;
+        case kCPActExplode:
+        case kCPActGroupExplode:
+            // func_267be/func_26a18 set health to a negative value directly.
+            pPed->setHealth(-1);
+            break;
+
+        // ---- Outliers / no FreeSynd equivalent ------------------------
+        case kCPActNetworkReload:
+        case kCPActNetworkStop:
+        case kCPActNetworkInit:
+        case kCPActGroupNetworkInit:
+        case kCPActSetPlayerOffset:
+        case kCPActGroupSetPlayerOffset:
+        case kCPActSetAimX:
+        case kCPActSetAimY:
+        case kCPActSetAimZ:
+        case kCPActSetAim:
+        case kCPActGroupSetAimX:
+        case kCPActGroupSetAimY:
+        case kCPActGroupSetAimZ:
+        case kCPActGroupSetAim:
+        case kCPActState1C:
+        case kCPActGroupState1C:
+        case kCPActState1F:
+        case kCPActState20:
+        case kCPActGroupState1F:
+        case kCPActGroupState20:
+        case kCPActRoadFollow:
+        case kCPActGroupRoadFollow:
         default:
             break;
     }

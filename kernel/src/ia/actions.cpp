@@ -47,6 +47,8 @@ const int FollowAction::kFollowDistance = 192;
 const int WalkBurnHitAction::kTimeToWalkBurning = 1000;
 const int FireWeaponAction::kMinAutomaticShootingTime = 500;
 const int FireWeaponAction::kMaxAutomaticShootingTime = 2000;
+const int AutomaticShootAction::kMinAutonomousBurstTime = 500;
+const int AutomaticShootAction::kMaxAutonomousBurstTime = 2000;
 const uint8_t ShootAction::kShootActionNotAdded = 0;
 const uint8_t ShootAction::kShootActionAutomaticShoot = 1;
 const uint8_t ShootAction::kShootActionSingleShoot = 2;
@@ -1208,7 +1210,8 @@ void ShootAction::fillDamageDesc(PedInstance *pShooter,
 
 AutomaticShootAction::AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind) :
         ShootAction(aimedAt, pWeapon, kind),
-        fireRateTimer_(pWeapon->getClass()->fireRate()), stopRequested_(false)
+        fireRateTimer_(pWeapon->getClass()->fireRate()), stopRequested_(false),
+        burstTimer_(0)
 {
 }
 
@@ -1224,6 +1227,14 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             pPed->currentAction()->suspend(pPed);
         }
         pWeapon_->setDirection(0);
+        // An autonomous burst must end on its own: only a player order (a
+        // release, or FireWeaponAction for an AI-controlled burst) stops it
+        // otherwise, and it would fire until the magazine is empty.
+        if (kind_ == kShotAutonomous) {
+            uint32_t burstTime = kMinAutonomousBurstTime
+                + fs_utl::Random::nextU(kMaxAutonomousBurstTime - kMinAutonomousBurstTime + 1);
+            burstTimer_.reset(burstTime);
+        }
         firstTime = true;
     }
 
@@ -1240,6 +1251,10 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             if (stopRequested_) {
                 stop();
             }
+        }
+        if (status_ == kActStatusRunning && kind_ == kShotAutonomous
+                && burstTimer_.update(elapsed)) {
+            stop();
         }
     } else if (status_ == kActStatusWaitForTime) {
         if (timeToWaitTimer_.update(elapsed)) {

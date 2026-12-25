@@ -331,6 +331,35 @@ int shootingWeaponPreference(Weapon::WeaponType type) {
             return -1;
     }
 }
+
+/*!
+ * Original choose_best_weapon (0x3a390 / vtable_3a340): the maximum distance at
+ * which each weapon type is picked. The values match the weapon definition
+ * ranges except the Flamer, whose original pick range is 512 while FreeSynd
+ * deliberately sets its shot range to 1152.
+ */
+int shootingWeaponRange(Weapon::WeaponType type) {
+    switch (type) {
+        case Weapon::Pistol:
+            return 0x500;      // 1280
+        case Weapon::GaussGun:
+            return 0x1400;     // 5120
+        case Weapon::Shotgun:
+            return 0x400;      // 1024
+        case Weapon::Uzi:
+            return 0x700;      // 1792
+        case Weapon::Minigun:
+            return 0x900;      // 2304
+        case Weapon::Laser:
+            return 0x1000;     // 4096
+        case Weapon::Flamer:
+            return 0x200;      // 512
+        case Weapon::LongRange:
+            return 0x1800;     // 6144
+        default:
+            return -1;
+    }
+}
 }  // namespace
 
 WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) {
@@ -341,7 +370,8 @@ WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) 
             continue;
         }
         int preference = shootingWeaponPreference(pWeapon->getClass()->getType());
-        if (preference < 0 || distance > pWeapon->range()) {
+        int maxRange = shootingWeaponRange(pWeapon->getClass()->getType());
+        if (preference < 0 || maxRange < 0 || distance > maxRange) {
             continue;
         }
         if (preference > bestPreference) {

@@ -20,12 +20,123 @@
 #ifndef FS_KERNEL_IA_CPAI_H
 #define FS_KERNEL_IA_CPAI_H
 
+#include <array>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace fs_knl {
 
+class Mission;
 class PedInstance;
+class Vehicle;
+class WeaponInstance;
+
+/*!
+ * Action types of the original `process_action` (0x25A10) command engine that
+ * the CP objective behaviours emit. The command packet is the original
+ * `packets` entry: x/y/z at +0x0/+0x2/+0x4 and the action type at +0x0d.
+ * Only the types reached by the CP helpers are named; the others are decoded
+ * in re/docs/07-cp-ai.md.
+ */
+enum CPProcessAction : uint8_t {
+    kCPActNone = 0x00,
+    //! Network map reload (func_25a6f). Outlier: no single-player equivalent.
+    kCPActNetworkReload = 0x01,
+    //! Network stop (func_25b45). Outlier.
+    kCPActNetworkStop = 0x02,
+    //! Walk to a point; x/y/z are the destination (func_25c00).
+    kCPActGotoPoint = 0x03,
+    //! Walk to a "thing"; x is its index in the original things array (func_25d74).
+    kCPActGotoThing = 0x04,
+    //! Select the wielded weapon, or state 9 if fewer than 8 (func_25e1f).
+    kCPActSelectWeapon = 0x05,
+    //! Set the ped's player/base offset (person+0xb6) from packet.x (func_25ef5).
+    kCPActSetPlayerOffset = 0x06,
+    //! Store the target thing (person+0x44); x is its index (func_25f0d).
+    kCPActSetTargetThing = 0x07,
+    //! Use the wielded weapon at x/y/z (func_2601f).
+    kCPActUseWeapon = 0x08,
+    //! Follow a person; x is its people index (func_261c0).
+    kCPActFollowPerson = 0x09,
+    //! Store the target thing and use it (state 0xA) (func_2627c).
+    kCPActUseThing = 0x0A,
+    //! Clear the target thing and stop shooting (func_262e0).
+    kCPActClearTarget = 0x0B,
+    //! Set the aim x offset (person+0x49) from packet.y (func_26592).
+    kCPActSetAimX = 0x0C,
+    //! Set the aim y offset (person+0x4d) from packet.y (func_26616).
+    kCPActSetAimY = 0x0D,
+    //! Set the aim z offset (person+0x51) from packet.y (func_2669a).
+    kCPActSetAimZ = 0x0E,
+    //! Enter state 0x1c (func_2671e).
+    kCPActState1C = 0x0F,
+    //! Explode and die with effects (func_267be). Outlier.
+    kCPActExplode = 0x10,
+    //! Choose the best weapon (func_26c98).
+    kCPActBestWeapon = 0x11,
+    //! Enter state 0x1f with a person link (func_26dfc).
+    kCPActState1F = 0x12,
+    //! Enter state 0x20 with a person link (func_26e4a).
+    kCPActState20 = 0x13,
+    //! Set the aim offsets (person+0x49/0x4d/0x51); x/y/z are direction bytes
+    //! with 0xFFFF meaning "leave unchanged" (func_264c8).
+    kCPActSetAim = 0x14,
+    //! Select a weapon of type packet.x (func_26d37).
+    kCPActWeaponOfType = 0x16,
+    //! Network player init (func_26e94). Outlier.
+    kCPActNetworkInit = 0x17,
+    //! Aim before firing (func_25bbb).
+    kCPActAim = 0x18,
+    //! Follow the road, state 7 (func_26362). Outlier: road system.
+    kCPActRoadFollow = 0x19,
+    //! Walk to a point in formation, x/y/z (func_25c58).
+    kCPActGroupGotoPoint = 0x23,
+    //! Walk to a thing, x is its index (func_25dbc).
+    kCPActGroupGotoThing = 0x24,
+    //! Select the wielded weapon (func_25e7e).
+    kCPActGroupSelectWeapon = 0x25,
+    //! Set the player/base offset (func_25ef5 duplicate).
+    kCPActGroupSetPlayerOffset = 0x26,
+    //! Choose the best weapon (func_25f53).
+    kCPActGroupBestWeapon = 0x27,
+    //! Use the wielded weapon at x/y/z (func_260db).
+    kCPActGroupUseWeapon = 0x28,
+    //! Follow a person; x is its people index (func_26211).
+    kCPActGroupFollowPerson = 0x29,
+    //! Store the target thing and use it (func_2627c duplicate).
+    kCPActGroupUseThing = 0x2A,
+    //! Clear the target thing (func_26315).
+    kCPActGroupClearTarget = 0x2B,
+    //! Set the aim x offset (func_265c7).
+    kCPActGroupSetAimX = 0x2C,
+    //! Set the aim y offset (func_2664b).
+    kCPActGroupSetAimY = 0x2D,
+    //! Set the aim z offset (func_266cf).
+    kCPActGroupSetAimZ = 0x2E,
+    //! Enter state 0x1c (func_26761).
+    kCPActGroupState1C = 0x2F,
+    //! Explode and die with effects (func_26a18). Outlier.
+    kCPActGroupExplode = 0x30,
+    //! Choose the best weapon (func_26cd9).
+    kCPActGroupBestWeapon2 = 0x31,
+    //! Enter state 0x1f (func_26dfc duplicate).
+    kCPActGroupState1F = 0x32,
+    //! Enter state 0x20 (func_26e4a duplicate).
+    kCPActGroupState20 = 0x33,
+    //! Set the aim offsets (func_26524).
+    kCPActGroupSetAim = 0x34,
+    //! Replace an empty weapon (func_26d80).
+    kCPActGroupReloadWeapon = 0x36,
+    //! Network player init (func_26e94 duplicate). Outlier.
+    kCPActGroupNetworkInit = 0x37,
+    //! Aim/stand (func_25bbb duplicate).
+    kCPActGroupAim = 0x38,
+    //! Follow the road (func_2640e). Outlier: road system.
+    kCPActGroupRoadFollow = 0x39,
+    //! Walk to a point in formation (func_25cd6).
+    kCPActGroupFormation = 0x3A
+};
 
 /*!
  * Objective type stored at objective+0x07 in the original (1..10).
@@ -94,6 +205,9 @@ struct CPObjective {
 struct CPAgent {
     //! +0x00: index of the current objective in the list.
     uint8_t cmdIdx = 0;
+    //! +0x01: per-agent flags copied from the level's `level__CPFlags`
+    //! (original `init_computer_players`). Not consumed at runtime yet.
+    uint8_t flags = 0;
     //! +0x03: status (0x0D = freshly initialised).
     uint8_t status = 0x0D;
     //! +0x05: objective scratch (reset by CPSetupNewObjective).
@@ -112,6 +226,25 @@ struct CPAgent {
     int16_t targetThingIdx = 0;
     //! +0x10 scratch used by CPGetObjective.
     uint32_t scratch = 0;
+};
+
+/*!
+ * A mission objective as the CP AI sees it (original `level__Objectives`,
+ * 6..8 x 14-byte entries). `state` starts as the objective type from the
+ * level data (0x01 persuade, 0x02 assassinate, 0x05 equipment acquisition,
+ * 0x0E destroy vehicle, 0x0F use vehicle).
+ */
+struct CPMissionObjective {
+    //! True when the slot holds a mission objective (type != 0).
+    bool active = false;
+    //! Original `data_9be3e`: the objective type / state.
+    uint8_t state = 0;
+    //! Original `data_9be40`: the target thing index.
+    int16_t target = 0;
+    //! Original `data_9be42/44/46`: the objective location.
+    int16_t x = 0;
+    int16_t y = 0;
+    int16_t z = 0;
 };
 
 /*!
@@ -198,6 +331,42 @@ public:
     void setObjectives(CPObjectiveList objectives) { objectives_ = std::move(objectives); }
 
     /*!
+     * Sets the mission the CP agents act in (used by `closest_player`).
+     * Set from `Mission::start`.
+     */
+    void setMission(Mission *pMission) { pMission_ = pMission; }
+    Mission *mission() const { return pMission_; }
+
+    /*!
+     * Sets the resolvers from the original "thing" index (the offset used by
+     * `level__People` / `level__Cars`) to the mission objects. The original
+     * `CPSetupNewObjective` stores `&thing[objective[+0x9]]` for types 8..10;
+     * the port cannot use that global array, so MissionManager fills these maps
+     * at load time.
+     */
+    void setTargets(std::unordered_map<int16_t, PedInstance *> peds,
+            std::unordered_map<int16_t, Vehicle *> vehicles) {
+        pedTargets_ = std::move(peds);
+        vehicleTargets_ = std::move(vehicles);
+    }
+
+    /*! Weapon thing-index resolver (original `level__Weapons` offsets). */
+    void setWeaponTargets(std::unordered_map<int16_t, WeaponInstance *> weapons) {
+        weaponTargets_ = std::move(weapons);
+    }
+
+    /*!
+     * The mission objectives (original `level__Objectives`) the type-4 CP
+     * objective works on.
+     */
+    void setMissionObjectives(std::vector<CPMissionObjective> objectives) {
+        missionObjectives_ = std::move(objectives);
+    }
+    const std::vector<CPMissionObjective> &missionObjectives() const {
+        return missionObjectives_;
+    }
+
+    /*!
      * Replaces the CP agents (one slot per computer-controlled agent).
      * Resets the turn counters (original `init_computer_players`).
      */
@@ -211,6 +380,33 @@ public:
 
     const CPObjectiveList &objectives() const { return objectives_; }
     const std::vector<CPAgent> &agents() const { return agents_; }
+
+    /*!
+     * Original `closest_player`: returns the player's agent nearest to the
+     * given ped, or nullptr if there is none. In the original the network slot
+     * picks the player team; the port uses the mission's agents.
+     */
+    PedInstance *closestPlayerAgent(const PedInstance *pFrom) const;
+
+    /*!
+     * Original `weakest_player` (0x34590): the player agent with the lowest
+     * combat strength. The strength is the sum of the recovered per-weapon-type
+     * weights of the loaded weapons (see `re/docs/07-cp-ai.md`); the original's
+     * rank factor and the double for a healthy agent are not reproduced yet.
+     */
+    PedInstance *weakestPlayerAgent() const;
+
+    /*!
+     * Original `CPLivingHAgents` (0x17580): true while at least one of the
+     * player's agents is alive.
+     */
+    bool livingPlayerAgents() const;
+
+    /*!
+     * Original type-5 objective (func_168aa): `data_5c358[team] = objective+9`,
+     * the team's objective list start used by `CPGetObjective`.
+     */
+    uint8_t teamObjective(uint8_t team) const;
 
     //! Exposed for tests.
     uint32_t processTimer() const { return processTimer_; }
@@ -227,11 +423,38 @@ private:
     void configureObjective(CPAgent &agent, const CPObjective &objective);
     /*!
      * Objective execution for one turn (original `CPDoObjectiveStep`).
-     * Only the recoverable, bridge-free cases are handled so far; the
-     * follow-and-attack (types 3/8/9), mission (4), nearest-player (7) and
-     * destroy-vehicle (10) handlers are left to the behaviour components.
+     * Types 3/8/9 follow and attack, 7 follows the nearest player and 10
+     * destroys the target vehicle; type 1 runs the `process_action` command.
      */
     void executeObjective(CPAgent &agent, const CPObjective &objective);
+    //! Original `process_action`: applies a command packet to the agent's ped
+    //! (or, for the group variants, to every agent of the same team).
+    void processAction(CPAgent &agent, uint8_t action, int16_t x, int16_t y, int16_t z);
+    //! Applies one command packet to a single agent.
+    void applyAction(CPAgent &agent, uint8_t action, int16_t x, int16_t y, int16_t z);
+    //! Original `CPFollowAndAttackTarget` / `CPShootPerson`.
+    void followAndAttack(CPAgent &agent, PedInstance *pTarget, bool persuade);
+    //! Original `CPDestroyVehicle`.
+    void destroyVehicle(CPAgent &agent, Vehicle *pVehicle);
+    //! Original `CPGotoOldStateAndRelax` (0x16380): reset the agent and relax it.
+    void gotoOldStateAndRelax(CPAgent &agent, uint8_t action);
+    //! Original `CPPersuadePerson` (0x16480): use the Persuadatron on the target.
+    void persuadePerson(CPAgent &agent, PedInstance *pTarget);
+    /*!
+     * Port approximation of `CPShouldIShootMyTarget` (0x16260): the original
+     * compares the target's kind bits with the agent's "can shoot" mask. The
+     * port refuses a target of the same group (the rival teams share
+     * `kEnemyAgentGroupId`, so this is coarser than the original).
+     */
+    bool shouldShootTarget(const CPAgent &agent, const PedInstance *pTarget) const;
+    //! Original `CPSetupDoMissionObjective` + `CPDoObjectiveStep` type 4.
+    void executeMissionObjective(CPAgent &agent);
+    //! Original `CPDoIOwnWeapon` (0x17200).
+    bool agentOwnsWeapon(const CPAgent &agent, int16_t thingIdx) const;
+    //! Resolves a thing index stored in an objective (types 8..10).
+    PedInstance *resolvePed(int16_t thingIdx) const;
+    Vehicle *resolveVehicle(int16_t thingIdx) const;
+    WeaponInstance *resolveWeapon(int16_t thingIdx) const;
 
     uint8_t teamsCount_ = 0;
     uint8_t teamSize_ = 0;
@@ -251,6 +474,14 @@ private:
 
     CPObjectiveList objectives_;
     std::vector<CPAgent> agents_;
+
+    Mission *pMission_ = nullptr;
+    std::unordered_map<int16_t, PedInstance *> pedTargets_;
+    std::unordered_map<int16_t, Vehicle *> vehicleTargets_;
+    std::unordered_map<int16_t, WeaponInstance *> weaponTargets_;
+    std::vector<CPMissionObjective> missionObjectives_;
+    //! Original `data_5c358`: per-team objective list start (type 5).
+    std::array<uint8_t, 8> teamObjectives_{};
 };
 
 }  // namespace fs_knl

@@ -393,6 +393,8 @@ public:
     //! Walt to given point
     FollowAction(PedInstance *pTarget);
     void setTarget(PedInstance *pTarget) { pTarget_ = pTarget; }
+    //! Returns the ped this action follows.
+    PedInstance *target() const { return pTarget_; }
 
 protected:
     void doStart(Mission *pMission, PedInstance *pPed);
@@ -884,11 +886,21 @@ public:
      * @param pShooter The ped firing the burst
      */
     void becomeOrdered(PedInstance *pShooter) override;
+    /*!
+     * @brief Minimum duration (ms) of an autonomous automatic burst.
+     * An autonomous burst not driven by a FireWeaponAction must end on its own,
+     * otherwise it would fire until the magazine is empty.
+     */
+    static const int kMinAutonomousBurstTime;
+    //! Maximum duration (ms) of an autonomous automatic burst.
+    static const int kMaxAutonomousBurstTime;
 protected:
     /*! Fire rate.*/
     fs_utl::Timer fireRateTimer_;
     //! True if stop was requested before the action started
     bool stopRequested_;
+    //! Counts the duration of an autonomous burst.
+    fs_utl::Timer burstTimer_;
 };
 
 /*!

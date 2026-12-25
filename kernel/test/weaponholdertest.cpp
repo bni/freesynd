@@ -167,4 +167,23 @@ TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
 
         REQUIRE ( holder.getInventoryWeight() == 11 );
     }
+
+    SECTION( "Should use the original choose_best_weapon ranking and ranges") {
+        // The test config only defines pistol, gauss, uzi, scanner, card and
+        // shield. The original choose_best_weapon ranks are Uzi (7) >
+        // Pistol (4) > Gauss (1), with pick ranges 1792 / 1280 / 5120.
+        fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun, config);
+        fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi, config);
+        fs_knl::WeaponInstance gauss(&gaussClass, 10, nullptr);
+        fs_knl::WeaponInstance uzi(&uziClass, 11, nullptr);
+
+        holder.addWeapon(&gauss);
+        holder.addWeapon(&uzi);
+        holder.addWeapon(&pistol1);
+
+        // Within range of all three, the highest ranked weapon wins.
+        REQUIRE( holder.selectBestShootingWeaponForDistance(1000) == &uzi );
+        // Beyond the Uzi (1792) and pistol (1280), only the Gauss gun reaches.
+        REQUIRE( holder.selectBestShootingWeaponForDistance(3000) == &gauss );
+    }
 }

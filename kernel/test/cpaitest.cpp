@@ -21,13 +21,16 @@
 #include "fs-kernel/ia/cpai.h"
 #include "fs-kernel/model/ped.h"
 #include "fs-kernel/model/ipastim.h"
+#include "testcase.h"
 
 using fs_knl::CPAgent;
+using fs_knl::CPManager;
 using fs_knl::CPObjective;
 using fs_knl::CPObjectiveList;
 using fs_knl::kCPObjNeedsWeapon;
 using fs_knl::kCPObjTypeGoto;
 using fs_knl::kCPObjectiveAnyOwner;
+using fs_knl::PedInstance;
 
 TEST_CASE( "CP objective list", "[kernel][cpai]" ) {
     SECTION( "firstObjectiveInList follows the next links to the end") {
@@ -182,7 +185,10 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         REQUIRE( mgr.processTimer() == 0 );
     }
 
-    SECTION( "a turn boosts the agent's IPA levels to maximum") {
+    SECTION( "a turn leaves the agent's IPA levels unchanged") {
+        // The original has no per-turn IPA boost: func_26c98 is
+        // choose_best_weapon, and the CP agents' capabilities come from their
+        // mods (level__CPLvlInit).
         fs_knl::CPManager mgr;
         mgr.setConfig(1, 1, 0, 0);
 
@@ -197,9 +203,9 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         mgr.setAgents({agent});
         mgr.process();
 
-        REQUIRE( ped.adrenaline().amount() == IPAStim::kMaxAmount );
-        REQUIRE( ped.perception().amount() == IPAStim::kMaxAmount );
-        REQUIRE( ped.intelligence().amount() == IPAStim::kMaxAmount );
+        REQUIRE( ped.adrenaline().amount() == 50 );
+        REQUIRE( ped.perception().amount() == 50 );
+        REQUIRE( ped.intelligence().amount() == 50 );
     }
 
     SECTION( "a turn sets up the objective") {
@@ -242,5 +248,491 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
 
         // func_168be: agent[+3] = 4.
         REQUIRE( mgr.agents()[0].status == 4 );
+    }
+}
+
+/*!
+ * Builds a CP agent slot that drives the given ped and runs a single turn.
+ */
+static void runCPTurn(MissionScenario &scenario, PedInstance *pPed, CPObjective objective,
+        std::unordered_map<int16_t, PedInstance *> pedTargets = {},
+        std::unordered_map<int16_t, fs_knl::Vehicle *> vehicleTargets = {}) {
+    CPManager &mgr = scenario.mission().cpManager();
+    mgr.setMission(&scenario.mission());
+    mgr.setConfig(1, 1, 0, 0);
+
+    CPObjectiveList objs;
+    objs.objectiveAt(1) = objective;
+    mgr.setObjectives(std::move(objs));
+    mgr.setTargets(std::move(pedTargets), std::move(vehicleTargets));
+
+    CPAgent agent;
+    agent.status = 2;
+    agent.team = 0;
+    agent.pPed = pPed;
+    mgr.setAgents({agent});
+    mgr.process();
+}
+
+TEST_CASE( "CP objective behaviours", "[kernel][cpai]" ) {
+    SECTION( "closestPlayerAgent returns the nearest player agent") {
+        MissionScenario scenario;
+        PedInstance *pFar = scenario.addPlayerAgent(20, 10);
+        PedInstance *pNear = scenario.addPlayerAgent(8, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPManager mgr;
+        mgr.setMission(&scenario.mission());
+        REQUIRE( mgr.closestPlayerAgent(pEnemy) == pNear );
+        REQUIRE( mgr.closestPlayerAgent(pEnemy) != pFar );
+    }
+
+    SECTION( "a type-8 objective without a weapon follows the target ped") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(20, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType8;
+        obj.x = 42;
+        runCPTurn(scenario, pEnemy, obj, {{42, pTarget}}, {});
+
+        // configureObjective stored the thing index; executeObjective resolved it.
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    }
+
+    SECTION( "a type-10 objective walks toward the target vehicle when out of range") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::GenericCar *pCar = scenario.addCar(20, 20);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType10;
+        obj.x = 7;
+        runCPTurn(scenario, pEnemy, obj, {}, {{7, pCar}});
+
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+    }
+
+    SECTION( "a type-1 objective runs its step through process_action") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActSetTargetThing;
+        obj.x = 99;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( scenario.mission().cpManager().agents()[0].targetThingIdx == 99 );
+    }
+
+    SECTION( "process_action clears the target ped") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActClearTarget;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( scenario.mission().cpManager().agents()[0].targetThingIdx == 0 );
+    }
+}
+
+TEST_CASE( "CP player helpers", "[kernel][cpai]" ) {
+    SECTION( "weakestPlayerAgent picks the lowest combat strength") {
+        MissionScenario scenario;
+        PedInstance *pHeavy = scenario.addPlayerAgent(10, 10);
+        PedInstance *pLight = scenario.addPlayerAgent(12, 10);
+        scenario.giveWeapon(pHeavy, fs_knl::Weapon::Laser);
+        scenario.giveWeapon(pLight, fs_knl::Weapon::Pistol);
+
+        CPManager mgr;
+        mgr.setMission(&scenario.mission());
+        // Laser weighs 112, Pistol 1: the pistol carrier is the weakest.
+        REQUIRE( mgr.weakestPlayerAgent() == pLight );
+    }
+
+    SECTION( "a type-3 objective with no target follows the weakest player") {
+        MissionScenario scenario;
+        // The strongest player is far, the weakest is within detection range:
+        // the fallback only reacts when the player is close.
+        PedInstance *pHeavy = scenario.addPlayerAgent(25, 25);
+        PedInstance *pLight = scenario.addPlayerAgent(4, 2);
+        scenario.giveWeapon(pHeavy, fs_knl::Weapon::Laser);
+        scenario.giveWeapon(pLight, fs_knl::Weapon::Pistol);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType3;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+        fs_knl::FollowAction *pFollow =
+            static_cast<fs_knl::FollowAction *>(pEnemy->currentAction());
+        REQUIRE( pFollow->target() == pLight );
+    }
+
+    SECTION( "a type-5 objective stores the team's list start") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType5;
+        obj.x = 7;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( scenario.mission().cpManager().teamObjective(0) == 7 );
+    }
+
+    SECTION( "a turn refills the wielded weapon to a quarter magazine") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::WeaponInstance *pWeapon =
+            scenario.giveWeapon(pEnemy, fs_knl::Weapon::Uzi);
+        pWeapon->setAmmoRemaining(1);
+        int expected = pWeapon->ammoCapacity() / 4;
+
+        CPManager mgr;
+        mgr.setConfig(1, 1, 0, 0);
+        CPAgent agent;
+        agent.status = 2;
+        agent.team = 0;
+        agent.pPed = pEnemy;
+        mgr.setAgents({agent});
+        mgr.process();
+
+        REQUIRE( pWeapon->ammoRemaining() == expected );
+    }
+
+    SECTION( "livingPlayerAgents is true while a player agent lives") {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(10, 10);
+        scenario.addPed(PedInstance::kPedTypeAgent, 5, 5);
+
+        CPManager mgr;
+        mgr.setMission(&scenario.mission());
+        REQUIRE( mgr.livingPlayerAgents() );
+    }
+
+    SECTION( "an agent shoots a visible target in range") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(25, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::LongRange);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType8;
+        obj.x = 5;
+        runCPTurn(scenario, pEnemy, obj, {{5, pTarget}}, {});
+
+        REQUIRE( pEnemy->isUsingWeapon() );
+    }
+
+    SECTION( "an agent with a wall in the way walks instead of shooting") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(25, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::LongRange);
+        scenario.addWall(17, 10, MissionScenario::kWalkLevel);
+        scenario.addWall(18, 10, MissionScenario::kWalkLevel);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType8;
+        obj.x = 5;
+        runCPTurn(scenario, pEnemy, obj, {{5, pTarget}}, {});
+
+        REQUIRE_FALSE( pEnemy->isUsingWeapon() );
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    }
+
+    SECTION( "an agent follows rather than shoots a member of its own group") {
+        MissionScenario scenario;
+        PedInstance *pBuddy = scenario.addPed(PedInstance::kPedTypeAgent, 12, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        // In pistol range of the buddy, but both are enemy agents.
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType8;
+        obj.x = 5;
+        runCPTurn(scenario, pEnemy, obj, {{5, pBuddy}}, {});
+
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    }
+}
+
+TEST_CASE( "CP nearest-player objective stays idle until close", "[kernel][cpai]" ) {
+    auto runType7 = [](MissionScenario &scenario, PedInstance *pEnemy) {
+        CPManager &mgr = scenario.mission().cpManager();
+        mgr.setMission(&scenario.mission());
+        mgr.setConfig(1, 1, 0, 0);
+        CPObjectiveList objs;
+        objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(1).type = fs_knl::kCPObjType7;
+        mgr.setObjectives(std::move(objs));
+        CPAgent agent;
+        agent.status = 2;
+        agent.team = 0;
+        agent.pPed = pEnemy;
+        mgr.setAgents({agent});
+        mgr.process();
+    };
+
+    SECTION( "a distant player is ignored") {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(35, 35);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Minigun);
+
+        runType7(scenario, pEnemy);
+
+        // No order and no shot: the agent stands guard.
+        REQUIRE( pEnemy->currentAction() == nullptr );
+        REQUIRE_FALSE( pEnemy->isUsingWeapon() );
+    }
+
+    SECTION( "a close player is followed") {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(5, 2);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+
+        runType7(scenario, pEnemy);
+
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    }
+}
+
+TEST_CASE( "CP process_action bridge", "[kernel][cpai]" ) {
+    SECTION( "a group command reaches every agent of the team") {
+        MissionScenario scenario;
+        PedInstance *pOne = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        PedInstance *pTwo = scenario.addPed(PedInstance::kPedTypeAgent, 12, 10);
+
+        CPManager &mgr = scenario.mission().cpManager();
+        mgr.setConfig(1, 2, 0, 0);
+
+        CPObjectiveList objs;
+        objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(1).type = kCPObjTypeGoto;
+        objs.objectiveAt(1).stepType = fs_knl::kCPActGroupGotoPoint;
+        objs.objectiveAt(1).x = 5;
+        objs.objectiveAt(1).y = 5;
+        objs.objectiveAt(1).z = 1;
+        mgr.setObjectives(std::move(objs));
+
+        CPAgent a1;
+        a1.status = 2; a1.team = 0; a1.pPed = pOne;
+        CPAgent a2;
+        a2.status = 2; a2.team = 0; a2.pPed = pTwo;
+        mgr.setAgents({a1, a2});
+        mgr.process();
+
+        REQUIRE( pOne->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+        REQUIRE( pTwo->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+    }
+
+    SECTION( "best-weapon selects the highest-ranked loaded weapon") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        fs_knl::WeaponInstance *pLaser = scenario.giveWeapon(pEnemy, fs_knl::Weapon::Laser);
+        pEnemy->selectWeapon(static_cast<size_t>(0));  // start on the pistol
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActBestWeapon;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->selectedWeapon() == pLaser );
+    }
+
+    SECTION( "weapon-of-type selects that weapon") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::WeaponInstance *pLaser = scenario.giveWeapon(pEnemy, fs_knl::Weapon::Laser);
+        // Giving the pistol last leaves it selected.
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActWeaponOfType;
+        obj.x = 0x07;  // original type code for the Laser
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->selectedWeapon() == pLaser );
+    }
+
+    SECTION( "an explode command kills the agent") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActExplode;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->isDead() );
+    }
+}
+
+TEST_CASE( "autonomous automatic burst is time-bounded", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    scenario.giveWeapon(pShooter, fs_knl::Weapon::Minigun);
+
+    fs_knl::TilePoint pos = pShooter->position();
+    fs_knl::WorldPoint aim;
+    aim.x = pos.tx * 256 + pos.ox + 256;
+    aim.y = pos.ty * 256 + pos.oy;
+    aim.z = pos.tz * 128 + pos.oz;
+    pShooter->addActionShootAt(aim, fs_knl::kShotAutonomous);
+    REQUIRE( pShooter->isUsingWeapon() );
+
+    // Run the use-weapon action directly, without the behaviour re-engaging.
+    int steps = 3000 / MissionScenario::kTickDuration;
+    for (int i = 0; i < steps && pShooter->isUsingWeapon(); ++i) {
+        pShooter->executeUseWeaponAction(MissionScenario::kTickDuration, &scenario.mission());
+    }
+    // The autonomous burst must end on its own, before the magazine is empty.
+    REQUIRE_FALSE( pShooter->isUsingWeapon() );
+    REQUIRE( pShooter->selectedWeapon() != nullptr );
+    REQUIRE( pShooter->selectedWeapon()->ammoRemaining() > 0 );
+}
+
+TEST_CASE( "CP access card and persuasion", "[kernel][cpai]" ) {
+    SECTION( "a type-2 objective selects the access card") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        fs_knl::WeaponInstance *pCard = scenario.giveWeapon(pEnemy, fs_knl::Weapon::AccessCard);
+        // Leave the pistol in hand so the objective has to switch.
+        pEnemy->selectWeapon(static_cast<size_t>(0));
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType2;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->selectedWeapon() == pCard );
+    }
+
+    SECTION( "a type-9 objective selects the Persuadatron") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(30, 30);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::WeaponInstance *pPersuadatron =
+            scenario.giveWeapon(pEnemy, fs_knl::Weapon::Persuadatron);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType9;
+        obj.x = 3;
+        runCPTurn(scenario, pEnemy, obj, {{3, pTarget}}, {});
+
+        REQUIRE( pEnemy->selectedWeapon() == pPersuadatron );
+    }
+}
+
+/*!
+ * Runs a single CP turn for a type-4 objective with the given mission objective.
+ */
+static void runMissionObjectiveTurn(MissionScenario &scenario, PedInstance *pEnemy,
+        const fs_knl::CPMissionObjective &missionObjective,
+        std::unordered_map<int16_t, PedInstance *> pedTargets = {},
+        std::unordered_map<int16_t, fs_knl::Vehicle *> vehicleTargets = {},
+        std::unordered_map<int16_t, fs_knl::WeaponInstance *> weaponTargets = {}) {
+    CPManager &mgr = scenario.mission().cpManager();
+    mgr.setConfig(1, 1, 0, 0);
+    mgr.setMissionObjectives({missionObjective});
+    mgr.setTargets(std::move(pedTargets), std::move(vehicleTargets));
+    mgr.setWeaponTargets(std::move(weaponTargets));
+
+    CPObjectiveList objs;
+    objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+    objs.objectiveAt(1).type = fs_knl::kCPObjType4;
+    mgr.setObjectives(std::move(objs));
+
+    CPAgent agent;
+    agent.status = 2;
+    agent.team = 0;
+    agent.pPed = pEnemy;
+    mgr.setAgents({agent});
+    mgr.process();
+}
+
+TEST_CASE( "CP mission objective type 4", "[kernel][cpai]" ) {
+    SECTION( "an assassinate objective follows the target ped") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(30, 30);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        fs_knl::CPMissionObjective mo;
+        mo.active = true;
+        mo.state = 0x02;  // assassinate
+        mo.target = 9;
+        runMissionObjectiveTurn(scenario, pEnemy, mo, {{9, pTarget}}, {});
+
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    }
+
+    SECTION( "a destroy-vehicle objective walks toward the vehicle") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::GenericCar *pCar = scenario.addCar(20, 20);
+
+        fs_knl::CPMissionObjective mo;
+        mo.active = true;
+        mo.state = 0x0E;  // destroy vehicle
+        mo.target = 7;
+        runMissionObjectiveTurn(scenario, pEnemy, mo, {}, {{7, pCar}});
+
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+    }
+
+    SECTION( "an equipment objective is skipped when the weapon is already owned") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::WeaponInstance *pOwned =
+            scenario.giveWeapon(pEnemy, fs_knl::Weapon::AccessCard);
+
+        fs_knl::CPMissionObjective mo;
+        mo.active = true;
+        mo.state = 0x05;  // equipment acquisition
+        mo.target = 5;
+        runMissionObjectiveTurn(scenario, pEnemy, mo, {}, {}, {{5, pOwned}});
+
+        // The only objective is skipped: no pickup action is started.
+        REQUIRE( pEnemy->currentAction() == nullptr );
+    }
+
+    SECTION( "an equipment objective picks up a weapon the agent does not own") {
+        MissionScenario scenario;
+        PedInstance *pOwner = scenario.addPlayerAgent(12, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::WeaponInstance *pWeapon =
+            scenario.giveWeapon(pOwner, fs_knl::Weapon::Pistol);
+
+        fs_knl::CPMissionObjective mo;
+        mo.active = true;
+        mo.state = 0x05;  // equipment acquisition
+        mo.target = 5;
+        runMissionObjectiveTurn(scenario, pEnemy, mo, {}, {}, {{5, pWeapon}});
+
+        // createActionPickup starts with a walk to the weapon.
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
     }
 }

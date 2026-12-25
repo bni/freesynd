@@ -30,6 +30,7 @@
 #include "fs-utils/misc/random.h"
 #include "fs-engine/gfx/tile.h"
 #include "fs-kernel/model/pathsurfaces.h"
+#include "fs-kernel/model/trig.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/mgr/missionmanager.h"
 
@@ -2476,31 +2477,10 @@ uint8_t PedInstance::moveToDir(Mission* m, uint32_t elapsed, DirMoveType &dir_mo
 
     while ((int)dist_curr > 0) {
         bool need_bounce = false;
-        double diffx = 0.0, diffy = 0.0;
-        if (dir == 0) {
-            diffy = 1.0;
-        } else if (dir == 64) {
-            diffx = 1.0;
-        } else if (dir == 128) {
-            diffy = -1.0;
-        } else if (dir == 192) {
-            diffx = -1.0;
-        } else if (dir < 64) {
-            diffx = sin((dir / 128.0) * fs_utl::kPI);
-            diffy = cos((dir / 128.0) * fs_utl::kPI);
-        } else if (dir < 128) {
-            int dirn = dir % 64;
-            diffy = -sin((dirn / 128.0) * fs_utl::kPI);
-            diffx = cos((dirn / 128.0) * fs_utl::kPI);
-        } else if (dir < 192) {
-            int dirn = dir % 64;
-            diffx = -sin((dirn / 128.0) * fs_utl::kPI);
-            diffy = -cos((dirn / 128.0) * fs_utl::kPI);
-        } else if (dir < 256) {
-            int dirn = dir % 64;
-            diffy = sin((dirn / 128.0) * fs_utl::kPI);
-            diffx = -cos((dirn / 128.0) * fs_utl::kPI);
-        }
+        // Original goto_angle: the direction components come straight from the
+        // 8.8 sin/cos tables (256 = 1.0), replacing the float sin/cos.
+        double diffx = trig::sin8(static_cast<uint8_t>(dir)) / 256.0;
+        double diffy = trig::cos8(static_cast<uint8_t>(dir)) / 256.0;
 
         double posx = (double)(pos_.tx * 256 + pos_.ox);
         double posy = (double)(pos_.ty * 256 + pos_.oy);
