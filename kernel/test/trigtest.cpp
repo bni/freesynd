@@ -584,6 +584,29 @@ TEST_CASE( "check_for_on_coming_cars scans the road lane",
     }
 }
 
+TEST_CASE( "A wandering civilian keeps the original casual walk speed",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 10);
+    scenario.mission().buildNavigationGraph();
+    pPed->setWalks(true);
+
+    int pathLen = 0;
+    fs_knl::WorldPoint prev(pPed->position());
+    for (int i = 0; i < 70; ++i) {
+        scenario.advance(MissionScenario::kTickDuration);
+        fs_knl::WorldPoint cur(pPed->position());
+        pathLen += fs_knl::movement::getRDist(cur.x - prev.x, cur.y - prev.y);
+        prev = cur;
+    }
+    INFO( "path in 70 ticks = " << pathLen );
+    // Original fn_S_PERSON_WANDER steps 0x10 = 16 units per tick (turns and
+    // collisions can shorten the net path a little).
+    REQUIRE( pathLen <= 16 * 71 );
+    REQUIRE( pathLen >= 800 );
+}
+
 TEST_CASE( "A wandering ped on a road enters WALK_OFF_ROAD when blocked",
         "[kernel][movement]" ) {
     MissionScenario scenario;
@@ -711,7 +734,8 @@ TEST_CASE( "GotoPoint action reaches the destination", "[kernel][movement]" ) {
 
     fs_knl::TilePoint dest(12, 5, MissionScenario::kWalkLevel);
     pPed->addMovementAction(new fs_knl::GotoPointAction(dest), false);
-    scenario.advance(5000);
+    // Walking is one fixed step per simulation tick, so allow for the slower cadence
+    scenario.advance(20000);
 
     REQUIRE( pPed->tileX() >= 11 );
     REQUIRE( pPed->tileY() == 5 );

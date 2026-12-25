@@ -138,17 +138,23 @@ public:
     /*!
      * Fixed simulation timestep in milliseconds.
      *
-     * The original game advanced the simulation once per VGA vertical blank,
-     * i.e. at the VGA mode-13h vertical refresh of ~70.09 Hz (~14.27 ms per
-     * tick). FreeSynd therefore feeds the mission a constant step of
-     * `1000 / 70` ms instead of the variable, FPS-dependent frame time, so
-     * that a mission is deterministic and matches the original cadence.
+     * The original advances every object by one fixed step per main-loop
+     * iteration, and `process_day` (0x18810) throttles the loop: it busy-waits
+     * until the timer callback has incremented the frame counter `data_60b50`
+     * up to `game_speed` (single-player, `game_speed >= 3`). The timer is
+     * programmed at 72 Hz in `OpenIKeyboard_0` (0x27af0): the PIT divisor
+     * `0x4000` (~72.8 Hz) with no sound card, or `AIL_set_timer_frequency(timer2,
+     * 0x48)` = 72 Hz with sound. With the default `game_speed = 7` one
+     * iteration therefore takes `7 / 72 s ≈ 97 ms`, i.e. ~10.3 Hz. The ~70 Hz
+     * mode-13h VBI wait (`ASM_LbScreenWaitVbi`) is only an upper bound and does
+     * not set the cadence.
      *
-     * All gameplay durations in FreeSynd are expressed in milliseconds and
-     * scale linearly with the step, so changing the step only refines the
-     * granularity; the simulated rate is unchanged.
+     * The port feeds the mission this constant step instead of the variable,
+     * FPS-dependent frame time so a mission is deterministic and matches the
+     * original. All gameplay durations are expressed in milliseconds and scale
+     * linearly with the step.
      */
-    static constexpr uint32_t kSimulationTickMs = 1000 / 70;  // ~14 ms, ~70 Hz
+    static constexpr uint32_t kSimulationTickMs = 1000 * 7 / 72;  // ≈ 97 ms, ~10.3 Hz
 
     Mission();
     virtual ~Mission();

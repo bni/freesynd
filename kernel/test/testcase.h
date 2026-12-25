@@ -111,7 +111,7 @@ public:
     static constexpr int kWalkLevel = 1;
     //! Duration of a game loop when time advances. Uses the production
     //! fixed simulation step so tests exercise the same tick as the game
-    //! (~14 ms, matching the original ~70 Hz VBI).
+    //! (~100 ms, the tuned effective original cadence).
     static constexpr uint32_t kTickDuration = fs_knl::Mission::kSimulationTickMs;
     //! Id of the group of the player's agents
     static constexpr uint32_t kPlayerGroupId = 1;

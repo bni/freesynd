@@ -419,6 +419,11 @@ void PedInstance::doUpdateState(uint32_t elapsed) {
 }
 
 void PedInstance::executePersonState(uint32_t elapsed, Mission *pMission) {
+    // A dead ped keeps its death animation; it must not be re-dispatched to a
+    // movement state once the fall action ends (otherwise it stands up again).
+    if (isDead()) {
+        return;
+    }
     // Original move_people (0x34110) dispatches person[0x19] through
     // vtable_34054 to the fn_S_PERSON_* handlers. A handler requests the next
     // state through person[0x58] (nextStatePerson_); 0 means "derive the
@@ -797,6 +802,8 @@ void PedInstance::agentEngage(PedInstance *pTarget) {
 
 void PedInstance::agentDisengage() {
     setTargetPerson(nullptr);
+    // The target is gone (or dying): stop the autonomous burst at once.
+    stopAutonomousBurst();
     // Player's agents have no default actions: the agent stands still once its
     // current shot, which cannot be interrupted, is over.
     setCurrentActionWithSource(Action::kActionDefault);

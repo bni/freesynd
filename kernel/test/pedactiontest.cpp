@@ -161,8 +161,9 @@ TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
         agent.executeUseWeaponAction(16, &mission);
         REQUIRE( uzi.ammoRemaining() == fullAmmo - 1 );
 
-        // Many fire periods later, no other shot has been fired
-        for (int i = 0; i < 20; ++i) {
+        // Many fire periods later (the reaction timer is 50 - adrenaline ticks),
+        // no other shot has been fired
+        for (int i = 0; i < 60; ++i) {
             agent.executeUseWeaponAction(100, &mission);
         }
         REQUIRE( uzi.ammoRemaining() == fullAmmo - 1 );

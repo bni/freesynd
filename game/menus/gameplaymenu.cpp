@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <sstream>
 
 #include "fs-engine/gfx/animationmanager.h"
@@ -288,16 +289,16 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
     // increments, independent of the render frame rate, so that behaviour is
     // reproducible. Real elapsed time is accumulated and consumed in whole
     // steps; any leftover is kept for the next frame.
+    const uint32_t tickMs = fs_knl::Mission::kSimulationTickMs;
     sim_elapsed_ += elapsed;
     uint32_t simSteps = 0;
-    while (sim_elapsed_ >= fs_knl::Mission::kSimulationTickMs) {
-        updateIPALevelMeters(fs_knl::Mission::kSimulationTickMs);
-        mission_->handleTick(fs_knl::Mission::kSimulationTickMs,
-                             fs_knl::Mission::kSimulationTickMs);
+    while (sim_elapsed_ >= tickMs) {
+        updateIPALevelMeters(tickMs);
+        mission_->handleTick(tickMs, tickMs);
         if (mission_->isRunning()) {
-            mission_->stats()->incrMissionDuration(fs_knl::Mission::kSimulationTickMs);
+            mission_->stats()->incrMissionDuration(tickMs);
         }
-        sim_elapsed_ -= fs_knl::Mission::kSimulationTickMs;
+        sim_elapsed_ -= tickMs;
         if (++simSteps >= kMaxSimStepsPerFrame) {
             // Drop the backlog after a long stall so the simulation cannot spiral.
             sim_elapsed_ = 0;

@@ -608,7 +608,8 @@ TEST_CASE( "autonomous automatic burst is time-bounded", "[kernel][cpai]" ) {
     REQUIRE( pShooter->isUsingWeapon() );
 
     // Run the use-weapon action directly, without the behaviour re-engaging.
-    int steps = 3000 / MissionScenario::kTickDuration;
+    // The burst lasts at most 2 s; the reaction wait that follows adds to it.
+    int steps = 10000 / MissionScenario::kTickDuration;
     for (int i = 0; i < steps && pShooter->isUsingWeapon(); ++i) {
         pShooter->executeUseWeaponAction(MissionScenario::kTickDuration, &scenario.mission());
     }

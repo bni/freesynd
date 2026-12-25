@@ -392,8 +392,9 @@ bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMissio
         return false;
     }
 
-    // Original fn_S_PERSON_WANDER: step from get_person_speed along the heading.
-    const int step = pPed->movementStep();
+    // Original fn_S_PERSON_WANDER: `person[0x54] = 0x10` (a fixed casual
+    // walk, not get_person_speed).
+    const int step = 0x10;
     WorldPoint pos(pPed->position());
     uint8_t heading = static_cast<uint8_t>(pPed->direction());
     bool forcePoint1 = pPed->walkProbeUsesPoint1();

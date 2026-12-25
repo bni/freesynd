@@ -149,7 +149,6 @@ protected:
     uint32_t tick_count_;
     /*! Accumulator of real elapsed time not yet consumed by fixed simulation steps. */
     uint32_t sim_elapsed_;
-  
     //! Text of the hint to display
     std::string hint_;
     //! Color to draw the hint text

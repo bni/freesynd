@@ -81,6 +81,11 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     // If there are many impacts, a target can be hit by several impacts
     // so this map stores number of impacts for a target
     std::map<ShootableMapObject *, int> hitsByObject;
+    // The original `create_ammo_effect` creates a single impact effect per shot
+    // (its quantity field carries the impact count); one sprite is drawn, not
+    // one per projectile.
+    WorldPoint impactAnimPosW = dmg_.aimedLocW;
+    ShootableMapObject *pImpactAnimHit = NULL;
 
     for (int i = 0; i < nbImpacts; ++i) {
         WorldPoint impactPosW = dmg_.aimedLocW;
@@ -101,9 +106,14 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
         if (pTargetHit != NULL) {
             hitsByObject[pTargetHit] = hitsByObject[pTargetHit] + 1;
         }
-        // creates impact sprite
-        createImpactAnimation(pMission, pTargetHit, impactPosW);
+        if (i == 0) {
+            impactAnimPosW = impactPosW;
+            pImpactAnimHit = pTargetHit;
+        }
     }
+
+    // A single impact sprite per shot.
+    createImpactAnimation(pMission, pImpactAnimHit, impactAnimPosW);
 
     // finally distribute damage
     std::map<ShootableMapObject *, int>::iterator it;
@@ -121,8 +131,16 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     }
 }
 
-void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &originLocW, WorldPoint *pImpactPosW) {
-    double angle = dmg_.pWeapon->getClass()->shotAngle();
+void InstantImpactShot::diffuseImpact([[maybe_unused]] Mission *pMission, const WorldPoint &originLocW, WorldPoint *pImpactPosW) {
+    // Original move_weapons (0x3a970): the spread is the absolute deviation
+    // `15 - get_person_perception(p, 15)`, not the weapon's max angle.
+    double angle = 0.0;
+    PedInstance *pShooter = dynamic_cast<PedInstance *>(dmg_.d_owner);
+    if (pShooter != nullptr) {
+        angle = static_cast<double>(pShooter->getAccuracyDeviation());
+    } else {
+        angle = dmg_.pWeapon->getClass()->shotAngle();
+    }
     if (angle == 0)
         return;
 
