@@ -96,11 +96,21 @@ struct CPAgent {
     uint8_t cmdIdx = 0;
     //! +0x03: status (0x0D = freshly initialised).
     uint8_t status = 0x0D;
+    //! +0x05: objective scratch (reset by CPSetupNewObjective).
+    uint8_t field5 = 0;
+    //! +0x06: objective owner/type byte (type-7 objectives store objective+0x9 here).
+    uint8_t field6 = 0;
     //! +0x07: team index.
     uint8_t team = 0;
     //! +0x0c: the ped this slot drives.
     PedInstance *pPed = nullptr;
-    //! +0x10: scratch used by CPGetObjective.
+    /*!
+     * +0x10: target "thing" for attack/guard objectives (types 8..10 store
+     * objective+0x09, a thing index, here in the original). Kept as an index
+     * until the mission object catalog can resolve it.
+     */
+    int16_t targetThingIdx = 0;
+    //! +0x10 scratch used by CPGetObjective.
     uint32_t scratch = 0;
 };
 
@@ -213,6 +223,15 @@ public:
 private:
     //! Per-agent turn (original `CPDoTurn`). Filled in by slice 3.
     void doTurn(CPAgent &agent);
+    //! Objective setup (original `CPSetupNewObjective`).
+    void configureObjective(CPAgent &agent, const CPObjective &objective);
+    /*!
+     * Objective execution for one turn (original `CPDoObjectiveStep`).
+     * Only the recoverable, bridge-free cases are handled so far; the
+     * follow-and-attack (types 3/8/9), mission (4), nearest-player (7) and
+     * destroy-vehicle (10) handlers are left to the behaviour components.
+     */
+    void executeObjective(CPAgent &agent, const CPObjective &objective);
 
     uint8_t teamsCount_ = 0;
     uint8_t teamSize_ = 0;

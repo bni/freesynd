@@ -145,8 +145,14 @@ void CPManager::doTurn(CPAgent &agent) {
         return;
     }
 
-    // Pick the objective the agent's team may perform (CPGetObjective).
-    agent.scratch = static_cast<uint32_t>(objectives_.getObjective(agent));
+    // Pick the objective the agent's team may perform (CPGetObjective) and run
+    // its setup (CPSetupNewObjective).
+    int objIndex = objectives_.getObjective(agent);
+    agent.scratch = static_cast<uint32_t>(objIndex);
+    if (objIndex >= 0) {
+        configureObjective(agent, objectives_.objectiveAt(objIndex));
+        executeObjective(agent, objectives_.objectiveAt(objIndex));
+    }
 
     // Computer-controlled agents run at maximum alertness: the original boosts
     // their current IPA levels to the maximum (func_26c98). With FreeSynd's
@@ -154,6 +160,44 @@ void CPManager::doTurn(CPAgent &agent) {
     agent.pPed->setIPAAmount(IPAStim::Adrenaline, IPAStim::kMaxAmount);
     agent.pPed->setIPAAmount(IPAStim::Perception, IPAStim::kMaxAmount);
     agent.pPed->setIPAAmount(IPAStim::Intelligence, IPAStim::kMaxAmount);
+}
+
+void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
+    // Original CPDoObjectiveStep. The behaviour-driven cases are delegated to
+    // the ped's behaviour components for now; handle the bridge-free ones.
+    switch (objective.type) {
+        case kCPObjType6:
+            // func_168be: mark the agent's status.
+            agent.status = 4;
+            break;
+        default:
+            break;
+    }
+}
+
+void CPManager::configureObjective(CPAgent &agent, const CPObjective &objective) {
+    // Original CPSetupNewObjective. Only the recoverable cases are handled;
+    // type 4 (CPSetupDoMissionObjective) is deferred.
+    switch (objective.type) {
+        case kCPObjType3:
+            agent.field5 = 0;
+            agent.field6 = 0xFF;
+            agent.targetThingIdx = 0;
+            break;
+        case kCPObjType4:
+            // CPSetupDoMissionObjective(agent): sets up the mission objective.
+            break;
+        case kCPObjType7:
+            agent.field6 = static_cast<uint8_t>(objective.x);
+            break;
+        case kCPObjType8:
+        case kCPObjType9:
+        case kCPObjType10:
+            agent.targetThingIdx = objective.x;
+            break;
+        default:
+            break;
+    }
 }
 
 }  // namespace fs_knl

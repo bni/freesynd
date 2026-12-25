@@ -201,4 +201,46 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         REQUIRE( ped.perception().amount() == IPAStim::kMaxAmount );
         REQUIRE( ped.intelligence().amount() == IPAStim::kMaxAmount );
     }
+
+    SECTION( "a turn sets up the objective") {
+        fs_knl::CPManager mgr;
+        mgr.setConfig(1, 1, 0, 0);
+
+        CPObjectiveList objs;
+        objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(1).type = fs_knl::kCPObjType8;
+        objs.objectiveAt(1).x = 42;
+        mgr.setObjectives(std::move(objs));
+
+        fs_knl::PedInstance ped(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
+        CPAgent agent;
+        agent.status = 2;
+        agent.pPed = &ped;
+        mgr.setAgents({agent});
+        mgr.process();
+
+        // CPSetupNewObjective: type 8 stores objective.x as the target thing.
+        REQUIRE( mgr.agents()[0].targetThingIdx == 42 );
+        REQUIRE( mgr.agents()[0].scratch == 1 );
+    }
+
+    SECTION( "a type-6 objective sets the agent status") {
+        fs_knl::CPManager mgr;
+        mgr.setConfig(1, 1, 0, 0);
+
+        CPObjectiveList objs;
+        objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(1).type = fs_knl::kCPObjType6;
+        mgr.setObjectives(std::move(objs));
+
+        fs_knl::PedInstance ped(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
+        CPAgent agent;
+        agent.status = 2;
+        agent.pPed = &ped;
+        mgr.setAgents({agent});
+        mgr.process();
+
+        // func_168be: agent[+3] = 4.
+        REQUIRE( mgr.agents()[0].status == 4 );
+    }
 }
