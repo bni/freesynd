@@ -862,6 +862,12 @@ void FireWeaponAction::stopBurst(PedInstance *pPed) {
 }
 
 bool FireWeaponAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+    // An autonomous burst keeps tracking the target as it moves (the player
+    // re-aims with the cursor instead).
+    if (pTarget_ != nullptr && !pTarget_->isDead()) {
+        pPed->retargetShooting(pTarget_);
+    }
+
     if (!pPed->isUsingWeapon()) {
         setSucceeded();
     } else if (status_ == kActStatusWaitForTime && timeToWaitTimer_.update(elapsed)) {

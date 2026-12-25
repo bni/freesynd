@@ -234,20 +234,36 @@ std::pair<int, int> Mission::findTopTwoWeapons(const std::vector<Weapon*>& weapo
  * @param weapons List of available weapons.
  * @param bomb Pointer to a bomb weapon (can be nullptr if not available).
  */
-void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, Weapon* bomb) {
+void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, Weapon* bomb,
+        WeaponManager &weaponMgr) {
+    // The level may dictate the computer-player teams' weapon (original
+    // level__CPWieldedWeaponType). When set, every enemy agent carries it.
+    Weapon *pConfigured = nullptr;
+    if (cp_manager_.wieldedWeaponType() != 0) {
+        pConfigured = weaponMgr.getWeapon(
+            static_cast<Weapon::WeaponType>(cp_manager_.wieldedWeaponType()));
+    }
+
     auto [indexBest, indexSecond] = findTopTwoWeapons(weapons);
 
     for (size_t i = squad_->size(); i < peds_.size(); ++i) {
         auto* ped = peds_[i];
         if (ped->type() == PedInstance::kPedTypeAgent && ped->numWeapons() == 0) {
-            int indexToGive = indexBest;
+            Weapon *pWeaponToGive = pConfigured;
+            if (pWeaponToGive == nullptr) {
+                int indexToGive = indexBest;
 
-            if (indexSecond != -1 && fs_utl::Random::nextU(256) > 200) {
-                indexToGive = indexSecond;
+                if (indexSecond != -1 && fs_utl::Random::nextU(256) > 200) {
+                    indexToGive = indexSecond;
+                }
+
+                if (indexToGive != -1 && static_cast<size_t>(indexToGive) < weapons.size()) {
+                    pWeaponToGive = weapons[indexToGive];
+                }
             }
 
-            if (indexToGive != -1 && static_cast<size_t>(indexToGive) < weapons.size()) {
-                auto* weaponInstance = WeaponInstance::createInstance(weapons[indexToGive]);
+            if (pWeaponToGive != nullptr) {
+                auto* weaponInstance = WeaponInstance::createInstance(pWeaponToGive);
                 ped->addWeapon(weaponInstance);
                 weaponInstance->setOwner(ped);
             }
@@ -286,7 +302,28 @@ void Mission::start(WeaponManager& weaponMgr) {
     Weapon* bomb = weaponMgr.getAvailable(Weapon::TimeBomb);
 
     // Assign best weapons to enemy agents
-    assignWeaponsToEnemyAgents(availableWeapons, bomb);
+    assignWeaponsToEnemyAgents(availableWeapons, bomb, weaponMgr);
+
+    // Build the computer-player turn state (original init_computer_players):
+    // one CP slot per enemy agent, grouped into teams of the configured size
+    // (original InitAComputerPlayer groups consecutive people per team).
+    uint8_t teamSize = cp_manager_.teamSize();
+    if (teamSize == 0) {
+        teamSize = 1;
+    }
+    std::vector<CPAgent> cpAgents;
+    size_t agentIndex = 0;
+    for (PedInstance *pPed : peds_) {
+        if (pPed->type() == PedInstance::kPedTypeAgent && !pPed->isOurAgent()) {
+            CPAgent agent;
+            agent.pPed = pPed;
+            agent.team = static_cast<uint8_t>(agentIndex / teamSize);
+            agent.status = 0x02;
+            cpAgents.push_back(agent);
+            ++agentIndex;
+        }
+    }
+    cp_manager_.setAgents(std::move(cpAgents));
 }
 
 
@@ -297,6 +334,9 @@ void Mission::start(WeaponManager& weaponMgr) {
  */
 void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
     buildDynamicSpatialGrid();
+
+    // Advance the computer-player teams (original process_computer_players).
+    cp_manager_.process();
 
     for (auto it = sfx_objects_.begin(); it != sfx_objects_.end(); ) {
         auto& sfx = *it;

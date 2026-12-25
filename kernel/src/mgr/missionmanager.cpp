@@ -29,6 +29,7 @@
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
 #include "fs-utils/misc/random.h"
+#include "fs-kernel/ia/cpai.h"
 #include "fs-kernel/model/missionbriefing.h"
 #include "fs-kernel/model/objectivedesc.h"
 #include "fs-kernel/model/vehicle.h"
@@ -315,6 +316,41 @@ void MissionManager::hackScenarioLocation(uint8_t *data, int offset, ScenarioAtt
     scen_start[coord] = newCoord;
 }
 
+void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_data, Mission *pMission) {
+    // The original level data stores the computer-player configuration at
+    // u11+24 and the objective list (128 x 15 bytes) at u11+32.
+    const uint8_t *u11 = level_data.u11.unkn10;
+
+    pMission->cpManager().setConfig(u11[24], u11[25], u11[26], u11[27]);
+    pMission->cpManager().setLevelFlags(u11[30], u11[31], u11[28] != 0, u11[29] != 0);
+
+    auto readI16 = [](const uint8_t *p) {
+        return static_cast<int16_t>(static_cast<uint16_t>(p[0]) |
+                                    (static_cast<uint16_t>(p[1]) << 8));
+    };
+
+    std::vector<CPObjective> objectives;
+    objectives.reserve(CPObjectiveList::kMaxObjectives);
+    const uint8_t *objData = u11 + 32;
+    for (int i = 0; i < CPObjectiveList::kMaxObjectives; ++i) {
+        const uint8_t *o = objData + i * 15;
+        CPObjective obj;
+        obj.unkn0 = o[0];
+        obj.unkn1 = o[1];
+        obj.next = readI16(o + 2);
+        obj.flag4 = o[4];
+        obj.owner = o[5];
+        obj.flags = o[6];
+        obj.type = o[7];
+        obj.stepType = o[8];
+        obj.x = readI16(o + 9);
+        obj.y = readI16(o + 11);
+        obj.z = readI16(o + 13);
+        objectives.push_back(obj);
+    }
+    pMission->cpManager().setObjectives(CPObjectiveList(std::move(objectives)));
+}
+
 void MissionManager::exportMissionData(LevelData::LevelDataAll &level_data, Mission *pMission) {
 
 #if 0
@@ -430,6 +466,9 @@ Mission * MissionManager::create_mission(LevelData::LevelDataAll &level_data) {
 
         LOG(Log::k_FLG_GAME, "MissionManager", "create_mission", ("Objectives creation"));
         createObjectives(level_data, di, p_mission);
+
+        LOG(Log::k_FLG_GAME, "MissionManager", "create_mission", ("Computer players creation"));
+        createComputerPlayers(level_data, p_mission);
 
 #ifdef SHOW_SCENARIOS_DEBUG
     for (uint16 i = 1; i < 2047; i++) {

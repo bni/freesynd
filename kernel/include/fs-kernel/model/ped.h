@@ -335,6 +335,13 @@ public:
     void stopPersuadedPedsShooting();
     //! Update the ped's shooting target
     void updateShootingTarget(const WorldPoint &aimedPt);
+    /*!
+     * @brief Re-aims the current shot at the given target's current position
+     * (body centre), applying the weapon accuracy. Used so an autonomous burst
+     * keeps tracking a moving target, as the original does.
+     * \param pTarget The target to aim at
+     */
+    void retargetShooting(PedInstance *pTarget);
     //! Adjust aimed point with user accuracy and weapon max range
     void adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW);
     /*!

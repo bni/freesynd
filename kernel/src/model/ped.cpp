@@ -534,6 +534,20 @@ void PedInstance::updateShootingTarget(const WorldPoint &aimedPt) {
     }
 }
 
+void PedInstance::retargetShooting(PedInstance *pTarget) {
+    if (pUseWeaponAction_ == nullptr || pTarget == nullptr) {
+        return;
+    }
+    WeaponInstance *pWeapon = selectedWeapon();
+    if (pWeapon == nullptr) {
+        return;
+    }
+    WorldPoint targetLocW(pTarget->position());
+    targetLocW.z += pTarget->sizeZ() >> 1;
+    adjustAimedPtWithRangeAndAccuracy(pWeapon->getClass(), &targetLocW);
+    updateShootingTarget(targetLocW);
+}
+
 /*!
  * Returns the mean time between two shoots.
  * When a ped has shot, it takes time to shoot again : time to reload

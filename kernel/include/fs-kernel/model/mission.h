@@ -36,6 +36,7 @@
 #include "fs-kernel/model/leveldata.h"
 #include "fs-kernel/model/pathsurfaces.h"
 #include "fs-kernel/model/squad.h"
+#include "fs-kernel/ia/cpai.h"
 #include "fs-kernel/mgr/weaponmanager.h"
 
 namespace fs_knl {
@@ -280,6 +281,9 @@ public:
     /*! Return the mission statistics. */
     MissionStats *stats() { return &stats_; }
 
+    //! The computer-player (rival syndicate) AI turn loop.
+    CPManager &cpManager() { return cp_manager_; }
+
     //! Build the walkability graph used for pedestrian pathfinding.
     bool buildNavigationGraph();
     void clrNavigationGraph();
@@ -355,7 +359,7 @@ protected:
     //! Selects the two best-ranked weapons from a list.
     std::pair<int, int> findTopTwoWeapons(const std::vector<Weapon*>& weapons);
     //! Assigns the best available weapons (and optionally a bomb) to enemy agents without weapons.
-    void assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, Weapon* bomb);
+    void assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, Weapon* bomb, WeaponManager &weaponMgr);
 
     bool tryShiftX(int &bx, int by, int bzm, int &box, int &boy, int shift, int newBox, int newBoy, SurfaceType expected);
     bool tryShiftY(int bx, int &by, int bzm, int &box, int &boy, int shift, int newBox, int newBoy, SurfaceType expected);
@@ -429,6 +433,8 @@ protected:
 
     /*! Statistics : time, shots, ...*/
     MissionStats stats_;
+    //! Computer-player turn loop (original process_computer_players / CPDoTurn).
+    CPManager cp_manager_;
     /*!
      * minimap in colours, map z = 0 tiles transformed based on
      * walkdata->minimap_colours_ in function createMinimap
