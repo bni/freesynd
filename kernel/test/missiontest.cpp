@@ -250,3 +250,98 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         }
     }
 }
+
+/*!
+ * The isometric slope click adjustment maps a sub-tile point of a slope onto a
+ * walkable position of the same slope. The four helpers are exposed for tests.
+ * The points are checked for the whole sub-tile range, including the half that
+ * used to return an invalid point (the southern half of a NS slope and the
+ * eastern half of an EW slope).
+ */
+TEST_CASE( "Isometric slope click adjustment", "[kernel][mission]" ) {
+    MissionScenario scenario;
+    const int z = MissionScenario::kWalkLevel;
+    const uint8_t ns = MemoryTileManager::kTileIdSlopeNS;
+    const uint8_t ew = MemoryTileManager::kTileIdSlopeEW;
+
+    // Lay slopes and seed the walkability graph with an agent standing on one.
+    scenario.patchTile(0, 1, z, ns);
+    scenario.patchTile(1, 1, z, ns);
+    scenario.patchTile(1, 0, z, ew);
+    scenario.addPlayerAgent(1, 1);
+    scenario.mission().buildNavigationGraph();
+
+    fs_knl::Mission &m = scenario.mission();
+
+    SECTION( "SN slope keeps the full sub-tile range (projection that fits)" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeSN(fs_knl::TilePoint(1, 1, z, 10, 30));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 86 );
+        REQUIRE( r.oy == 105 );
+    }
+
+    SECTION( "WE slope keeps the full sub-tile range (projection that fits)" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeWE(fs_knl::TilePoint(1, 1, z, 30, 10));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 105 );
+        REQUIRE( r.oy == 86 );
+    }
+
+    SECTION( "NS slope first half (oy < 128) is sheared along +X" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeNS(fs_knl::TilePoint(1, 1, z, 10, 30));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 40 );
+        REQUIRE( r.oy == 60 );
+    }
+
+    SECTION( "NS slope second half (oy >= 128) uses the faithful projection" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeNS(fs_knl::TilePoint(1, 1, z, 200, 200));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 144 );
+        REQUIRE( r.oy == 144 );
+    }
+
+    SECTION( "NS slope second half overflows onto the -X slope tile" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeNS(fs_knl::TilePoint(1, 1, z, 10, 200));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 0 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 210 );
+        REQUIRE( r.oy == 144 );
+    }
+
+    SECTION( "EW slope first half (ox < 128) is sheared along +Y" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeEW(fs_knl::TilePoint(1, 1, z, 30, 10));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 60 );
+        REQUIRE( r.oy == 40 );
+    }
+
+    SECTION( "EW slope second half (ox >= 128) uses the faithful projection" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeEW(fs_knl::TilePoint(1, 1, z, 200, 200));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 1 );
+        REQUIRE( r.ox == 144 );
+        REQUIRE( r.oy == 144 );
+    }
+
+    SECTION( "EW slope second half overflows onto the -Y slope tile" ) {
+        fs_knl::TilePoint r = m.adjustForSlopeEW(fs_knl::TilePoint(1, 1, z, 200, 10));
+        REQUIRE( r.isValid() );
+        REQUIRE( r.tx == 1 );
+        REQUIRE( r.ty == 0 );
+        REQUIRE( r.ox == 144 );
+        REQUIRE( r.oy == 210 );
+    }
+}

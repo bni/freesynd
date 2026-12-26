@@ -40,6 +40,7 @@ using fs_knl::movement::getRDist;
 using fs_knl::movement::doAHug;
 using fs_knl::movement::thereIsARoadHere;
 using fs_knl::movement::checkForOnComingCars;
+using fs_knl::movement::decideRoadExitDirection;
 using fs_knl::movement::checkPoint1;
 using fs_knl::movement::checkPoint2;
 using fs_knl::movement::getAltitudePoint1;
@@ -607,24 +608,74 @@ TEST_CASE( "A wandering civilian keeps the original casual walk speed",
     REQUIRE( pathLen >= 800 );
 }
 
-TEST_CASE( "A wandering ped on a road enters WALK_OFF_ROAD when blocked",
+TEST_CASE( "A wandering ped on a road enters WALK_OFF_ROAD when a car is coming",
         "[kernel][movement]" ) {
     MissionScenario scenario;
     fs_knl::PedInstance *pPed =
         scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
     fs_knl::Mission &mission = scenario.mission();
-    // Road side at the surface below the ped, and a wall right ahead (east).
+    // Road side at the surface below the ped.
     mission.map()->patchMap(5, 5, 0, 106);
     mission.buildNavigationGraph();
-    pPed->setOffX(250);
+    pPed->setOffX(0x40);
     pPed->setDirection(0x40);
     pPed->setWalks(true);
-    scenario.addWall(6, 5, MissionScenario::kWalkLevel);
+    pPed->setNextStatePerson(fs_knl::PedInstance::kPersonStateWander);
 
-    scenario.advance(2 * MissionScenario::kTickDuration);
+    SECTION( "with no on-coming car the ped keeps wandering" ) {
+        scenario.advance(2 * MissionScenario::kTickDuration);
+        REQUIRE( pPed->currentStatePerson()
+            == fs_knl::PedInstance::kPersonStateWander );
+    }
 
-    REQUIRE( pPed->currentStatePerson()
-        == fs_knl::PedInstance::kPersonStateWalkOffRoad );
+    SECTION( "an on-coming car makes the ped walk off the road" ) {
+        // func_3140e is the person_on_block road handler: check_for_on_coming_cars
+        // on the ped's own position, then the exit heading (person[0x5b] keeps
+        // the previous heading).
+        fs_knl::GenericCar *pCar = scenario.addCar(4, 5);
+        pCar->setDirection(0xc0);  // westbound, on-coming for a kRoadSideEW tile
+        fs_knl::PedInstance *pDriver =
+            scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
+        pCar->setDriver(pDriver);
+        pDriver->setSpeedToMax();
+
+        scenario.advance(2 * MissionScenario::kTickDuration);
+
+        REQUIRE( pPed->currentStatePerson()
+            == fs_knl::PedInstance::kPersonStateWalkOffRoad );
+        // The -x side is ground, the +x side is ground too, so the x branch
+        // picks 0xc0 (xl < 0x80 and no road at x - 256).
+        REQUIRE( pPed->direction() == 0xc0 );
+        REQUIRE( pPed->roadDirection() == 0x40 );
+    }
+}
+
+TEST_CASE( "The road exit heading picks the non-road side", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    const int x = 5 * 256 + 64;  // xl = 0x40
+    const int y = 5 * 256 + 64;  // yl = 0x40
+    const int z = MissionScenario::kWalkLevel * 128;
+
+    SECTION( "road only on the -x side picks 0x40" ) {
+        mission.map()->patchMap(4, 5, 0, 106);
+        mission.map()->patchMap(5, 5, 0, 106);
+        REQUIRE( decideRoadExitDirection(&mission, x, y, z) == 0x40 );
+    }
+
+    SECTION( "road only on the +x side picks 0xc0" ) {
+        mission.map()->patchMap(5, 5, 0, 106);
+        mission.map()->patchMap(6, 5, 0, 106);
+        REQUIRE( decideRoadExitDirection(&mission, x, y, z) == 0xc0 );
+    }
+
+    SECTION( "roads on both x sides fall through to the y probes" ) {
+        mission.map()->patchMap(4, 5, 0, 106);
+        mission.map()->patchMap(5, 5, 0, 106);
+        mission.map()->patchMap(6, 5, 0, 106);
+        // yl < 0x80 and no road at y - 256 -> 0x80.
+        REQUIRE( decideRoadExitDirection(&mission, x, y, z) == 0x80 );
+    }
 }
 
 TEST_CASE( "RunAway action flees the linked target", "[kernel][movement]" ) {

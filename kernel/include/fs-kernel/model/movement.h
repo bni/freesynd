@@ -246,6 +246,16 @@ bool thereIsARoadHere(const Mission *pMission, int x, int y, int z);
 bool checkForOnComingCars(const Mission *pMission, int x, int y, int z);
 
 /*!
+ * Port of the road handler `func_3140e` of `person_on_block` (0x31340):
+ * chooses the heading a pedestrian on a road should walk to leave it. The four
+ * one-tile probes (`there_is_a_road_here` at x/y +/- 0x100, on the surface
+ * z - 1) pick the side that is not a road.
+ * \return The 0x00/0x40/0x80/0xc0 heading (0 when both sides of both axes are
+ *         roads).
+ */
+uint8_t decideRoadExitDirection(const Mission *pMission, int x, int y, int z);
+
+/*!
  * Port of `person_colide` (0x2fc70): probes the cursor (x, y, z) with the
  * ped's object flags, snaps z to the found ground altitude and commits the
  * wrapped cursor position (`move_mapwho`).

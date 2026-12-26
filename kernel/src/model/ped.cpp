@@ -1815,21 +1815,59 @@ bool PedInstance::gotoPointStep(Mission *pMission, const WorldPoint &destW, int 
     return false;
 }
 
+namespace {
+/*!
+ * The person states whose vtable_31244 entry is func_3135f, i.e. the states
+ * that run the column-type (drown / walk-off-road) check in person_on_block:
+ * 0x00..0x08, 0x16..0x1b, 0x1d, 0x1f, 0x20 and 0x23.
+ */
+bool isWalkingStateForOnBlock(int state) {
+    return state <= 0x08
+            || (state >= 0x16 && state <= 0x1b)
+            || state == 0x1d || state == 0x1f || state == 0x20 || state == 0x23;
+}
+}  // namespace
+
 void PedInstance::personOnBlock(Mission *pMission) {
-    // Original person_on_block (0x31340) -> func_3135f: the column type at the
-    // ped's own position (z - 1) is dispatched through jpt_313DF. Type 0x0A
-    // (kWall / no ground) runs func_313e7: DROWN (state 0x21), quantity -1.
+    // Original person_on_block (0x31340): `move_people` (0x34110) dispatches
+    // `person[0x19]` through vtable_31244. Only the walking states reach
+    // func_3135f, which looks the column type up at (x, y, z - 1) and jumps
+    // through jpt_313DF: a road type (6..9, 0x0b) runs the func_3140e road
+    // reaction, type 0x0A (kWall / no ground) runs func_313e7 (DROWN).
     if (isInVehicle()) {
         return;
     }
-    WorldPoint pos(position());
-    if (movement::tileTypeAt(pMission, pos.x, pos.y, pos.z - 1) != 0x0A) {
+    if (!isWalkingStateForOnBlock(currentStatePerson_)) {
         return;
     }
-    setHealth(-1);
-    currentStatePerson_ = kPersonStateDrown;
-    nextStatePerson_ = 0;
-    playDyingAnimation();
+    WorldPoint pos(position());
+    const int type = movement::tileTypeAt(pMission, pos.x, pos.y, pos.z - 1);
+
+    if (type == 0x0A) {
+        // func_313e7: DROWN (state 0x21), quantity -1.
+        setHealth(-1);
+        currentStatePerson_ = kPersonStateDrown;
+        nextStatePerson_ = 0;
+        playDyingAnimation();
+        return;
+    }
+
+    const bool isRoad = (type >= 0x06 && type <= 0x09) || type == 0x0b;
+    if (!isRoad) {
+        return;
+    }
+
+    // func_3140e: step off the road when a car is coming.
+    if (isDead() || currentStatePerson_ == kPersonStateWalkOffRoad) {
+        return;
+    }
+    if (!movement::checkForOnComingCars(pMission, pos.x, pos.y, pos.z)) {
+        return;
+    }
+    // person[0x5b] keeps the previous heading, person[0x1a] takes the exit one.
+    setRoadDirection(direction());
+    setDirection(movement::decideRoadExitDirection(pMission, pos.x, pos.y, pos.z));
+    setNextStatePerson(kPersonStateWalkOffRoad);
 }
 
 int PedInstance::stepAlongHeading(Mission *pMission, int heading, int maxStep) {

@@ -81,6 +81,11 @@ public:
     static constexpr uint8_t kTileIdRoadSideSN = 108;
     //! Id of a road-side tile, North-South (the type vehicles need when heading north)
     static constexpr uint8_t kTileIdRoadSideNS = 109;
+    //! Ids of the four isometric slope (stairs) tiles
+    static constexpr uint8_t kTileIdSlopeSN = 20;
+    static constexpr uint8_t kTileIdSlopeNS = 21;
+    static constexpr uint8_t kTileIdSlopeEW = 22;
+    static constexpr uint8_t kTileIdSlopeWE = 23;
 
     MemoryTileManager();
 };

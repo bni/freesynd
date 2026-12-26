@@ -178,6 +178,11 @@ MemoryTileManager::MemoryTileManager() : fs_eng::TileManager() {
     tiles_[kTileIdGround] = new fs_eng::Tile(kTileIdGround, false, fs_eng::Tile::kGround, {0, 0});
     // Solid wall tile
     tiles_[kTileIdWall] = new fs_eng::Tile(kTileIdWall, false, fs_eng::Tile::kWall, {0, 0});
+    // Isometric slope (stairs) tiles
+    tiles_[kTileIdSlopeSN] = new fs_eng::Tile(kTileIdSlopeSN, false, fs_eng::Tile::kSlopeSN, {0, 0});
+    tiles_[kTileIdSlopeNS] = new fs_eng::Tile(kTileIdSlopeNS, false, fs_eng::Tile::kSlopeNS, {0, 0});
+    tiles_[kTileIdSlopeEW] = new fs_eng::Tile(kTileIdSlopeEW, false, fs_eng::Tile::kSlopeEW, {0, 0});
+    tiles_[kTileIdSlopeWE] = new fs_eng::Tile(kTileIdSlopeWE, false, fs_eng::Tile::kSlopeWE, {0, 0});
     // Train-stop tile
     tiles_[kTileIdTrainStop] = new fs_eng::Tile(kTileIdTrainStop, false, fs_eng::Tile::kTrainStop, {0, 0});
     // Train platform tiles (the raw id is what fn_S_PERSON_WANDER compares)

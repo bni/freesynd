@@ -478,6 +478,46 @@ bool checkForOnComingCars(const Mission *pMission, int x, int y, int z) {
     }
 }
 
+uint8_t decideRoadExitDirection(const Mission *pMission, int x, int y, int z) {
+    // Original func_3140e (person_on_block road handler). `xl`/`yl` are the
+    // sub-tile offsets; each axis probes one tile on both sides (surface z-1).
+    const int surfaceZ = z - 1;
+    const int xl = x & 0xff;
+    const int yl = y & 0xff;
+    int dir = 0;
+
+    if (xl < 0x80) {
+        if (thereIsARoadHere(pMission, x - 0x100, y, surfaceZ)) {
+            if (!thereIsARoadHere(pMission, x + 0x100, y, surfaceZ)) {
+                dir = 0x40;
+            }
+        } else {
+            dir = 0xc0;
+        }
+    } else {
+        if (thereIsARoadHere(pMission, x + 0x100, y, surfaceZ)) {
+            if (!thereIsARoadHere(pMission, x - 0x100, y, surfaceZ)) {
+                dir = 0xc0;
+            }
+        } else {
+            dir = 0x40;
+        }
+    }
+
+    if (dir == 0) {
+        if (yl < 0x80) {
+            if (!thereIsARoadHere(pMission, x, y - 0x100, surfaceZ)) {
+                dir = 0x80;
+            }
+        } else if (thereIsARoadHere(pMission, x, y + 0x100, surfaceZ)
+                && !thereIsARoadHere(pMission, x, y - 0x100, surfaceZ)) {
+            dir = 0x80;
+        }
+    }
+
+    return static_cast<uint8_t>(dir);
+}
+
 int personColide(const Mission *pMission, PedInstance *pPed, int x, int y,
         int &z) {
     // Original person_colide (0x2fc70).

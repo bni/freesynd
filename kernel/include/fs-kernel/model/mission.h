@@ -310,6 +310,18 @@ public:
     bool getWalkableClosestByZ(TilePoint &mtp);
 
     /*!
+     * @brief Adjusts a clicked sub-tile position onto an isometric slope.
+     * The four helpers handle one slope direction each; they are exposed so the
+     * slope position tests can check the whole sub-tile range (both halves).
+     * They return `TilePoint::invalid()` when the adjusted point falls outside
+     * a reachable tile of the same slope.
+     */
+    TilePoint adjustForSlopeSN(const TilePoint &point);
+    TilePoint adjustForSlopeNS(const TilePoint &point);
+    TilePoint adjustForSlopeEW(const TilePoint &point);
+    TilePoint adjustForSlopeWE(const TilePoint &point);
+
+    /*!
      * @brief Tells whether a ped can stand at the given world position.
      *
      * This is the port of the original `i_can_walk_here`: the ground altitude
@@ -422,10 +434,6 @@ protected:
     void finalizeDefault(TilePoint &tempTile, TilePoint &pLocT);
 
     TilePoint adjustPositionForSurface(const TilePoint &point, int tileIndex);
-    TilePoint adjustForSlopeSN(const TilePoint &point);
-    TilePoint adjustForSlopeNS(const TilePoint &point);
-    TilePoint adjustForSlopeEW(const TilePoint &point);
-    TilePoint adjustForSlopeWE(const TilePoint &point);
     TilePoint tryProjectOntoLowerSlope(const TilePoint &point);
     TilePoint projectOntoSlopeSN(const TilePoint &point, int lowerZ);
     TilePoint projectOntoSlopeNS(const TilePoint &point, int lowerZ);

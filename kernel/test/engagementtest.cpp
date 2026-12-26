@@ -124,6 +124,22 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         REQUIRE( pEnemyAgent->trackedThreats().contains(pFarAgent) );
         REQUIRE_FALSE( pEnemyAgent->trackedThreats().contains(pFarUpstairsAgent) );
     }
+    SECTION( "an agent's candidate list is capped at 0xe00 (3584) units") {
+        // The LongRange rifle's Perception-scaled range (~5280) is larger than
+        // the func_318fe candidate cap, so the cap is what bounds detection.
+        // 13 tiles = 3328 units: within the cap.
+        PedInstance *pNearAgent = scenario.addPlayerAgent(18, 10);
+        // 15 tiles = 3840 units: within the weapon range, beyond the cap.
+        PedInstance *pFarAgent = scenario.addPlayerAgent(20, 10);
+        PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 5, 10);
+        scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::LongRange);
+
+        scenario.advance(240);
+
+        REQUIRE( pEnemyAgent->getPerceptionRange() > 3840 );
+        REQUIRE( pEnemyAgent->trackedThreats().contains(pNearAgent) );
+        REQUIRE_FALSE( pEnemyAgent->trackedThreats().contains(pFarAgent) );
+    }
     SECTION( "a solid wall hides a threat") {
         PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 8, 5);

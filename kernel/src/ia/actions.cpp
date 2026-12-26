@@ -371,17 +371,12 @@ bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMissio
     bool forcePoint1 = pPed->walkProbeUsesPoint1();
 
     if (!movement::canWalkInDirection(pMission, pos, step, heading, forcePoint1)) {
-        // Original move_objects collision reaction (func_2c0e0): a pedestrian
-        // walking on a road switches to WALK_OFF_ROAD (0x27) when a model is in
-        // the way; the port uses the road test as the trigger.
-        if (movement::thereIsARoadHere(pMission, pos.x, pos.y, pos.z - 1)) {
-            pPed->setNextStatePerson(PedInstance::kPersonStateWalkOffRoad);
-            setSucceeded();
-            return true;
-        }
         // Original: quick_decide_on_hug_direction(person, 0xa) stores the hug
         // state and sets state HUG_RIGHT/HUG_LEFT; the ped then slides in the
-        // hug state. Queue the hug and end this wander tick.
+        // hug state. Queue the hug and end this wander tick. The walk-off-road
+        // reaction is not decided here: `person_on_block` (func_3140e) checks
+        // the road under the ped every tick and switches to WALK_OFF_ROAD when
+        // a car is coming.
         uint8_t newHeading = heading;
         int side = movement::quickDecideOnHugDirection(pMission, pPed, step,
             0xa, pos, newHeading);

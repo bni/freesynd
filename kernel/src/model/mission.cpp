@@ -1955,45 +1955,75 @@ TilePoint Mission::adjustForSlopeSN(const TilePoint &point) {
 
 /**
  * Adjusts position for North-to-South slope (rises southward).
+ * The first half (oy < 128) is sheared along the +X direction; the southern
+ * half (oy >= 128) uses the same projection as `projectOntoSlopeNS` /
+ * `findShootableTileFromBase`, which can also overflow into the -X tile.
  */
 TilePoint Mission::adjustForSlopeNS(const TilePoint &point) {
-    if (point.oy >= 128) {
-        // TODO: Southern half not implemented
-        return TilePoint::invalid();
+    if (point.oy < 128) {
+        int adjustedY = point.oy * 2;
+        int adjustedX = point.ox + point.oy;
+
+        if (adjustedX < 256) {
+            // Position fits within current tile
+            return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
+        }
+
+        // Position overflows to adjacent tile in +X direction
+        return tryAdjacentTile(point, +1, 0, adjustedX - 256, adjustedY,
+                              SurfaceType::kSlopeNS);
     }
-    
-    int adjustedY = point.oy * 2;
-    int adjustedX = point.ox + point.oy;
-    
-    if (adjustedX < 256) {
-        // Position fits within current tile
+
+    // Southern half: the faithful slope projection used for shooting clicks.
+    int adjustedY = (point.oy - 128) * 2;
+    int adjustedX = point.ox + adjustedY / 2 - 128;
+
+    if (adjustedX >= 0 && adjustedX < 256) {
         return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
     }
-    
-    // Position overflows to adjacent tile in +X direction
-    return tryAdjacentTile(point, +1, 0, adjustedX - 256, adjustedY, 
+    if (adjustedX >= 256) {
+        return tryAdjacentTile(point, +1, 0, adjustedX - 256, adjustedY,
+                              SurfaceType::kSlopeNS);
+    }
+    // adjustedX < 0: the projection lands on the -X tile
+    return tryAdjacentTile(point, -1, 0, adjustedX + 256, adjustedY,
                           SurfaceType::kSlopeNS);
 }
 
 /**
  * Adjusts position for East-to-West slope (rises westward).
+ * The first half (ox < 128) is sheared along the +Y direction; the eastern
+ * half (ox >= 128) uses the same projection as `projectOntoSlopeEW` /
+ * `findShootableTileFromBase`, which can also overflow into the -Y tile.
  */
 TilePoint Mission::adjustForSlopeEW(const TilePoint &point) {
-    if (point.ox >= 128) {
-        // TODO: Eastern half not implemented
-        return TilePoint::invalid();
+    if (point.ox < 128) {
+        int adjustedX = point.ox * 2;
+        int adjustedY = point.ox + point.oy;
+
+        if (adjustedY < 256) {
+            // Position fits within current tile
+            return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
+        }
+
+        // Position overflows to adjacent tile in +Y direction
+        return tryAdjacentTile(point, 0, +1, adjustedX, adjustedY - 256,
+                              SurfaceType::kSlopeEW);
     }
-    
-    int adjustedX = point.ox * 2;
-    int adjustedY = point.ox + point.oy;
-    
-    if (adjustedY < 256) {
-        // Position fits within current tile
+
+    // Eastern half: the faithful slope projection used for shooting clicks.
+    int adjustedX = (point.ox - 128) * 2;
+    int adjustedY = point.oy + adjustedX / 2 - 128;
+
+    if (adjustedY >= 0 && adjustedY < 256) {
         return TilePoint(point.tx, point.ty, point.tz, adjustedX, adjustedY);
     }
-    
-    // Position overflows to adjacent tile in +Y direction
-    return tryAdjacentTile(point, 0, +1, adjustedX, adjustedY - 256, 
+    if (adjustedY >= 256) {
+        return tryAdjacentTile(point, 0, +1, adjustedX, adjustedY - 256,
+                              SurfaceType::kSlopeEW);
+    }
+    // adjustedY < 0: the projection lands on the -Y tile
+    return tryAdjacentTile(point, 0, -1, adjustedX, adjustedY + 256,
                           SurfaceType::kSlopeEW);
 }
 
@@ -2022,9 +2052,10 @@ TilePoint Mission::tryAdjacentTile(const TilePoint &point, int deltaX, int delta
                                    SurfaceType expectedSurfaceType) {
     int adjacentTx = point.tx + deltaX;
     int adjacentTy = point.ty + deltaY;
-    
-    // Check if adjacent tile is within bounds
-    if ((deltaX > 0 && adjacentTx >= mmax_x_) || 
+
+    // Check if adjacent tile is within bounds (including the negative side)
+    if (adjacentTx < 0 || adjacentTy < 0 ||
+        (deltaX > 0 && adjacentTx >= mmax_x_) ||
         (deltaY > 0 && adjacentTy >= mmax_y_)) {
         return TilePoint::invalid();
     }

@@ -108,7 +108,15 @@ void TrackedThreats::removeLostThreats(PedInstance *pObserver) {
 
 void TrackedThreats::scan(Mission *pMission, PedInstance *pObserver) {
     threats_.clear();
-    const int detectionRange = pObserver->getDetectionRange();
+    // func_318fe builds its candidate list from the people within 0xe00 (3584)
+    // units: `if rdist >= 0xe00: skip`, *before* the Perception-scaled range
+    // test. Only the agent sensor caps its candidates; the guard arc
+    // (agent_check_arc_for_enemy 0x316d0) scans to its full range.
+    constexpr int kIntelCandidateRange = 0xe00;
+    int detectionRange = pObserver->getDetectionRange();
+    if (pObserver->type() == PedInstance::kPedTypeAgent) {
+        detectionRange = std::min(detectionRange, kIntelCandidateRange);
+    }
     for (size_t i = 0; i < pMission->numPeds(); i++) {
         PedInstance *pPed = pMission->ped(i);
         if (pPed != pObserver && pObserver->isThreat(pPed) && pObserver->isCloseTo(pPed, detectionRange)
