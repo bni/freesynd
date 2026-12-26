@@ -50,8 +50,8 @@ protected:
      * @name Mouse/Key events handling
      */
     ///@{
-    bool handleUnMappedKey(const fs_eng::FS_Key key) override;
-    void handleKeyUp(const fs_eng::FS_Key key) override;
+    bool handleUnMappedKey(fs_eng::FS_Key key) override;
+    void handleKeyUp(fs_eng::FS_Key key) override;
 
     void handleMouseMotion(Point2D point, uint32_t state) override;
     bool handleMouseDown(Point2D point, int button) override;
@@ -138,7 +138,7 @@ protected:
     //! Update the select all button state
     void updateSelectAll();
 
-protected:
+
     /*! Origin of the minimap on the screen.*/
     static const Point2D kMiniMapScreenPos;
     //! Maximum time in millisecond between left and right buttons to trigger Panic Mode

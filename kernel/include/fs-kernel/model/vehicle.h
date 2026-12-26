@@ -51,11 +51,11 @@ public:
     static const uint8_t kVehicleTypeMedics;
 
     Vehicle(uint16_t anId, uint8_t aType, Map *pMap, int maxSpeed) :
-        ShootableMovableMapObject(anId, pMap, MapObject::kNatureVehicle, maxSpeed) {
+        ShootableMovableMapObject(anId, pMap, kNatureVehicle, maxSpeed) {
         type_ = aType;
     }
 
-    virtual ~Vehicle() {}
+    virtual ~Vehicle() = default;
 
     //! Animation used when the vehicle is ok
     uint16_t regularAnimation() { return regularAnimation_; }
@@ -76,8 +76,8 @@ public:
 
     //! Returns true if given ped is in the vehicle
     bool containsPed(PedInstance *p) {
-        for (std::list<PedInstance *>::iterator it = passengers_.begin();
-        it != passengers_.end(); it++)
+        for (auto it = passengers_.begin();
+        it != passengers_.end(); ++it)
         {
             if ((*it)->id() == p->id()) {
                 return true;
@@ -97,7 +97,7 @@ protected:
     void doUpdateState([[maybe_unused]] uint32_t elapsed) override;
     void handleAnimationEnded() override;
 
-protected:
+
     /*! The passengers of the vehicle.*/
     std::list <PedInstance *> passengers_;
     //! Animation used when the vehicle is ok
@@ -119,7 +119,7 @@ class GenericCar : public Vehicle
 {
 public:
     GenericCar(uint16_t id, uint8_t aType, Map *pMap, int maxSpeed);
-    virtual ~GenericCar() {}
+    virtual ~GenericCar() = default;
 
     //! See ShootableMovableMapObject::initMovementToDestination()
     bool initMovementToDestination(Mission *m, const TilePoint &destinationPt) override;
@@ -132,7 +132,7 @@ public:
     //! Removes the passenger from the vehicle
     void dropPassenger(PedInstance *p) override;
 
-    PedInstance *getDriver(void) {
+    PedInstance *getDriver() {
         return pDriver_;
     }
     //! Set this ped as the new driver
@@ -143,7 +143,7 @@ public:
      * \param pPed a Ped.
      */
     bool isDriver(PedInstance *pPed) {
-        return (pPed != NULL && pDriver_ == pPed);
+        return pPed != nullptr && pDriver_ == pPed;
     }
 
     void handleHit(DamageToInflict &d) override;
@@ -170,7 +170,7 @@ protected:
     //!
     void addIntraTileOffsetsToPath();
 
-protected:
+
     //! Vehicle driver
     PedInstance *pDriver_;
 };

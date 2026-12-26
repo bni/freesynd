@@ -73,9 +73,9 @@ FSTextureSDL::~FSTextureSDL() {
  * @brief 
  */
 void FSTextureSDL::freeSurface() {
-    if( pSurface_ != NULL ) {
+    if( pSurface_ != nullptr ) {
         SDL_DestroySurface(pSurface_);
-        pSurface_ = NULL;
+        pSurface_ = nullptr;
         width_ = 0;
         height_ = 0;
     }
@@ -90,9 +90,9 @@ void FSTextureSDL::freeSurface() {
  * @brief 
  */
 void FSTextureSDL::freeTexture() {
-    if( pTexture_ != NULL ) {
+    if( pTexture_ != nullptr ) {
         SDL_DestroyTexture( pTexture_ );
-        pTexture_ = NULL;
+        pTexture_ = nullptr;
     }
 }
 
@@ -131,7 +131,7 @@ void FSTextureSDL::renderExtended(Point2D src, Point2D dst, int width, int heigh
     SDL_FRect renderQuad = toFRect(dst.x, dst.y, width * ratio, height * ratio);
     SDL_FRect tileQuad = toFRect(src.x, src.y, width, height);
     SDL_FlipMode flip = flipped ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
-    SDL_RenderTextureRotated( pRenderer_, pTexture_, &tileQuad, &renderQuad, 0, NULL, flip );
+    SDL_RenderTextureRotated( pRenderer_, pTexture_, &tileQuad, &renderQuad, 0, nullptr, flip );
 }
 
 /*!
@@ -175,7 +175,7 @@ bool FSTextureSDL::createStreamingTexture(int width, int height) {
  * @param colorPalette_ 
  * @return 
  */
-bool FSTextureSDL::updateStreamingTexture(const uint8_t *pixels, const fs_eng::Palette &colorPalette) {
+bool FSTextureSDL::updateStreamingTexture(const uint8_t *pixels, const Palette &colorPalette) {
     int pitch;
     void *rawPixels;
     if (!SDL_LockTexture(pTexture_, nullptr, &rawPixels, &pitch)) {
@@ -183,7 +183,7 @@ bool FSTextureSDL::updateStreamingTexture(const uint8_t *pixels, const fs_eng::P
         return false;
     }
 
-    Uint32 *destPixels = static_cast<Uint32 *>(rawPixels);
+    auto destPixels = static_cast<Uint32 *>(rawPixels);
     const SDL_PixelFormatDetails *pFormat = SDL_GetPixelFormatDetails(SDL_PIXELFORMAT_RGBA8888);
     const uint8_t *srcPixels = pixels;
 
@@ -192,7 +192,7 @@ bool FSTextureSDL::updateStreamingTexture(const uint8_t *pixels, const fs_eng::P
     for (int y = 0; y < height_; y++) {
         for (int x = 0; x < width_; x++) {
             uint8_t index = srcPixels[y * width_ + x];
-            fs_eng::FSColor color = colorPalette[index];
+            FSColor color = colorPalette[index];
             destPixels[y * pixelsPerRow + x] = SDL_MapRGBA(pFormat, nullptr, color.r, color.g, color.b, color.a);
         }
     }
@@ -256,7 +256,7 @@ bool FSTextureSDL::create8bitsSurfaceFromData(const uint8_t *srcPixels, int widt
     width_ = width;
     height_ = height;
 
-    pPalette_ = SDL_CreatePalette(fs_eng::kPaletteMaxColor);
+    pPalette_ = SDL_CreatePalette(kPaletteMaxColor);
     if (pPalette_ == nullptr) {
         FSERR(Log::k_FLG_GFX, "FSTextureSDL", "importSurface", ("Critical error, Could not create palette! SDL Error : %s", SDL_GetError()))
         return false;
@@ -272,7 +272,7 @@ bool FSTextureSDL::create8bitsSurfaceFromData(const uint8_t *srcPixels, int widt
     }
 
     if (res) {
-        Uint8 *dstPixels = (Uint8 *) (pSurface_->pixels);
+        auto dstPixels = (Uint8 *) pSurface_->pixels;
         for (int y = 0; y < height; y++) {
             memcpy(dstPixels + y * pSurface_->pitch, srcPixels + y * width, width);
         }
@@ -292,8 +292,8 @@ bool FSTextureSDL::create8bitsSurfaceFromData(const uint8_t *srcPixels, int widt
  * @param palette A palette of color
  * @return True if everything is ok
  */
-bool FSTextureSDL::setPalette(const fs_eng::Palette &palette) {
-    SDL_Color sdlPalette[fs_eng::kPaletteMaxColor];
+bool FSTextureSDL::setPalette(const Palette &palette) {
+    SDL_Color sdlPalette[kPaletteMaxColor];
     size_t i = 0;
 
     for (const auto& color : palette) {
@@ -310,14 +310,14 @@ bool FSTextureSDL::setPalette(const fs_eng::Palette &palette) {
         return false;
     }
 
-    if (!SDL_SetPaletteColors(pPalette, sdlPalette, 0, fs_eng::kPaletteMaxColor)) {
-        FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setPalette", ("Could not set palette with %i colors! SDL Error : %s", fs_eng::kPaletteMaxColor, SDL_GetError()))
+    if (!SDL_SetPaletteColors(pPalette, sdlPalette, 0, kPaletteMaxColor)) {
+        FSERR(Log::k_FLG_GFX, "FSTextureSDL", "setPalette", ("Could not set palette with %i colors! SDL Error : %s", kPaletteMaxColor, SDL_GetError()))
         return false;
     }
     return true;
 }
 
-void FSTextureSDL::setColorInPalette(int index, fs_eng::FSColor color) {
+void FSTextureSDL::setColorInPalette(int index, FSColor color) {
     SDL_Color newColor {color.r, color.g, color.b, color.a};
     SDL_Palette *pPalette = pSurface_ != nullptr ? SDL_GetSurfacePalette(pSurface_) : pPalette_;
     if (pPalette == nullptr) {
@@ -353,7 +353,7 @@ bool FSTextureSDL::loadTextureFromSurface() {
  * @param color Resulting color
  * @return True if color was found
  */
-bool FSTextureSDL::getColorFromPalette(const int index, fs_eng::FSColor& color) {
+bool FSTextureSDL::getColorFromPalette(const int index, FSColor& color) {
     SDL_Palette *pPalette = pSurface_ != nullptr ? SDL_GetSurfacePalette(pSurface_) : pPalette_;
     if (pPalette == nullptr || index < 0 || index >= pPalette->ncolors) {
         return false;
@@ -372,7 +372,7 @@ bool FSTextureSDL::getColorFromPalette(const int index, fs_eng::FSColor& color) 
  * Set the color factor for color modulation
  * @param color The color factor
  */
-void FSTextureSDL::setColorModulation( fs_eng::FSColor color ) {
+void FSTextureSDL::setColorModulation( FSColor color ) {
     //Modulate texture
     SDL_SetTextureColorMod( pTexture_, color.r, color.g, color.b );
 }

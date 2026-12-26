@@ -46,7 +46,7 @@ public:
 protected:
     void initWorldCoords();
 
-    bool handleUnMappedKey(const fs_eng::FS_Key key) override;
+    bool handleUnMappedKey(fs_eng::FS_Key key) override;
 
     void handleMouseMotion(Point2D point, uint32_t state) override;
     bool handleMouseDown(Point2D point, int button) override;
@@ -70,7 +70,7 @@ protected:
 
     void getPedTypeAsString(fs_knl::PedInstance::PedType type, std::string &destStr );
 
-protected:
+
     fs_knl::Mission *mission_;
     Point2D scroll_;
     /*! This renderer is in charge of drawing the map.*/

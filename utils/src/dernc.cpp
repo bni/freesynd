@@ -51,7 +51,7 @@ namespace RNC_INTERNAL {
             temp = i;
 
             for (int j = 0; j < 8; ++j)
-                temp = (temp & 1 ? (temp >> 1) ^ 0xA001 : temp >> 1);
+                temp = temp & 1 ? (temp >> 1) ^ 0xA001 : temp >> 1;
 
             crc_table[i] = temp;
         } is_crc_setup = true;
@@ -85,7 +85,7 @@ namespace RNC_INTERNAL {
         if (bit_stream.bit_count < 16) {
             packed_data += 2;
             bit_stream.bit_buffer |=
-                (((uint32_t) fs_utl::READ_LE_UINT16(packed_data)) << bit_stream.bit_count);
+                (uint32_t) fs_utl::READ_LE_UINT16(packed_data) << bit_stream.bit_count;
             bit_stream.bit_count += 16;
         }
     }
@@ -98,7 +98,7 @@ namespace RNC_INTERNAL {
             packed_data += 2;
             if (packed_data < packed_data_end) {
                 bit_stream.bit_buffer |=
-                    ((uint32_t)(*packed_data) << bit_stream.bit_count);
+                    (uint32_t)*packed_data << bit_stream.bit_count;
                 bit_stream.bit_count += 16;
             }
         }
@@ -164,7 +164,7 @@ namespace RNC_INTERNAL {
 
         if (i == huffman_table.node_count)
             return -1;
-        if ((packed_data + 2) < packed_data_end)
+        if (packed_data + 2 < packed_data_end)
             bitAdvance(bit_stream, huffman_table.table[i].code_length,
                    packed_data);
         else
@@ -175,7 +175,7 @@ namespace RNC_INTERNAL {
 
         if (result >= 2) {
             result = 1 << (result - 1);
-            if ((packed_data + 2) < packed_data_end)
+            if (packed_data + 2 < packed_data_end)
                 result |= bitRead(bit_stream, result - 1,
                         huffman_table.table[i].value - 1, packed_data);
             else
@@ -198,7 +198,7 @@ namespace RNC_INTERNAL {
         bit_stream.bit_buffer &= (1u << bit_stream.bit_count) - 1;
         // Replace with the data at the current input position
         bit_stream.bit_buffer |=
-            (((uint32_t) fs_utl::READ_LE_UINT16(packed_data)) << bit_stream.bit_count);
+            (uint32_t) fs_utl::READ_LE_UINT16(packed_data) << bit_stream.bit_count;
         bit_stream.bit_count += 16;
     }
 
@@ -208,7 +208,7 @@ namespace RNC_INTERNAL {
         bit_stream.bit_buffer &= (1u << bit_stream.bit_count) - 1;
         // Replace with the data at the current input position
         bit_stream.bit_buffer |=
-            ((uint32_t)(*packed_data) << bit_stream.bit_count);
+            (uint32_t)*packed_data << bit_stream.bit_count;
         bit_stream.bit_count += 16;
     }
 
@@ -241,7 +241,7 @@ const char * rnc::errorString(RncRetCode retCode) {
 
     int error_code = -retCode;
     return errors[error_code <
-                  0 ? 0 : (error_code > maxError ? maxError : error_code)];
+                  0 ? 0 : error_code > maxError ? maxError : error_code];
 }
 
 rnc::RncRetCode rnc::unpackedLength(const uint8_t *packed_data, size_t &length) {
@@ -324,7 +324,7 @@ rnc::RncRetCode rnc::unpack(uint8_t *packed_data, uint8_t *unpacked_data, size_t
             if (length) {
                 while (length--)
                     *output++ = *input++;
-                if ((input + 1) < input_end)
+                if (input + 1 < input_end)
                     bitReadFix(bit_stream, input);
                 else
                     bitReadFix8(bit_stream, input);

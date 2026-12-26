@@ -51,5 +51,5 @@ MainMenu::MainMenu(MenuManager * m):Menu(m, fs_edit_menus::kMenuIdMain, fs_edit_
 void MainMenu::handleAction(const ActionDesc &action)
 {
     if (action.id == quitButId_)
-        menu_manager_->gotoMenu(Menu::kMenuIdLogout);
+        menu_manager_->gotoMenu(kMenuIdLogout);
 }

@@ -39,13 +39,13 @@ namespace fs_eng {
 
 //! This defines the list of events for the transition show animation
 const FrameEvent transition_show_event[] = {
-    {-1, kNoSound, 0x0, NULL }
+    {-1, kNoSound, 0x0, nullptr }
 };
 
 //! This defines the list of events for the transition leave animation
 const FrameEvent transition_leave_event[] = {
-    { 1, MENU_CHANGE,   0x1, NULL },
-    {-1, kNoSound, 0x0, NULL }
+    { 1, MENU_CHANGE,   0x1, nullptr },
+    {-1, kNoSound, 0x0, nullptr }
 };
 
 //! Minimum time (ms) the mouse button must be held before a move counts as a drag.
@@ -124,7 +124,7 @@ MenuManager::MenuManager(MenuFactory *pFactory)
     pFactory_->setMenuManager(this);
     drop_events_ = false;
 
-    current_ = NULL;
+    current_ = nullptr;
     nextMenuId_ = -1;
 
     since_mouse_down_ = 0;
@@ -158,7 +158,7 @@ void MenuManager::initialize(bool loadIntroFont) {
     fonts_.loadFonts(&menuSprites_, menuPalette_, loadIntroFont);
 
     pBackgroundTexture_ = g_System.createTexture();
-    pBackgroundTexture_->createRenderTargetTexture(fs_eng::kScreenWidth, fs_eng::kScreenHeight);
+    pBackgroundTexture_->createRenderTargetTexture(kScreenWidth, kScreenHeight);
 }
 
 /*!
@@ -177,12 +177,12 @@ void MenuManager::destroy() {
     if (current_) {
         if (menus_.find(current_->getId()) == menus_.end()) {
             delete current_;
-            current_ = NULL;
+            current_ = nullptr;
         }
     }
 
-    for (std::map<int, Menu*>::iterator it = menus_.begin();
-        it != menus_.end(); it++)
+    for (auto it = menus_.begin();
+        it != menus_.end(); ++it)
         delete it->second;
 }
 
@@ -201,7 +201,7 @@ void MenuManager::loadMenuPalette() {
         throw InitializationFailedException("Could not read mselect.pal");
     }
 
-    for (size_t i = 0; i < fs_eng::kPaletteMaxColor; ++i) {
+    for (size_t i = 0; i < kPaletteMaxColor; ++i) {
         uint8_t r = paletteData[i * 3 + 0];
         uint8_t g = paletteData[i * 3 + 1];
         uint8_t b = paletteData[i * 3 + 2];
@@ -219,13 +219,13 @@ void MenuManager::loadMenuPalette() {
 #endif
     }
 
-    getColorFromMenuPalette(fs_eng::kMenuPaletteColorDarkGreen, kMenuColorDarkGreen);
-    getColorFromMenuPalette(fs_eng::kMenuPaletteColorLightGreen, kMenuColorLightGreen);
-    getColorFromMenuPalette(fs_eng::kMenuPaletteColorWhite, kMenuColorWhite);
-    getColorFromMenuPalette(fs_eng::kMenuPaletteColorGrey, kMenuColorGrey);
-    getColorFromMenuPalette(fs_eng::kMenuPaletteColorWhiteBlue, kMenuColorWhiteBlue);
+    getColorFromMenuPalette(kMenuPaletteColorDarkGreen, kMenuColorDarkGreen);
+    getColorFromMenuPalette(kMenuPaletteColorLightGreen, kMenuColorLightGreen);
+    getColorFromMenuPalette(kMenuPaletteColorWhite, kMenuColorWhite);
+    getColorFromMenuPalette(kMenuPaletteColorGrey, kMenuColorGrey);
+    getColorFromMenuPalette(kMenuPaletteColorWhiteBlue, kMenuColorWhiteBlue);
     getColorFromMenuPalette(0, kMenuColorBlack);
-    getColorFromMenuPalette(fs_eng::kMenuPaletteColorYellow, kMenuColorYellow);
+    getColorFromMenuPalette(kMenuPaletteColorYellow, kMenuColorYellow);
 }
 
 /*!
@@ -233,9 +233,9 @@ void MenuManager::loadMenuPalette() {
  * @param colorIndex 
  * @param color 
  */
-void MenuManager::getColorFromMenuPalette(const int colorIndex, fs_eng::FSColor &color) {
-    if (colorIndex < fs_eng::kPaletteMaxColor) {
-        fs_eng::FSColor tmp = menuPalette_[colorIndex];
+void MenuManager::getColorFromMenuPalette(const int colorIndex, FSColor &color) {
+    if (colorIndex < kPaletteMaxColor) {
+        FSColor tmp = menuPalette_[colorIndex];
         color.r = tmp.r;
         color.g = tmp.g;
         color.b = tmp.b;
@@ -360,7 +360,7 @@ void MenuManager::showNextMenu() {
  */
 void MenuManager::leaveCurrentMenu() {
     if (current_) {
-        bool currentIsNotTransitionFli = (current_->getId() != Menu::kMenuIdFliTransition);
+        bool currentIsNotTransitionFli = current_->getId() != Menu::kMenuIdFliTransition;
         int currentId = current_->getId();
         // hide cursor to display transition
         g_System.hideCursor();
@@ -426,7 +426,7 @@ void MenuManager::copyFromBackground(Point2D pos, int width, int height) {
 void MenuManager::renderMenu() {
     if (current_) {
         if (current_->doNeedBackground()) {
-           pBackgroundTexture_->renderFullTextureStrech(fs_eng::kScreenWidth, fs_eng::kScreenHeight);
+           pBackgroundTexture_->renderFullTextureStrech(kScreenWidth, kScreenHeight);
         }
         current_->render();
     }

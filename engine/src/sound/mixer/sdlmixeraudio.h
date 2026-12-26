@@ -100,7 +100,7 @@ private:
     //! Applies the sample volume and the master volume to the given channel
     void applyChannelGain(int channel);
 
-private:
+
     /*! True if the audio system has been initialized with success.*/
     bool initialized_;
     /*! The SDL3_mixer mixer, which plays on the default audio device.*/

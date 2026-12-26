@@ -38,9 +38,9 @@ const uint64_t Log::k_FLG_GAME = 0x00000020;
 const uint64_t Log::k_FLG_SND  = 0x00000040;
 
 // the log file
-FILE *Log::logfile_ = NULL;
+FILE *Log::logfile_ = nullptr;
 // Current mask
-uint64_t Log::logMask_ = Log::k_FLG_ALL;
+uint64_t Log::logMask_ = k_FLG_ALL;
 
 /*!
  * Returns a string representing the given type of category.
@@ -123,7 +123,7 @@ bool Log::initialize(std::string mask, const char *filename) {
     // try to open the log file only if logging has been enabled
     if (logMask_ != k_FLG_NONE) {
         logfile_ = fopen(filename, "w");
-        if (logfile_ == NULL) {
+        if (logfile_ == nullptr) {
             std::cerr << "Failed to open log file" << std::endl;
             return false;
         }
@@ -135,7 +135,7 @@ bool Log::initialize(std::string mask, const char *filename) {
     }
 
     return true;
-};
+}
 
 /*!
  * Checks if logging is enabled for type. The type is &ed against
@@ -145,8 +145,8 @@ bool Log::initialize(std::string mask, const char *filename) {
  */
 int Log::canLog(uint64_t type) {
     // Test if the logfile is opened first
-    return logfile_ && (type & logMask_);
-};
+    return logfile_ && type & logMask_;
+}
 
 /*!
  * Writes the formated message in the logfile.
@@ -165,7 +165,7 @@ void Log::logMessage(const char * format, ...) {
 
         fflush(logfile_);
     }
-};
+}
 
 /*!
  * Each line in the log file starts with a header that specifies
@@ -180,7 +180,7 @@ void Log::logHeader(uint64_t type, const char * comp, const char * method, const
         fprintf(logfile_, "[%s] [%s] [%s] [%s]: ", level, typeToStr(type), comp, method);
         fflush(logfile_);
     }
-};
+}
 
 /*!
  * Closes the logger.
@@ -190,9 +190,9 @@ void Log::close() {
         fprintf(logfile_, "---- End of logging. ----\n");
         fflush(logfile_);
         fclose(logfile_);
-        logfile_ = NULL;
+        logfile_ = nullptr;
     }
-};
+}
 
 namespace fs_utl {
 

@@ -253,7 +253,7 @@ void MissionEditorMenu::handleClickOnMap(Point2D point, [[maybe_unused]] int but
         selectCurrentTile(mapPt);
     }
 
-    return;
+
 }
 
 /*!
@@ -377,7 +377,7 @@ void MissionEditorMenu::updateCursorFromTarget(Point2D point) {
             if (p->isAlive() && p->isDrawable()) {
                 Point2D topLeftPt = { 10,
                     (1 + p->tileZ()) * fs_eng::Tile::kTileHeight/3 - 
-                    (p->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+                    p->offZ() * fs_eng::Tile::kTileHeight/3 / 128};
             
                 if (mapRenderer_.isMouseHovering(point, *p, topLeftPt, {21, 34})) {
                     // mouse pointer is on the object, so it's the new target
@@ -409,7 +409,7 @@ void MissionEditorMenu::updateCursorFromTarget(Point2D point) {
 
                 if (w->isDrawable()) {
                     Point2D topLeftPt = { 10, -4 + w->tileZ() * fs_eng::Tile::kTileHeight/3
-                        + (w->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+                        + w->offZ() * fs_eng::Tile::kTileHeight/3 / 128};
             
                     if (mapRenderer_.isMouseHovering(point, *w, topLeftPt, {20, 15})) {
                         // mouse pointer is on the object, so it's the new target
@@ -426,7 +426,7 @@ void MissionEditorMenu::updateCursorFromTarget(Point2D point) {
 
                 if (s->isDrawable()) {
                     Point2D topLeftPt = { 10, -4 + s->tileZ() * fs_eng::Tile::kTileHeight/3
-                        + (s->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+                        + s->offZ() * fs_eng::Tile::kTileHeight/3 / 128};
             
                     if (mapRenderer_.isMouseHovering(point, *s, topLeftPt, {20, 15})) {
                         // mouse pointer is on the object, so it's the new target
@@ -486,7 +486,7 @@ void MissionEditorMenu::drawWeaponsInventory() {
         
         for (uint8_t j = 0; j < 2; j++) {
             for (uint8_t i = 0; i < 4; i++) {
-                fs_knl::WeaponInstance *wi = NULL;
+                fs_knl::WeaponInstance *wi = nullptr;
                 int s = 1601;
                 // NOTE: weapon selectors can be drawn by drawFrame instead
                 // of using current draw(), animations are folowing:

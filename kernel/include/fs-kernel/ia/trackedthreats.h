@@ -175,7 +175,7 @@ private:
     Priority priorityOf(PedInstance *pPed, PedInstance *pObserver,
             const std::vector<PedInstance *> &teammatesAggressorsInDetection) const;
 
-private:
+
     //! Time elapsed since the last scan, in milliseconds
     uint32_t timeSinceScan_;
     //! The tracked threats, nearest first at the last scan

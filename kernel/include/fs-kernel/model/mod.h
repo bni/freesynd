@@ -73,6 +73,6 @@ protected:
     int cost_, icon_, icon_f_;
 };
 
-};
+}
 
 #endif

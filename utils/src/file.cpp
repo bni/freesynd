@@ -68,7 +68,7 @@ namespace fs_utl {
 #ifdef _WIN32
 static std::string exeFolder() {
     char buf[1024];
-    GetModuleFileName(NULL, buf, 1024);
+    GetModuleFileName(nullptr, buf, 1024);
     std::string tmp(buf);
     size_t pos = tmp.find_last_of('\\');
     if (pos != std::string::npos) tmp.erase(pos + 1);
@@ -86,7 +86,7 @@ static std::string exeFolder() {
 static bool getResourcePath(fs::path& resourcePath) {
     // let's check to see if we're inside an application bundle first.
     CFBundleRef main = CFBundleGetMainBundle();
-    CFStringRef appid = NULL;
+    CFStringRef appid = nullptr;
     if (main) appid = CFBundleGetIdentifier(main);
     if (!appid) return false;
 
@@ -304,12 +304,12 @@ static bool getResourcePath(fs::path& resourcePath) {
         if (uppercase) {
             std::transform(second_part.begin(), second_part.end(), second_part.begin(),
                         [](unsigned char c){
-                            return (std::toupper(c)); }
+                            return std::toupper(c); }
                     );
         } else {
             std::transform(second_part.begin(), second_part.end(), second_part.begin(),
                         [](unsigned char c){
-                            return (std::tolower(c)); }
+                            return std::tolower(c); }
                     );
         }
 
@@ -349,14 +349,14 @@ static bool getResourcePath(fs::path& resourcePath) {
             long size = ftell(fp);
             if (size >= 0) {
                 filesize = static_cast<size_t>(size);
-                uint8_t *mem = new uint8_t[filesize + 1];
+                auto mem = new uint8_t[filesize + 1];
                 mem[filesize] = '\0';
                 fseek(fp, 0, SEEK_SET);
                 size_t  n = fread(mem, 1, filesize, fp);
                 if (n == 0) {
                     Error::setError(Log::k_FLG_IO, "File", "loadFileToMem", "File '{}' in path {} is empty", filename, dataPath_.string());
                     delete[] mem;
-                    mem = NULL;
+                    mem = nullptr;
                 }
                 fclose(fp);
                 return mem;
@@ -371,7 +371,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         }
 
         filesize = 0;
-        return NULL;
+        return nullptr;
     }
 
     FILE *File::openOriginalFile(const std::string& filename) {
@@ -461,7 +461,7 @@ static bool getResourcePath(fs::path& resourcePath) {
                     Error::setError(Log::k_FLG_IO, "File", "loadFile", "Read length is zero for file '{}'", filename);
                 }
 
-                uint8_t *buffer = new uint8_t[filesize + 1];
+                auto buffer = new uint8_t[filesize + 1];
                 buffer[filesize] = '\0';
                 size_t realSize = 0;
 
@@ -500,7 +500,7 @@ static bool getResourcePath(fs::path& resourcePath) {
             size_t index;
             iss >> index;
             if (index < 10) {
-                fs_utl::PortableFile infile;
+                PortableFile infile;
                 infile.open_to_read(filename.string().c_str());
 
                 if (infile) {
@@ -508,7 +508,7 @@ static bool getResourcePath(fs::path& resourcePath) {
                     // Read version first
                     unsigned char vMaj = infile.read8();
                     unsigned char vMin = infile.read8();
-                    fs_utl::FormatVersion v(vMaj, vMin);
+                    FormatVersion v(vMaj, vMin);
                     // Read slot name
                     if (v == 0x0100) {
                         files[index] = infile.read_string(25, true);
@@ -663,7 +663,7 @@ static bool getResourcePath(fs::path& resourcePath) {
 
         for (const CrcListInfo &info : kOriginalDataCrcLists) {
             std::vector<CrcEntry> entries;
-            std::string crcflname = File::getRevoltDataFullPath(std::string("ref/") + info.file);
+            std::string crcflname = getRevoltDataFullPath(std::string("ref/") + info.file);
             if (!readCrcList(crcflname, entries) || entries.empty()) {
                 continue;
             }
@@ -679,7 +679,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         // Custom original data may ship its own checksum list.
         {
             std::vector<CrcEntry> entries;
-            if (readCrcList(File::getRevoltDataFullPath("ref/original_data.crc"), entries) && !entries.empty()) {
+            if (readCrcList(getRevoltDataFullPath("ref/original_data.crc"), entries) && !entries.empty()) {
                 Candidate candidate;
                 candidate.version = OriginalDataVersion::k_Unknown;
                 candidate.label = "Custom data (original_data.crc)";
@@ -723,4 +723,4 @@ static bool getResourcePath(fs::path& resourcePath) {
         return false;
     }
 
-};
+}

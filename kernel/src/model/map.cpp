@@ -92,7 +92,7 @@ void Map::setScrollLimits(Point2D minScrollTile, Point2D  maxScrollTile) {
  * @brief 
  * @param point 
  */
-void Map::clipToScrollLimits(fs_knl::TilePoint &point) {
+void Map::clipToScrollLimits(TilePoint &point) {
     if (point.tx < minScrollTile_.x)
         point.tx = minScrollTile_.x;
     else if (point.tx > maxScrollTile_.x) {
@@ -203,7 +203,7 @@ void Map::tileToScreenPoint(const TilePoint &tPt, Point2D *pScp) {
     float fx = static_cast<float> (tPt.tx) + tPt.ox / scalexPx;
     float fy = tPt.ty + tPt.oy / scalexPy;
 
-    pScp->x = (int) ((maxTx_ * fs_eng::Tile::kTileWidth / 2) + (fx - fy) * fs_eng::Tile::kTileWidth / 2
+    pScp->x = (int) (maxTx_ * fs_eng::Tile::kTileWidth / 2 + (fx - fy) * fs_eng::Tile::kTileWidth / 2
                   + fs_eng::Tile::kTileWidth / 2);
 
     pScp->y = (int) ((maxTz_ + 1) * fs_eng::Tile::kTileHeight / 3 + (fx + fy) * fs_eng::Tile::kTileHeight / 3);
@@ -442,7 +442,7 @@ uint8_t Map::getPossibleConnexionsForRoadTile(const TilePoint &tilePt) {
         }
     }
 
-    if (fs_utl::isBitsOnWithMask(fromConnexions, Map::kConnexionMaskExitWest)) {
+    if (fs_utl::isBitsOnWithMask(fromConnexions, kConnexionMaskExitWest)) {
         uint8_t toConnexions = getTileAt(tilePt.tx - 1, tilePt.ty, tilePt.tz)->getEdgeConnexionsForRoadTile();
         if (fs_utl::isBitsOnWithMask(toConnexions, kConnexionMaskEntryEast)) {
             possibleConnexions |= kConnexionMaskExitWest;
@@ -528,8 +528,8 @@ bool MiniMap::init(Map *p_map) {
     mmax_x_ = p_map->maxTx();
     mmax_y_ = p_map->maxTy();
 
-    a_minimap_ = (uint8_t *)( malloc(mmax_x_ * mmax_y_) );
-    if(a_minimap_ == NULL) {
+    a_minimap_ = (uint8_t *) malloc(mmax_x_ * mmax_y_) ;
+    if(a_minimap_ == nullptr) {
         FSERR(Log::k_FLG_MEM, "MiniMap", "MiniMap", ("memory allocation failed"));
         return false;
     }
@@ -554,7 +554,7 @@ uint8_t MiniMap::getColourAt(int x, int y) {
     if (x < 0 || y < 0 || x >= mmax_x_ || y >= mmax_y_)
         return 0;
 
-    if (a_minimap_ != 0)
+    if (a_minimap_ != nullptr)
         return a_minimap_[x + y * mmax_x_];
     return 0;
 }
@@ -565,7 +565,7 @@ void MiniMap::setTarget(MapObject *pTarget) {
 }
 //! Clear the target source
 void MiniMap::clearTarget() {
-    p_target_ = NULL;
+    p_target_ = nullptr;
 }
 
 }

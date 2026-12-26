@@ -57,7 +57,7 @@ public:
         nxtobjindx = 0;
     }
 
-    virtual ~ObjectiveDesc() {};
+    virtual ~ObjectiveDesc() = default;
 
     union {
         // index within vector of data
@@ -157,7 +157,7 @@ public:
 protected:
     void doEvaluate(Mission *pMission) override;
 
-protected:
+
     /*! The type of peds to eliminate.*/
     PedInstance::PedType pedType_;
     /*! The group of the peds to eliminate: persuaded ones have left it.*/
@@ -181,7 +181,7 @@ protected:
      */
     void handleStart();
 
-protected:
+
     MapObject *p_target_;
 };
 

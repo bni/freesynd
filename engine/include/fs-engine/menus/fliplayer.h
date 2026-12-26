@@ -83,7 +83,7 @@ public:
 
     void renderFrame();
 
-    fs_eng::Palette & getPalette() { return colorPalette_; }
+    Palette & getPalette() { return colorPalette_; }
 
 protected:
     bool isValidChunk(uint16_t type);
@@ -105,7 +105,7 @@ private:
     //! this is the content of the frame
     const uint8_t *offscreen_;
     //! The palette for the fli using FSColor
-    fs_eng::Palette colorPalette_;
+    Palette colorPalette_;
     //! Info on the Fli to play
     FliHeader fli_info_;
     //! FSTexture to display a frame

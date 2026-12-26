@@ -106,10 +106,10 @@ public:
 
     virtual void execute(uint32_t elapsed, Mission *pMission);
 
-    virtual void handleBehaviourEvent(BehaviourEventType evtType, void *pCtxt = NULL);
+    virtual void handleBehaviourEvent(BehaviourEventType evtType, void *pCtxt = nullptr);
 protected:
     void destroyComponents();
-protected:
+
     /*! The ped that use this behaviour.*/
     PedInstance *pThisPed_;
     /*! List of behaviour components.*/
@@ -123,14 +123,14 @@ protected:
 class BehaviourComponent {
 public:
     BehaviourComponent() { enabled_ = true; }
-    virtual ~BehaviourComponent() {}
+    virtual ~BehaviourComponent() = default;
 
     bool isEnabled() { return enabled_; }
     void setEnabled(bool val) { enabled_ = val; }
 
     virtual void execute(const Behaviour::BehaviourParam &param) = 0;
 
-    virtual void handleBehaviourEvent([[maybe_unused]] const Behaviour::BehaviourEvent &event){};
+    virtual void handleBehaviourEvent([[maybe_unused]] const Behaviour::BehaviourEvent &event){}
 
 protected:
     bool enabled_;
@@ -169,7 +169,7 @@ private:
     WeaponInstance * findWeaponWithAmmo(Mission *pMission, PedInstance *pPed);
     void changeTargetWeaponInAltActions(WeaponInstance *pWeapon, PedInstance *pPed);
 
-private:
+
     /*!
      * Status of persuaded.
      */
@@ -217,7 +217,7 @@ private:
     PedInstance * findNearbyArmedPed(Mission *pMission, PedInstance *pPed);
     //! Makes the ped runs in the opposite direction from the armed ped
     void  runAway(PedInstance *pPed);
-private:
+
     /*!
      * Status of police behaviour.
      */

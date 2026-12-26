@@ -42,4 +42,4 @@ icon_f_(mod_iconF)
         icon_f_ = icon_;
 }
 
-};
+}

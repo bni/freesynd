@@ -58,20 +58,20 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
     if(gamdata.type == 0x0 ||
         gamdata.location == LevelData::kPeopleLocNotVisible ||
         gamdata.location == LevelData::kPeopleLocAboveWalkSurf)
-        return NULL;
+        return nullptr;
 
     bool isOurAgent = ped_idx < Squad::kMaxSlot;
     if (isOurAgent && !g_agentMgr.isSquadSlotActive(ped_idx)) {
         // Creates agent only if he's active
-        return NULL;
+        return nullptr;
     }if (ped_idx >= 4 && ped_idx < 8) {
         // Ped between index 4 and 7 are not used
         // In original game must be the place where persuaded agents were stored
-        return NULL;
+        return nullptr;
     }
 
     PedInstance::PedType pedType = getTypeFromValue(gamdata.type_ped);
-    PedInstance *newped = new PedInstance(ped_idx, pMap, pedType, isOurAgent, getDefaultSpeed(pedType));
+    auto newped = new PedInstance(ped_idx, pMap, pedType, isOurAgent, getDefaultSpeed(pedType));
     newped->setAnimations(fs_utl::READ_LE_UINT16(gamdata.index_base_anim));
 
     int hp = fs_utl::READ_LE_INT16(gamdata.health);

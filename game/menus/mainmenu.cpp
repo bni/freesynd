@@ -32,7 +32,7 @@
 
 using fs_eng::FontManager;
 
-MainMenu::MainMenu(fs_eng::MenuManager * m):fs_eng::Menu(m, fs_game_menus::kMenuIdMain, fs_game_menus::kMenuIdMain, true)
+MainMenu::MainMenu(fs_eng::MenuManager * m):Menu(m, fs_game_menus::kMenuIdMain, fs_game_menus::kMenuIdMain, true)
 {
     isCachable_ = false;
     cursorOnShow_ = kMenuCursor;
@@ -55,5 +55,5 @@ void MainMenu::handleAction(const ActionDesc &action)
     if (action.id == resetButId_)
         g_gameCtrl.reset();
     if (action.id == quitButId_)
-        menu_manager_->gotoMenu(Menu::kMenuIdLogout);
+        menu_manager_->gotoMenu(kMenuIdLogout);
 }

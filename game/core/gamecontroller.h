@@ -115,7 +115,7 @@ private:
     void cheatEquipFancyWeapons();
     void cheatEquipMiniguns();
 
-private:
+
     /*!
      * Manager of agent.
      */

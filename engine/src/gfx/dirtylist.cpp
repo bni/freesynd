@@ -23,7 +23,7 @@
 
 DirtyList::DirtyList(int screenWidth, int screenHeight) {
     size_ = 0;
-    pHead_ = NULL;
+    pHead_ = nullptr;
     screenWidth_ = screenWidth;
     screenHeight_ = screenHeight;
 }
@@ -34,8 +34,8 @@ DirtyList::~DirtyList() {
 
 DirtyList::Link * DirtyList::createLink(int x, int y, int width, int height) {
     Link *l = new Link();
-    l->pNext = NULL;
-    l->pPrev = NULL;
+    l->pNext = nullptr;
+    l->pPrev = nullptr;
     l->element.x = x;
     l->element.y = y;
     l->element.width = width;
@@ -50,7 +50,7 @@ void DirtyList::addRect(int x, int y, int width, int height) {
         return;
     }
 
-    if (pHead_ == NULL) {
+    if (pHead_ == nullptr) {
         // Create new link
         pHead_ = createLink(x, y, width, height);
     } else {
@@ -58,47 +58,47 @@ void DirtyList::addRect(int x, int y, int width, int height) {
         Link *pCurr = pHead_;
         do {
             if (pCurr->element.x <= x && pCurr->element.y <= y &&
-                (pCurr->element.x + pCurr->element.width) >= (x + width) &&
-                (pCurr->element.y + pCurr->element.height) >= (y + height)) {
+                pCurr->element.x + pCurr->element.width >= x + width &&
+                pCurr->element.y + pCurr->element.height >= y + height) {
                 // Current rect is enclosing new rect so don't add new rect
                 return;
             } else if (pCurr->element.x > x && pCurr->element.y > y &&
-                (pCurr->element.x + pCurr->element.width) < (x + width) &&
-                (pCurr->element.y + pCurr->element.height) < (y + height)) {
+                pCurr->element.x + pCurr->element.width < x + width &&
+                pCurr->element.y + pCurr->element.height < y + height) {
                 // Current rect is enclosed by new rect so remove it from the list
                 Link *pToRemove = pCurr;
-                if (pToRemove->pNext != NULL && pToRemove->pPrev != NULL) {
+                if (pToRemove->pNext != nullptr && pToRemove->pPrev != nullptr) {
                     // Current is between 2 links
                     pToRemove->pPrev->pNext = pToRemove->pNext;
                     pToRemove->pNext->pPrev = pToRemove->pPrev;
                     pCurr = pToRemove->pNext;
-                } else if (pToRemove->pPrev != NULL && pToRemove->pNext == NULL) {
+                } else if (pToRemove->pPrev != nullptr && pToRemove->pNext == nullptr) {
                     // We are on the last element of the list
-                    pToRemove->pPrev->pNext = NULL;
+                    pToRemove->pPrev->pNext = nullptr;
                     pCurr = pToRemove->pPrev;
-                } else if (pToRemove->pPrev == NULL && pToRemove->pNext != NULL) {
+                } else if (pToRemove->pPrev == nullptr && pToRemove->pNext != nullptr) {
                     // There no previous so we're on the head
                     pHead_ = pCurr = pToRemove->pNext;
-                    pHead_->pPrev = NULL;
+                    pHead_->pPrev = nullptr;
                 } else {
-                    pCurr = NULL;
+                    pCurr = nullptr;
                 }
 
                 // Delete current
-                pToRemove->pNext = NULL;
-                pToRemove->pPrev = NULL;
+                pToRemove->pNext = nullptr;
+                pToRemove->pPrev = nullptr;
                 delete pToRemove;
                 size_--;
-            } else if (pCurr->pNext == NULL) {
+            } else if (pCurr->pNext == nullptr) {
                 break;
             } else {
                 pCurr = pCurr->pNext;
             }
 
-        } while(pCurr != NULL);
+        } while(pCurr != nullptr);
 
         Link *l = createLink(x, y, width, height);
-        if (pCurr == NULL) {
+        if (pCurr == nullptr) {
             pHead_ = l;
         } else {
             pCurr->pNext = l;
@@ -116,10 +116,10 @@ DirtyRect * DirtyList::getRectAt(int pos) {
             l = l->pNext;
             i++;
         }
-        return &(l->element);
+        return &l->element;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void DirtyList::flush() {
@@ -129,14 +129,14 @@ void DirtyList::flush() {
         do {
             Link *pNext = pCurr->pNext;
             if (pNext) {
-                pNext->pPrev = NULL;
-                pCurr->pNext = NULL;
+                pNext->pPrev = nullptr;
+                pCurr->pNext = nullptr;
             }
             delete pCurr;
             pCurr = pNext;
-        } while(pCurr != NULL);
+        } while(pCurr != nullptr);
     }
-    pHead_ = NULL;
+    pHead_ = nullptr;
 }
 
 bool DirtyList::intersectsList(int x, int y, int width, int height)
@@ -144,10 +144,10 @@ bool DirtyList::intersectsList(int x, int y, int width, int height)
     if (pHead_) {
         Link * l = pHead_;
         while (l) {
-            if ( !((x > l->element.x + l->element.width) ||
-                    (x + width < l->element.x) ||
-                    (y > l->element.y + l->element.height) ||
-                    (y + height < l->element.y)) ) {
+            if ( !(x > l->element.x + l->element.width ||
+                    x + width < l->element.x ||
+                    y > l->element.y + l->element.height ||
+                    y + height < l->element.y) ) {
                 return true;
             }
 

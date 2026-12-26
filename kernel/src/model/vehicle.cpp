@@ -97,8 +97,8 @@ void Vehicle::addPassenger(PedInstance *pPed) {
  * \param pPed Ped to remove
  */
 void Vehicle::dropPassenger(PedInstance *pPed) {
-    for (std::list<PedInstance *>::iterator it = passengers_.begin();
-        it != passengers_.end(); it++)
+    for (auto it = passengers_.begin();
+        it != passengers_.end(); ++it)
         {
             if ((*it)->id() == pPed->id()) {
                 pPed->leaveVehicle();
@@ -112,8 +112,8 @@ void Vehicle::dropPassenger(PedInstance *pPed) {
  * Returns true if at least one of our agent is inside the vehicle.
  */
 bool Vehicle::containsOurAgents() {
-    for (std::list<PedInstance *>::iterator it = passengers_.begin();
-        it != passengers_.end(); it++)
+    for (auto it = passengers_.begin();
+        it != passengers_.end(); ++it)
     {
         if ((*it)->isOurAgent()) {
             return true;
@@ -145,7 +145,7 @@ void Vehicle::handleAnimationEnded() {
 
 GenericCar::GenericCar(uint16_t anId, uint8_t aType, Map *pMap, int maxSpeed):
     Vehicle(anId, aType, pMap, maxSpeed) {
-    pDriver_ = NULL;
+    pDriver_ = nullptr;
     unblockPath();
 }
 
@@ -206,7 +206,7 @@ bool GenericCar::initMovementToDestination([[maybe_unused]] Mission *pMission, c
         return false;
     }
 
-    if (!(pMap_->isTileWalkableByCar(destPt.tx, destPt.ty, destPt.tz))) {
+    if (!pMap_->isTileWalkableByCar(destPt.tx, destPt.ty, destPt.tz)) {
         LOG(Log::k_FLG_GAME, "GenericCar", "initMovementToDestination", ("Destination point is not walkable by car %d : %d, %d, %d", id(), destPt.tx, destPt.ty, destPt.tz))
         return false;
     }
@@ -296,8 +296,8 @@ bool GenericCar::initMovementToDestination([[maybe_unused]] Mission *pMission, c
 
         // Prepend recovery path (computed if the car started off a drivable tile)
         if (!recoveryPath.empty()) {
-            for (std::vector < TilePoint >::reverse_iterator it = recoveryPath.rbegin();
-                it != recoveryPath.rend(); it++)
+            for (auto it = recoveryPath.rbegin();
+                it != recoveryPath.rend(); ++it)
             {
                 it->tz = pos_.tz;
                 dest_path_.push_front(*it);
@@ -341,8 +341,8 @@ void GenericCar::expandCandidateNeighbours(const TilePoint &p, std::list<TilePoi
 void GenericCar::addIntraTileOffsetsToPath() {
     TilePoint previous = pos_;
 
-    for(std::list < TilePoint >::iterator it = dest_path_.begin();
-        it != dest_path_.end(); it++) {
+    for(auto it = dest_path_.begin();
+        it != dest_path_.end(); ++it) {
         if (it->tx == previous.tx + 1) { // moving from west to east
             it->ox = kLaneOffsetMiddle;
             it->oy = kLaneOffsetLow;
@@ -425,7 +425,7 @@ bool GenericCar::findPathToNearestWalkableTile(TilePoint &startPt, std::vector <
     for (int i = -1; i > -kMaxWalkableSearchRadius; --i) {
         if (pos_.tx + i < 0)
             break;
-        probePoint.tx = (pos_.tx + i);
+        probePoint.tx = pos_.tx + i;
         candidatePath.push_back(probePoint);
         if (pMap_->isTileWalkableByCar(pos_.tx + i, pos_.ty, startPt.tz)) {
             curDist = i * i;
@@ -444,7 +444,7 @@ bool GenericCar::findPathToNearestWalkableTile(TilePoint &startPt, std::vector <
     for (int i = -1; i > -kMaxWalkableSearchRadius; --i) {
         if (pos_.ty + i < 0)
             break;
-        probePoint.ty = (pos_.ty + i);
+        probePoint.ty = pos_.ty + i;
         candidatePath.push_back(probePoint);
         if (pMap_->isTileWalkableByCar(pos_.tx, pos_.ty + i, startPt.tz)) {
             curDist = i * i;
@@ -479,7 +479,7 @@ bool GenericCar::findPathToNearestWalkableTile(TilePoint &startPt, std::vector <
 
     startPt.tx = startTx;
     startPt.ty = startTy;
-    return (bestDist != (int)kInfiniteDistance);
+    return bestDist != (int)kInfiniteDistance;
 }
 
 /*!
@@ -492,16 +492,16 @@ bool GenericCar::isBlocked() {
             clearDestination();
             return true;
         }
-        if (hold_on_.pathBlocker->is(MapObject::kNatureVehicle)) {
+        if (hold_on_.pathBlocker->is(kNatureVehicle)) {
             // For vehicle blockers: check if the blocking car has left the tile
             if (hold_on_.pathBlocker->tileX() == hold_on_.tilex
                 && hold_on_.pathBlocker->tileY() == hold_on_.tiley) {
                 return true;  // still occupying the tile — wait
             }
             unblockPath();  // blocker has moved away — resume
-        } else if (hold_on_.pathBlocker->is(MapObject::kNaturePed)) {
+        } else if (hold_on_.pathBlocker->is(kNaturePed)) {
             // For ped blockers on a crossroad: resume when the ped has left or died
-            PedInstance *pBlockingPed = static_cast<PedInstance *>(hold_on_.pathBlocker);
+            auto pBlockingPed = static_cast<PedInstance *>(hold_on_.pathBlocker);
             if (!pBlockingPed->isAlive()
                     || pBlockingPed->tileX() != hold_on_.tilex
                     || pBlockingPed->tileY() != hold_on_.tiley) {
@@ -546,8 +546,8 @@ bool GenericCar::checkForBlockers(bool checkForCrossings) {
     const std::vector<MapObject*> &occupants =
         pMission->getObjectsAtTile(checkPt);
     for (MapObject *obj : occupants) {
-        if (obj != this && obj->is(MapObject::kNatureVehicle)) {
-            Vehicle *pBlocker = static_cast<Vehicle *>(obj);
+        if (obj != this && obj->is(kNatureVehicle)) {
+            auto pBlocker = static_cast<Vehicle *>(obj);
             if (pBlocker->isBlockedBy(this)) { 
                 // trying to prevent interblocking of two cars
                 // by no blocking the second one
@@ -564,8 +564,8 @@ bool GenericCar::checkForBlockers(bool checkForCrossings) {
         fs_eng::Tile *pTile = pMap_->getTileAt(checkPt.tx, checkPt.ty, checkPt.tz - 1);
         if (pTile->isPedCrossing()) {
             for (MapObject *obj : occupants) {
-                if (obj->is(MapObject::kNaturePed)) {
-                    PedInstance *pPed = static_cast<PedInstance *>(obj);
+                if (obj->is(kNaturePed)) {
+                    auto pPed = static_cast<PedInstance *>(obj);
                     if (pPed->isAlive()) {
                         blockPathWith(pPed, false,
                                       checkPt.tx, checkPt.ty, checkPt.tz);
@@ -615,25 +615,25 @@ bool GenericCar::doMove(uint32_t elapsed) {
             int dx = 0, dy = 0;
             double d = sqrt((double)(diffx * diffx + diffy * diffy));
             // This is the time for all the remaining distance to the node
-            double avail_time_use = (d / (double)speed()) * 1000.0;
+            double avail_time_use = d / (double)speed() * 1000.0;
             // correcting time available regarding the time we have
             if (avail_time_use > used_time)
                 avail_time_use = used_time;
 
             // computes distance travelled by vehicle in the available time
             if (abs(diffx) > 0)
-                dx = (int)((diffx * (speed() * avail_time_use) / d) / 1000);
+                dx = (int)(diffx * (speed() * avail_time_use) / d / 1000);
             if (abs(diffy) > 0)
-                dy = (int)((diffy * (speed() * avail_time_use) / d) / 1000);
+                dy = (int)(diffy * (speed() * avail_time_use) / d / 1000);
 
             // Updates the available time
             if (dx || dy) {
                 int prv_time = used_time;
                 if (dx) {
-                    used_time -= (int)(((double) dx * 1000.0 * d)
+                    used_time -= (int)((double) dx * 1000.0 * d
                         / (double)(diffx * speed()));
                 } else if (dy) {
-                    used_time -= (int)(((double) dy * 1000.0 * d)
+                    used_time -= (int)((double) dy * 1000.0 * d
                         / (double)(diffy * speed()));
                 } else {
                     used_time = 0;
@@ -712,20 +712,20 @@ void GenericCar::handleHit(DamageToInflict &d) {
             default:
                 break;
         }
-        pDriver_ = NULL;
-        while (passengers_.size() != 0)
+        pDriver_ = nullptr;
+        while (!passengers_.empty())
         {
-            PedInstance *p = *(passengers_.begin());
+            PedInstance *p = *passengers_.begin();
             dropPassenger(p);
         }
 
         Explosion::createExplosion(g_missionCtrl.mission(), this, 512.0);
-    } else if (pDriver_ != NULL && !pDriver_->isOurAgent()) {
+    } else if (pDriver_ != nullptr && !pDriver_->isOurAgent()) {
         // in case the car is drived by someone else than our agents
         // and one of our agent shot the car then
         // the driver is ejected from the car
         // Usually he is alone in the car so don't bother with any passengers
-        PedInstance *pShooter = dynamic_cast<PedInstance *>(d.d_owner);
+        auto pShooter = dynamic_cast<PedInstance *>(d.d_owner);
         if (pShooter && pShooter->isOurAgent()) {
             PedInstance *pPed = pDriver_;
             dropPassenger(pPed);
@@ -744,7 +744,7 @@ void GenericCar::handleHit(DamageToInflict &d) {
  */
 void GenericCar::addPassenger(PedInstance *p) {
     Vehicle::addPassenger(p);
-    if (pDriver_ == NULL && !p->isPersuaded()) {
+    if (pDriver_ == nullptr && !p->isPersuaded()) {
         // Ped becomes the driver
         pDriver_ = p;
     }
@@ -757,12 +757,12 @@ void GenericCar::addPassenger(PedInstance *p) {
 void GenericCar::dropPassenger(PedInstance *pPed) {
     Vehicle::dropPassenger(pPed);
     if (pDriver_ == pPed) {
-        pDriver_ = NULL;
+        pDriver_ = nullptr;
         clearDestination();
 
         // find another driver in the remaining passengers
-        for (std::list<PedInstance *>::iterator it = passengers_.begin();
-            it != passengers_.end(); it++) {
+        for (auto it = passengers_.begin();
+            it != passengers_.end(); ++it) {
             // take the first non persuaded
             if (!(*it)->isPersuaded()) {
                 pDriver_ = *it;
@@ -782,8 +782,8 @@ void GenericCar::dropPassenger(PedInstance *pPed) {
  *
  */
 void GenericCar::setDriver(PedInstance *pPed, bool forceDriver) {
-    if (pPed != NULL) {
-        if (pDriver_ == NULL || forceDriver) {
+    if (pPed != nullptr) {
+        if (pDriver_ == nullptr || forceDriver) {
             pDriver_ = pPed;
         }
 

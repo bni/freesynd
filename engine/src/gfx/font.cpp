@@ -63,23 +63,23 @@ FontRange::FontRange(const std::string& valid_chars)
         it = section.find('-');
         if (it == std::string::npos) {
             // single value.
-            char *endptr = NULL;
-            unsigned char value = (uint8_t)strtol(section.c_str(), &endptr, 0);
-            if (endptr == NULL || *endptr != '\0') {
+            char *endptr = nullptr;
+            auto value = (uint8_t)strtol(section.c_str(), &endptr, 0);
+            if (endptr == nullptr || *endptr != '\0') {
                 fprintf(stderr, "Invalid font range specified: %s\n", valid_chars.c_str());
                 return;
             }
             char_present_[value / 32] |= 1 << (value % 32);
         } else {
             // range of values.
-            char *endptr = NULL;
-            unsigned char start = (uint8_t)strtol(section.c_str(), &endptr, 0);
-            if (endptr == NULL || *endptr != '-') {
+            char *endptr = nullptr;
+            auto start = (uint8_t)strtol(section.c_str(), &endptr, 0);
+            if (endptr == nullptr || *endptr != '-') {
                 fprintf(stderr, "Invalid font range specified: %s\n", valid_chars.c_str());
                 return;
             }
-            unsigned char end = (uint8_t)strtol(section.c_str() + it + 1, &endptr, 0);
-            if (endptr == NULL || *endptr != '\0') {
+            auto end = (uint8_t)strtol(section.c_str() + it + 1, &endptr, 0);
+            if (endptr == nullptr || *endptr != '\0') {
                 fprintf(stderr, "Invalid font range specified: %s\n", valid_chars.c_str());
                 return;
             }
@@ -113,7 +113,7 @@ Font::Font(SpriteManager *sprites, int offset, char base, const std::string& val
  * @param newPalette The new palette to set
  * @return 
  */
-bool Font::setPalette(const fs_eng::Palette &newPalette) {
+bool Font::setPalette(const Palette &newPalette) {
     return sprites_->setPalette(newPalette);
 }
 
@@ -192,7 +192,7 @@ void Font::drawText(int x, int y, const std::string& text, bool x2) {
                 x += sprite->width() * sc - sc;
             }
         } catch (const utf8::invalid_utf8& exc) {
-            continue;
+
         }
     } //end of while
 }
@@ -217,7 +217,7 @@ int Font::textWidth(const std::string& text, bool x2) {
                 x += s->width() * sc - sc;
             }
         } catch (const utf8::invalid_utf8& exc) {
-            continue;
+
         }
     } //end of while
 
@@ -322,7 +322,7 @@ void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted,
                 } else if (codePoint == '.' || codePoint == ',' || codePoint == '-' || codePoint == '_')
                     y_offset = defaultHeight_ *sc - sprite->height() * sc;
                 else if (codePoint == '/') {
-                    y_offset = (defaultHeight_ *sc)/2 - (sprite->height() * sc) / 2;
+                    y_offset = defaultHeight_ *sc/2 - sprite->height() * sc / 2;
                 }
 
                 //sprite->draw(x, y + y_offset, 0, false, x2);
@@ -331,7 +331,7 @@ void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted,
                 x += sprite->width() * sc - sc;
             }
         } catch (const utf8::invalid_utf8& exc) {
-            continue;
+
         }
     } //end of while
 }
@@ -353,7 +353,7 @@ GameFont::GameFont(SpriteManager *sprites, int offset, char base,
  * \param text The text to draw. It must be in UTF-8.
  * \param toColor The color used to draw the text.
  */
-void GameFont::drawText(int x, int y, const std::string& text, fs_eng::FSColor toColor) {
+void GameFont::drawText(int x, int y, const std::string& text, FSColor toColor) {
     int sc = 1;
     int ox = x;
     uint8_t fromColor = 252;
@@ -387,7 +387,7 @@ void GameFont::drawText(int x, int y, const std::string& text, fs_eng::FSColor t
                 } else if (codePoint == '.' || codePoint == ',' || codePoint == '-') {
                     y_offset = defaultHeight_ *sc - sprite->height() * sc;
                 } else if (codePoint == '/') {
-                    y_offset = (defaultHeight_ *sc)/2 - (sprite->height() * sc) / 2;
+                    y_offset = defaultHeight_ *sc/2 - sprite->height() * sc / 2;
                 }
 
                 sprites_->setColorModulation(toColor);
@@ -396,7 +396,7 @@ void GameFont::drawText(int x, int y, const std::string& text, fs_eng::FSColor t
                 x += sprite->width() * sc - sc;
             }
         } catch (const utf8::invalid_utf8& exc) {
-            continue;
+
         }
     } //end of while
 }

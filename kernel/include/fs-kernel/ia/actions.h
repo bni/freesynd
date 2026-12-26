@@ -122,7 +122,7 @@ public:
     //! Constructor for the class
     Action(ActionType type);
     //! Destructor of the class
-    virtual ~Action() { }
+    virtual ~Action() = default;
 
     //! Entry point to execute the action
     virtual bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) = 0;
@@ -188,7 +188,7 @@ public:
     MovementAction(ActionType type, bool isExclusive = false, bool canExecVehicle = false,
             bool blocking = false);
     //! Destructor of the class
-    virtual ~MovementAction() { pNext_ = NULL; }
+    virtual ~MovementAction() { pNext_ = nullptr; }
 
     //! Entry point to execute the action
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
@@ -223,7 +223,7 @@ public:
     //! Set given action as the next of this action
     void link(MovementAction *pNext) {
         pNext_ = pNext;
-        if (pNext != NULL) {
+        if (pNext != nullptr) {
             pNext->setPrevious(this);
         }
     }
@@ -239,7 +239,7 @@ protected:
     virtual void doStart([[maybe_unused]] Mission *pMission, [[maybe_unused]] PedInstance *pPed) {}
     //! Sublasses must implement this method to realize this action
     virtual bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) = 0;
-protected:
+
     /*! When this flag is set, the ped cannot shoot.*/
     bool isExclusive_;
     /*! This flag tells that the action can be executed when ped is in a vehicule.*/
@@ -277,7 +277,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! Where to walk to.*/
     TilePoint destLocT_;
 };
@@ -303,7 +303,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! Where to walk to.*/
     WorldPoint destLocW_;
     /*! Structure to hold information while walking.*/
@@ -462,7 +462,7 @@ public:
     TriggerAction(int32_t range, const WorldPoint &loc);
 protected:
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! Center of trigger zone.*/
     WorldPoint centerLoc_;
     /*! The range of trigger zone.*/
@@ -542,7 +542,7 @@ protected:
 
     //! Update the target's last position
     void updateLastTargetPos();
-protected:
+
     /*! This constant defines the closest distance a ped can
      * approach a target when following.*/
     static const int kFollowDistance;
@@ -569,7 +569,7 @@ protected:
 
     void updateLastTargetPos();
 
-protected:
+
     /*! The ped to follow.*/
     PedInstance *pTarget_;
     /*! To keep track of target position and see if it has moved.*/
@@ -590,7 +590,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! Index of the weapon to drop in the ped's inventory.*/
     uint8_t weaponIdx_;
 };
@@ -608,7 +608,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! The weapon to pick up.*/
     WeaponInstance *pWeapon_;
 };
@@ -623,7 +623,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! The vehicle to enter.*/
     Vehicle *pVehicle_;
 };
@@ -638,7 +638,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! Vehicle to drive.*/
     GenericCar *pVehicle_;
     /*! Destination point.*/
@@ -657,7 +657,7 @@ protected:
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
     void dropAgents(const Mission &mission);
-protected:
+
     /*! Train to drive.*/
     TrainHead *pTrain_;
     /*! Destination point.*/
@@ -684,7 +684,7 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-protected:
+
     WaitEnum waitType_;
     /*! Duration of waiting.*/
     fs_utl::Timer waitTimer_;
@@ -705,7 +705,7 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-protected:
+
     /*! The ped watched by this ped.*/
     PedInstance *pTarget_;
     /*! Duration of waiting.*/
@@ -760,7 +760,7 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-protected:
+
     /*! The ped to aim at.*/
     PedInstance *pTarget_;
     /*! True when the aim on the target is taken.*/
@@ -803,7 +803,7 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-protected:
+
     /*! Minimum duration (ms) of a single automatic-shooting burst.*/
     static const int kMinAutomaticShootingTime;
     /*! Maximum duration (ms) of a single automatic-shooting burst.*/
@@ -860,7 +860,7 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-protected:
+
     //! The different phase of being hit by bullet
     enum RecoilPhase {
         kRecoilPhaseRecoil,
@@ -895,7 +895,7 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-protected:
+
     /*!
      * A constant to define the time a burning ped
      * can walk before dying.
@@ -940,13 +940,13 @@ class UseWeaponAction : public Action {
 public:
     UseWeaponAction(WeaponInstance *pWeapon) : Action(kActTypeUndefined) {
         pWeapon_ = pWeapon;
-    };
+    }
     UseWeaponAction(ActionType aType, WeaponInstance *pWeapon) : Action(aType) {
         pWeapon_ = pWeapon;
-    };
+    }
 
     //! Stop shooting (mainly used with AutomaticShootAction)
-    virtual void stop() {};
+    virtual void stop() {}
 protected:
     //! The weapon to use
     WeaponInstance *pWeapon_;
@@ -964,7 +964,7 @@ public:
     //! This constant is returned by Ped::addActionShootAt to indicate that a ShootAction was added
     static const uint8_t kShootActionSingleShoot;
 
-public:
+
     /*!
      * @brief Constructor.
      * @param aimedAt Where to shoot
@@ -994,7 +994,7 @@ protected:
     void fillDamageDesc(PedInstance *pShooter, WeaponInstance *pWeapon, DamageToInflict &dmg);
     //! Returns the time before the shooter can shoot again, depending on the kind of shot
     uint32_t timeBeforeNextShot(PedInstance *pShooter);
-protected:
+
     //! Where the player aimed with the mouse
     WorldPoint aimedAt_;
     //! Kind of the shot

@@ -43,7 +43,7 @@ public:
 
 protected:
 
-    bool handleUnMappedKey(const fs_eng::FS_Key key) override;
+    bool handleUnMappedKey(fs_eng::FS_Key key) override;
 
     void createPanels();
     void showLogoPanel();
@@ -52,7 +52,7 @@ protected:
     void showMainPanel();
     void hideMainPanel();
 
-protected:
+
     /*!
      * This enum identifies the panel which is currently displayed.
      */

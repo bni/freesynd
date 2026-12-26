@@ -87,7 +87,7 @@ BaseApp::BaseApp(MenuFactory *pMenuFactory)
     running_ = false;
 }
 
-BaseApp::~BaseApp() {}
+BaseApp::~BaseApp() = default;
 
 int BaseApp::run(int argc, char *argv[]) {
     //fs_eng::CliParam param;

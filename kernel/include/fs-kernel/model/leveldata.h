@@ -357,7 +357,7 @@ namespace LevelData {
         /*  59016 0x6682*/ Statics statics[400];
         /*  71016 0x9562*/ Weapons weapons[512];
         /*  89448 0xDD62*/ Sfx sfx[256];
-        /*  97128 0xFB62*/ LevelData::Scenarios scenarios[2048];
+        /*  97128 0xFB62*/ Scenarios scenarios[2048];
         /* 113512 */ Unkn09 u09;
         /* 113960 */ MapInfos mapinfos;
         /* 113974 */ Objectives objectives[6];

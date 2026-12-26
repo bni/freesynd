@@ -44,7 +44,7 @@ public:
           m_event_id(event_id) {}
 
 
-public:
+
     std::uint32_t m_sparse_index;
     std::uint32_t m_dense_index;
     std::uint32_t m_version;
@@ -109,7 +109,7 @@ private:
     template<typename T>
     static auto register_event()->EventID;
 
-private:
+
     static inline CallbackContainers    s_callbacks;
     static inline EventID               s_next_event_id{ 0u };
 
@@ -118,19 +118,19 @@ private:
 
 
 template<typename T, typename T_Function>
-inline ListenerHandle EventManager::listen(T_Function callback)
+ListenerHandle EventManager::listen(T_Function callback)
 {
     return static_cast<CallbackContainer<T>*>(s_callbacks[get_event_id<T>()].get())->add_callback(callback);
 }
 
 template<typename T, typename T_Instance, typename T_Function>
-inline ListenerHandle EventManager::listen(T_Instance& instance, T_Function callback)
+ListenerHandle EventManager::listen(T_Instance& instance, T_Function callback)
 {
     return static_cast<CallbackContainer<T>*>(s_callbacks[get_event_id<T>()].get())->add_callback([&instance, callback](T* event) { (instance.*callback)(event); });
 }
 
 template<typename T, typename T_Instance, typename T_Function>
-inline ListenerHandle EventManager::listen(T_Instance* instance, T_Function callback)
+ListenerHandle EventManager::listen(T_Instance* instance, T_Function callback)
 {
     return static_cast<CallbackContainer<T>*>(s_callbacks[get_event_id<T>()].get())->add_callback([instance, callback](T* event) { (instance->*callback)(event); });
 }
@@ -141,7 +141,7 @@ inline void EventManager::remove_listener(const ListenerHandle& handle)
 }
 
 template<typename T, typename ...T_Args>
-inline void EventManager::fire(T_Args ...args)
+void EventManager::fire(T_Args ...args)
 {
     T event{ args... };
 
@@ -151,14 +151,14 @@ inline void EventManager::fire(T_Args ...args)
 }
 
 template<typename T>
-inline EventID EventManager::get_event_id()
+EventID EventManager::get_event_id()
 {
     static EventID event_id = register_event<T>();
     return event_id;
 }
 
 template<typename T>
-inline EventID EventManager::register_event()
+EventID EventManager::register_event()
 {
     s_callbacks.emplace_back(std::make_unique<CallbackContainer<T*>>(s_next_event_id));
     return s_next_event_id++;
@@ -167,7 +167,7 @@ inline EventID EventManager::register_event()
 
 template<typename T>
 template<typename T_Function>
-inline auto CallbackContainer<T>::add_callback(T_Function callback) -> ListenerHandle
+auto CallbackContainer<T>::add_callback(T_Function callback) -> ListenerHandle
 {
     size_t sparse_index;
 
@@ -190,7 +190,7 @@ inline auto CallbackContainer<T>::add_callback(T_Function callback) -> ListenerH
 
 
 template<typename T>
-inline void CallbackContainer<T>::remove_callback(const ListenerHandle& handle)
+void CallbackContainer<T>::remove_callback(const ListenerHandle& handle)
 {
     assert(handle.m_version == sparse[handle.m_sparse_index].m_version);
 

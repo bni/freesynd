@@ -113,8 +113,8 @@ const int MapMenu::kCountrySpritePerRow = 8;
  * \param m The menu manager.
  */
 MapMenu::MapMenu(fs_eng::MenuManager * m)
-        : fs_eng::Menu(m, fs_game_menus::kMenuIdMap, fs_game_menus::kMenuIdMain, true),
-          mapblk_data_(NULL), timerBlinkLine_(200), timerBlinkCountry_(500, true) {
+        : Menu(m, fs_game_menus::kMenuIdMap, fs_game_menus::kMenuIdMain, true),
+          mapblk_data_(nullptr), timerBlinkLine_(200), timerBlinkCountry_(500, true) {
     cursorOnShow_ = kMenuCursor;
     offsetLine_ = 0;
     //
@@ -153,7 +153,7 @@ MapMenu::MapMenu(fs_eng::MenuManager * m)
 
 MapMenu::~MapMenu() {
     delete[] mapblk_data_;
-    mapblk_data_ = NULL;
+    mapblk_data_ = nullptr;
 }
 
 /*!
@@ -384,7 +384,7 @@ void MapMenu::handleRender() {
             Block block = g_Session.getBlock(countryId);
             // Available countries blink to show they are available
             // but the selected country does not blink
-            if ((countryId == g_Session.getSelectedBlockId()) ||
+            if (countryId == g_Session.getSelectedBlockId() ||
                 (block.status == BLK_AVAIL && timerBlinkCountry_.state()) ||
                 block.status != BLK_AVAIL) {
                 countriesTexture_->renderStretch(*countrySpritePositions_[countryId], 
@@ -510,7 +510,7 @@ void MapMenu::initCountriesTexture() {
         return;
     }
 
-    uint8_t *countriesBuffer = new uint8_t[kCountryTextureSize * kCountryTextureSize];
+    auto countriesBuffer = new uint8_t[kCountryTextureSize * kCountryTextureSize];
     countrySpritePositions_ = new Point2D*[GameSession::NB_MISSION];
 
     copyCountriesPixelsToBuffer(mapblk_data_, countriesBuffer);
@@ -545,10 +545,10 @@ void MapMenu::copyCountriesPixelsToBuffer(const uint8_t *mapblkData, uint8_t *co
     for (int i=0; i < GameSession::NB_MISSION; i++) {
         // Coords in the destination surface
         int row = i / kCountrySpritePerRow;
-        int col = i - (row * kCountrySpritePerRow);
+        int col = i - row * kCountrySpritePerRow;
 
         // start of the country pixels in the destination texture (upper left corner of logo)
-        int logoOffsetDest = (col * kCountrySpriteWidth) + (row * kCountrySpritePerRow * kCountrySpriteWidth * kCountrySpriteHeight);
+        int logoOffsetDest = col * kCountrySpriteWidth + row * kCountrySpritePerRow * kCountrySpriteWidth * kCountrySpriteHeight;
         int logoOffsetSrc = i * kCountrySpriteWidth * kCountrySpriteHeight;
         
         // Copy pixels line by line

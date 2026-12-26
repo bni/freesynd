@@ -38,7 +38,7 @@ private:
     void updateSoundIntroLabel();
     void updateSoundGameLabel();
 
-private:
+
     int idStaticSoundIntroLabel_;
     int idStaticSoundGameLabel_;
     int idButtonSoundIntroUp_;

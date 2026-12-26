@@ -80,7 +80,7 @@ protected:
     void replaceSearch(Research *pOldSearch, Research *pNewSearch);
     void destroy();
 
-protected:
+
     /*! List of all currently available research on mods.*/
     VectorModel<Research *> availableModsSearch_;
     /*! List of all currently available research on weapons.*/

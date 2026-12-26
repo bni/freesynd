@@ -34,10 +34,10 @@ namespace fs_eng {
 FontManager::FontManager()
 {
     for (int i = 0; i < 4; i++)
-        menuFonts_[i] = NULL;
+        menuFonts_[i] = nullptr;
 
-    pIntroFont_ = NULL;
-    pGameFont_ = NULL;
+    pIntroFont_ = nullptr;
+    pGameFont_ = nullptr;
 }
 
 FontManager::~FontManager()
@@ -57,7 +57,7 @@ FontManager::~FontManager()
  * @param loadIntroFont 
  * @throw InitializationFailedException if any problem when loading fonts
  */
-void FontManager::loadFonts(SpriteManager *pMenuSprites, fs_eng::Palette &menuPalette, bool loadIntroFont) {
+void FontManager::loadFonts(SpriteManager *pMenuSprites, Palette &menuPalette, bool loadIntroFont) {
     assert(pMenuSprites);
 
     // Valid char : ' ,-/ A-Z backslash(Ox5c) ` 0x80-DCS
@@ -78,7 +78,7 @@ void FontManager::loadFonts(SpriteManager *pMenuSprites, fs_eng::Palette &menuPa
  * @param menuPalette 
  * @throw InitializationFailedException if any problem when loading fonts
  */
-void FontManager::createGameFont(fs_eng::Palette &menuPalette) {
+void FontManager::createGameFont(Palette &menuPalette) {
 
     // loads intro sprites
     LOG(Log::k_FLG_GFX, "FontManager", "loadFonts", ("Creating Game Font ..."))
@@ -86,7 +86,7 @@ void FontManager::createGameFont(fs_eng::Palette &menuPalette) {
     pGameFontSprites_ = std::make_unique<SpriteManager>(true, SpriteManager::kMenuSpritesTextureWidth);
     // We use a custom palette to set the color used in font to white
     // so it's easier to use color modulation to change the color when displaying the font
-    fs_eng::Palette gameFontPalette = menuPalette;
+    Palette gameFontPalette = menuPalette;
     gameFontPalette[252] = {254, 254, 254, 255};
     gameFontPalette[18] = {0, 0, 0, 0};
     pGameFontSprites_->loadSprites("mspr-0.tab", "mspr-0.dat", gameFontPalette);
@@ -104,7 +104,7 @@ void FontManager::createIntroFont() {
     LOG(Log::k_FLG_GFX, "FontManager", "loadFonts", ("Creating Intro font ..."))
 
     pIntroFontSprites_ = std::make_unique<SpriteManager>(true, SpriteManager::kMenuSpritesTextureWidth);
-    fs_eng::Palette emptyPalette;
+    Palette emptyPalette;
     pIntroFontSprites_->loadSprites("mfnt-0.tab", "mfnt-0.dat", emptyPalette);
 
     pIntroFont_ = std::make_unique<Font>(pIntroFontSprites_.get(), 1, '!', "0x21-0x60,0x80-0xa8");
@@ -113,7 +113,7 @@ void FontManager::createIntroFont() {
 MenuFont *FontManager::createMenuFontForSize(SpriteManager *sprites,
                                              int darkOffset, int lightOffset, char base, const std::string &valid_chars)
 {
-    MenuFont * pFont = new MenuFont(sprites, darkOffset, lightOffset, base, valid_chars);
+    auto pFont = new MenuFont(sprites, darkOffset, lightOffset, base, valid_chars);
 
     return pFont;
 }

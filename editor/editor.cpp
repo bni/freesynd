@@ -52,7 +52,7 @@ public:
 
 int screen_width = 0;
 int screen_height = 0;
-png_byte **screen_data = NULL;
+png_byte **screen_data = nullptr;
 png_color palette[256];
 
 int lowest_row = 10000;
@@ -124,7 +124,7 @@ int dump_briefings() {
 
             int size;
             uint8 *data = File::loadOriginalFile(tmp, size);
-            if (data == NULL) continue;
+            if (data == nullptr) continue;
 
             snprintf(tmp, 100, "briefings/%d-%02d.txt", lang, i);
             std::ofstream f(tmp, std::ios_base::out|std::ios_base::binary);
@@ -327,7 +327,7 @@ int dump_maps() {
         snprintf(tmp, sizeof(tmp), "data/map%02d.dat", i);
         FILE *f = fopen(tmp, "r");
 
-        if (f == NULL)
+        if (f == nullptr)
             continue;
 
         fclose(f);
@@ -516,7 +516,7 @@ int main(int argc, char *argv[]) {
 #ifdef _WIN32
     srand(GetTickCount());
 #else
-    srand((unsigned) time(NULL));
+    srand((unsigned) time(nullptr));
 #endif
 
     EditorApp app;

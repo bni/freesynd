@@ -75,7 +75,7 @@ public:
     /*!
      * Default constructor.
      */
-    virtual ~Widget() {}
+    virtual ~Widget() = default;
 
     //! Draw the widget on screen. All subclass must implement this method.
     virtual void draw() = 0;
@@ -141,7 +141,7 @@ public:
     MenuText(Menu *peer, int x, int y, int width, const char *text, MenuFont *pFont, bool highlighted,
             bool visible = true, bool centered = true);
 
-    virtual ~MenuText() {}
+    virtual ~MenuText() = default;
 
     //! Draw the widget on screen
     void draw() override;
@@ -164,7 +164,7 @@ protected:
      */
     void updateText(const char *text, bool resolve);
 
-protected:
+
     /*! The text to be displayed.*/
     std::string text_;
     bool highlighted_;
@@ -307,7 +307,7 @@ public:
 protected:
     //! True to select the button
     void setSelected(bool isSelected);
-protected:
+
     /*! State of the button. True means the button is on.*/
     bool selected_;
     /*! Group of the button.*/
@@ -440,7 +440,7 @@ private:
     /*! Position of the caret on the screen.*/
     Point2D caretScreenPos_;
     //! The color to use to draw the caret
-    fs_eng::FSColor caretColor_;
+    FSColor caretColor_;
     /*! Tells whether the field is being edited.*/
     bool isInEdition_;
     /*! Maximum size of the text.*/

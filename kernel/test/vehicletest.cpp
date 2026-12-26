@@ -62,7 +62,7 @@ TEST_CASE( "Vehicle", "[kernel][vehicle]" ) {
 class TestGenericCar : public fs_knl::GenericCar {
 public:
     explicit TestGenericCar(int maxSpeed = 100)
-        : fs_knl::GenericCar(1, fs_knl::Vehicle::kVehicleTypeRegularCar, nullptr, maxSpeed) {}
+        : GenericCar(1, Vehicle::kVehicleTypeRegularCar, nullptr, maxSpeed) {}
 
     void addPathPoint(const fs_knl::TilePoint &pt) {
         dest_path_.push_back(pt);

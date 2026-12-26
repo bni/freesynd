@@ -48,7 +48,7 @@ Agent::Agent(const char *agent_name, bool male) :
 void Agent::destroyAllWeapons() {
     // First deselect any selected weapon
     deselectWeapon();
-    while (weapons_.size())
+    while (!weapons_.empty())
         delete removeWeaponAtIndex(0);
 }
 
@@ -100,7 +100,7 @@ bool Agent::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersi
         agentCnt = id_ + 1;
     }
     // name
-    name_ = infile.read_string((v == 0x0100) ? 15 : 13, true);
+    name_ = infile.read_string(v == 0x0100 ? 15 : 13, true);
     // gender
     male_ = infile.read8b();
     // active

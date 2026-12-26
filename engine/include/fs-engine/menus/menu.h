@@ -215,7 +215,7 @@ protected:
     //! Convenient method to get messages
     void getMessage(const std::string & id, std::string & msg);
 
-protected:
+
 
     MenuManager *menu_manager_;
     /*! A unique id to identify this menu.*/

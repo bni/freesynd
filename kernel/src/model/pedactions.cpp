@@ -48,7 +48,7 @@ bool PedInstance::canTakeAction(Action::ActionType type) {
 bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
     bool updated = false;
 
-    while(currentAction_ != NULL) {
+    while(currentAction_ != nullptr) {
         // execute action
         if (!currentAction_->isSuspended()) {
             updated |= currentAction_->execute(elapsed, pMission, this);
@@ -90,7 +90,7 @@ bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
                     }
                 } else {
                     // If next action was suspended, resume it
-                    if (pNext != NULL && pNext->isSuspended()) {
+                    if (pNext != nullptr && pNext->isSuspended()) {
                         pNext->resume(pMission, this);
                     }
 
@@ -98,7 +98,7 @@ bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
                 }
             }
         } else if (currentAction_->type() == Action::kActTypeReset) {
-            ResetScriptedAction *pReset = static_cast<ResetScriptedAction *>(currentAction_);
+            auto pReset = static_cast<ResetScriptedAction *>(currentAction_);
             Action::ActionSource source = pReset->sourceToReset();
 
             if (pReset->source() == Action::kActionNotScripted) {
@@ -108,7 +108,7 @@ bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
             resetActions(source);
             break;
         } else if (currentAction_->type() == Action::kActTypeReplaceCurrent) {
-            ReplaceCurrentAction *pReplace = static_cast<ReplaceCurrentAction *>(currentAction_);
+            auto pReplace = static_cast<ReplaceCurrentAction *>(currentAction_);
             MovementAction *pTarget = pReplace->targetAction();
             // delete actions
             destroyAllActions(false);
@@ -129,13 +129,13 @@ bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
  */
 bool PedInstance::executeUseWeaponAction(uint32_t elapsed, Mission *pMission) {
     bool updated = false;
-    if(pUseWeaponAction_ != NULL) {
+    if(pUseWeaponAction_ != nullptr) {
         // execute action
         updated |= pUseWeaponAction_->execute(elapsed, pMission, this);
         if (pUseWeaponAction_->isFinished()) {
             // erase action
             delete pUseWeaponAction_;
-            pUseWeaponAction_ = NULL;
+            pUseWeaponAction_ = nullptr;
 
             // then select another weapon maybe
             if (selectedWeapon() && selectedWeapon()->ammoRemaining() == 0) {
@@ -156,11 +156,11 @@ bool PedInstance::executeUseWeaponAction(uint32_t elapsed, Mission *pMission) {
  * \param appendAction If true action is append after all existing actions.
  */
 void PedInstance::addMovementAction(MovementAction *pActionToAdd, bool appendAction) {
-    if (pActionToAdd == NULL) {
+    if (pActionToAdd == nullptr) {
         return;
     }
 
-    if (currentAction_ == NULL) {
+    if (currentAction_ == nullptr) {
         currentAction_ = pActionToAdd;
     } else if (appendAction) {
         // append new action at the end of action chain
@@ -178,7 +178,7 @@ void PedInstance::addMovementAction(MovementAction *pActionToAdd, bool appendAct
             currentAction_ = pActionToAdd;
         } else {
             // action cannot be suspended so delay new action using ReplaceCurrentAction
-            ReplaceCurrentAction *pReplace = new ReplaceCurrentAction(pActionToAdd);
+            auto pReplace = new ReplaceCurrentAction(pActionToAdd);
             currentAction_->insertNext(pReplace);
         }
 
@@ -192,12 +192,12 @@ void PedInstance::addMovementAction(MovementAction *pActionToAdd, bool appendAct
  *
  */
 void PedInstance::addToDefaultActions(MovementAction *pToAdd) {
-    if (defaultAction_ == NULL) {
+    if (defaultAction_ == nullptr) {
         defaultAction_ = pToAdd;
     } else {
         MovementAction *pAction = defaultAction_;
         // get last action of the list
-        while(pAction->next() != NULL) {
+        while(pAction->next() != nullptr) {
             pAction = pAction->next();
         }
 
@@ -206,7 +206,7 @@ void PedInstance::addToDefaultActions(MovementAction *pToAdd) {
 
     // set all new actions repeatable because scripted action are generally repeated
     MovementAction *pAction = pToAdd;
-    while (pAction != NULL) {
+    while (pAction != nullptr) {
         pAction->setSource(Action::kActionDefault);
         pAction = pAction->next();
     }
@@ -219,12 +219,12 @@ void PedInstance::addToDefaultActions(MovementAction *pToAdd) {
  *
  */
 void PedInstance::addToAltActions(MovementAction *pToAdd) {
-    if (altAction_ == NULL) {
+    if (altAction_ == nullptr) {
         altAction_ = pToAdd;
     } else {
         MovementAction *pAction = altAction_;
         // get last action of the list
-        while(pAction->next() != NULL) {
+        while(pAction->next() != nullptr) {
             pAction = pAction->next();
         }
 
@@ -233,7 +233,7 @@ void PedInstance::addToAltActions(MovementAction *pToAdd) {
 
     // set all new actions repeatable because scripted action are generally repeated
     MovementAction *pAction = pToAdd;
-    while (pAction != NULL) {
+    while (pAction != nullptr) {
         pAction->setSource(Action::kActionAlt);
         pAction = pAction->next();
     }
@@ -246,7 +246,7 @@ void PedInstance::addToAltActions(MovementAction *pToAdd) {
  *
  */
 void PedInstance::destroyAllActions(bool includeScripted) {
-    while (currentAction_ != NULL) {
+    while (currentAction_ != nullptr) {
         MovementAction *pNext = currentAction_->next();
 
         if (currentAction_->source() == Action::kActionNotScripted) {
@@ -259,7 +259,7 @@ void PedInstance::destroyAllActions(bool includeScripted) {
     }
 
     if (includeScripted) {
-        while (defaultAction_ != NULL) {
+        while (defaultAction_ != nullptr) {
             MovementAction *pNext = defaultAction_->next();
             defaultAction_->unlinkNext();
             delete defaultAction_;
@@ -267,7 +267,7 @@ void PedInstance::destroyAllActions(bool includeScripted) {
             defaultAction_ = pNext;
         }
 
-        while (altAction_ != NULL) {
+        while (altAction_ != nullptr) {
             MovementAction *pNext = altAction_->next();
             altAction_->unlinkNext();
             delete altAction_;
@@ -281,9 +281,9 @@ void PedInstance::destroyAllActions(bool includeScripted) {
  * Removes the current use weapon action.
  */
 void PedInstance::destroyUseWeaponAction() {
-    if (pUseWeaponAction_ != NULL) {
+    if (pUseWeaponAction_ != nullptr) {
         delete pUseWeaponAction_;
-        pUseWeaponAction_ = NULL;
+        pUseWeaponAction_ = nullptr;
     }
 }
 
@@ -304,13 +304,13 @@ bool PedInstance::isCarryingOutOrder() {
  * \param source
  */
 void PedInstance::resetActions(Action::ActionSource source) {
-    currentAction_ = (source == Action::kActionDefault) ?
+    currentAction_ = source == Action::kActionDefault ?
                                             defaultAction_ : altAction_;
 
     if (currentAction_) {
         // reset all scripted actions
         MovementAction *pActionToReset = currentAction_;
-        while (pActionToReset != NULL) {
+        while (pActionToReset != nullptr) {
             pActionToReset->reset();
             pActionToReset = pActionToReset->next();
         }
@@ -322,7 +322,7 @@ void PedInstance::resetActions(Action::ActionSource source) {
  * \param source The new source of actions
  */
 void PedInstance::setCurrentActionWithSource(Action::ActionSource source) {
-    if (currentAction_ == NULL) {
+    if (currentAction_ == nullptr) {
         // no action currently defined so immediately assign new chain
         resetActions(source);
     } else {
@@ -347,12 +347,12 @@ void PedInstance::setCurrentActionWithSource(Action::ActionSource source) {
  * \param appendAction If true action is append after all existing actions.
  */
 void PedInstance::addActionWalk(const TilePoint &destPosT, bool appendAction) {
-    WalkAction *action = new WalkAction(destPosT);
+    auto action = new WalkAction(destPosT);
     addMovementAction(action, appendAction);
 }
 
 void PedInstance::addActionFollowPed(PedInstance *pPed) {
-    FollowAction *pAction = new FollowAction(pPed);
+    auto pAction = new FollowAction(pPed);
     addMovementAction(pAction, false);
 }
 
@@ -365,8 +365,8 @@ void PedInstance::setNewOwner(PedInstance *pNewOwner) {
     pNewOwner->addPersuaded(this);
     owner_ = pNewOwner;
     // follow new owner
-    if (defaultAction_ != NULL && defaultAction_->type() == Action::kActTypeFollow) {
-        FollowAction *pAction = static_cast<FollowAction *> (defaultAction_);
+    if (defaultAction_ != nullptr && defaultAction_->type() == Action::kActTypeFollow) {
+        auto pAction = static_cast<FollowAction *> (defaultAction_);
         pAction->setTarget(pNewOwner);
     }
 }
@@ -377,7 +377,7 @@ void PedInstance::setNewOwner(PedInstance *pNewOwner) {
  * \param appendAction If true action is append after all existing actions.
  */
 void PedInstance::addActionPutdown(uint8_t weaponIndex, bool appendAction) {
-    PutdownWeaponAction *action = new PutdownWeaponAction(weaponIndex);
+    auto action = new PutdownWeaponAction(weaponIndex);
     addMovementAction(action, appendAction);
 }
 
@@ -388,9 +388,9 @@ void PedInstance::addActionPutdown(uint8_t weaponIndex, bool appendAction) {
  */
 MovementAction * PedInstance::createActionPickup(WeaponInstance *pWeapon) {
     // First go to weapon
-    WalkAction *pWalk = new WalkAction(pWeapon);
+    auto pWalk = new WalkAction(pWeapon);
     // Then pick it up
-    PickupWeaponAction *pPick = new PickupWeaponAction(pWeapon);
+    auto pPick = new PickupWeaponAction(pWeapon);
     pWalk->link(pPick);
 
     return pWalk;
@@ -403,9 +403,9 @@ MovementAction * PedInstance::createActionPickup(WeaponInstance *pWeapon) {
  */
 MovementAction * PedInstance::createActionEnterVehicle(Vehicle *pVehicle) {
     // First go to vehicle
-    WalkAction *action = new WalkAction((ShootableMapObject *) pVehicle);
+    auto action = new WalkAction((ShootableMapObject *) pVehicle);
     // Then get in
-    EnterVehicleAction *enterAct = new EnterVehicleAction(pVehicle);
+    auto enterAct = new EnterVehicleAction(pVehicle);
     action->link(enterAct);
 
     return action;
@@ -414,7 +414,7 @@ MovementAction * PedInstance::createActionEnterVehicle(Vehicle *pVehicle) {
 //! Adds action to drive vehicle to destination
 void PedInstance::addActionDriveVehicle(
         GenericCar *pVehicle, const TilePoint &destination, bool appendAction) {
-    DriveVehicleAction *pAction = new DriveVehicleAction(pVehicle, destination);
+    auto pAction = new DriveVehicleAction(pVehicle, destination);
     addMovementAction(pAction, appendAction);
 }
 
@@ -423,7 +423,7 @@ void PedInstance::addActionDriveVehicle(
  * currently executing action.
  */
 void PedInstance::insertHitAction(DamageToInflict &d) {
-    HitAction *pHitAct = NULL;
+    HitAction *pHitAct = nullptr;
     if (d.d_owner == this) { // it's a suicide
         if (d.dtype == kDmgTypeBullet) {
             // Ped's instantly dead
@@ -450,9 +450,9 @@ void PedInstance::insertHitAction(DamageToInflict &d) {
         pHitAct = new PersuadedHitAction(d);
     }
 
-    if (pHitAct != NULL) {
+    if (pHitAct != nullptr) {
         //! if there was an action executing, suspends it
-        if (currentAction_ != NULL) {
+        if (currentAction_ != nullptr) {
             currentAction_->suspend(this);
             currentAction_->insertPrevious(pHitAct);
         }
@@ -494,8 +494,8 @@ uint8_t PedInstance::addActionShootAt(const WorldPoint &aimedLocW, ShotKind kind
         }
 
         // notify persuadeds to shoot
-        for (std::set <PedInstance *>::iterator it =  persuadedSet_.begin();
-                it != persuadedSet_.end(); it++) {
+        for (auto it =  persuadedSet_.begin();
+                it != persuadedSet_.end(); ++it) {
                     (*it)->addActionShootAt(aimedLocW);
         }
 

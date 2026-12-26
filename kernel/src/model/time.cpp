@@ -130,4 +130,4 @@ uint32_t GameTime::diffInDays(const GameTime &previousTime) {
     return nbDays;
 }
 
-};
+}

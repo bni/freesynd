@@ -175,7 +175,7 @@ public:
     void resetSubmittedToSearch() { submittedToSearch_ = false; }
 
     bool canShoot() const {
-        return (shot_property_ & Weapon::spe_CanShoot) != 0;
+        return (shot_property_ & spe_CanShoot) != 0;
     }
 
     enum ShotPropertyEnum {
@@ -207,35 +207,35 @@ public:
         wspt_None = spe_None,
         wspt_Persuadatron = spe_None,
         wspt_Pistol =
-            (spe_PointToPoint | spe_TargetReachInstant | spe_UsesAmmo
-            | spe_CanShoot),
+            spe_PointToPoint | spe_TargetReachInstant | spe_UsesAmmo
+            | spe_CanShoot,
         wspt_GaussGun =
-            (spe_PointToPoint | spe_TargetReachNeedTime | spe_UsesAmmo
-            | spe_RangeDamageOnReach | spe_CanShoot),
+            spe_PointToPoint | spe_TargetReachNeedTime | spe_UsesAmmo
+            | spe_RangeDamageOnReach | spe_CanShoot,
         wspt_Shotgun =
-            (spe_PointToManyPoints | spe_TargetReachInstant | spe_UsesAmmo
-            | spe_CanShoot),
-        wspt_Uzi = (spe_PointToPoint | spe_TargetReachInstant
-            | spe_UsesAmmo | spe_CanShoot | spe_Automatic),
+            spe_PointToManyPoints | spe_TargetReachInstant | spe_UsesAmmo
+            | spe_CanShoot,
+        wspt_Uzi = spe_PointToPoint | spe_TargetReachInstant
+            | spe_UsesAmmo | spe_CanShoot | spe_Automatic,
         wspt_Minigun =
-            (spe_PointToManyPoints | spe_TargetReachInstant | spe_UsesAmmo
-            | spe_CanShoot | spe_Automatic),
+            spe_PointToManyPoints | spe_TargetReachInstant | spe_UsesAmmo
+            | spe_CanShoot | spe_Automatic,
         wspt_Laser =
-            (spe_PointToPoint | spe_TargetReachInstant
-            | spe_RangeDamageOnReach | spe_UsesAmmo | spe_CanShoot),
+            spe_PointToPoint | spe_TargetReachInstant
+            | spe_RangeDamageOnReach | spe_UsesAmmo | spe_CanShoot,
         wspt_Flamer =
-            (spe_PointToPoint | spe_TargetReachNeedTime | spe_UsesAmmo
-            | spe_CanShoot | spe_Automatic),
+            spe_PointToPoint | spe_TargetReachNeedTime | spe_UsesAmmo
+            | spe_CanShoot | spe_Automatic,
         wspt_LongRange =
-            (spe_PointToPoint | spe_TargetReachInstant | spe_UsesAmmo
-            | spe_CanShoot),
-        wspt_Scanner = (spe_Owner | spe_ChangeAttribute),
-        wspt_MediKit = (spe_Owner | spe_UsesAmmo),
-        wspt_TimeBomb = (spe_ShootsWhileNoTarget | spe_TargetReachInstant
-            | spe_RangeDamageOnReach | spe_SelfDestruction),
-        wspt_AccessCard = (spe_Owner | spe_ChangeAttribute),
+            spe_PointToPoint | spe_TargetReachInstant | spe_UsesAmmo
+            | spe_CanShoot,
+        wspt_Scanner = spe_Owner | spe_ChangeAttribute,
+        wspt_MediKit = spe_Owner | spe_UsesAmmo,
+        wspt_TimeBomb = spe_ShootsWhileNoTarget | spe_TargetReachInstant
+            | spe_RangeDamageOnReach | spe_SelfDestruction,
+        wspt_AccessCard = spe_Owner | spe_ChangeAttribute,
         wspt_EnergyShield =
-            (spe_Owner | spe_ChangeAttribute | spe_UsesAmmo),
+            spe_Owner | spe_ChangeAttribute | spe_UsesAmmo,
     };
 
     enum SearchTargetMask {
@@ -249,7 +249,7 @@ public:
     ImpactAnims * impactAnims() { return &impactAnims_; }
 
     bool usesAmmo() {
-        return (shotProperty() & Weapon::spe_UsesAmmo) != 0;
+        return (shotProperty() & spe_UsesAmmo) != 0;
     }
     /*!
      * Return true if weapon is automatic.
@@ -257,7 +257,7 @@ public:
      * to shoot continuously.
      */
     bool isAutomatic() {
-        return (shotProperty() & Weapon::spe_Automatic) != 0;
+        return (shotProperty() & spe_Automatic) != 0;
     }
 
     //! Return the cost of reloading the weapon
@@ -268,7 +268,7 @@ protected:
     //! Return the handling class named by the given weapon data value
     static HandlingClass parseHandlingClass(const std::string &value);
 
-protected:
+
     std::string name_;
     int small_icon_, big_icon_;
     /*! The price of this weapon.*/
@@ -331,7 +331,7 @@ public:
     static WeaponInstance *createInstance(Weapon *pWeaponClass, int remainingAmmo = -1);
     WeaponInstance(Weapon *w, uint16_t id, Map *pMap, int remainingAmmo = -1);
 
-    ~WeaponInstance() {};
+    ~WeaponInstance() = default;
 
     /*!
      * @name Properties
@@ -347,7 +347,7 @@ public:
     /*! Return the owner of the weapon.*/
     PedInstance *owner() { return pOwner_; }
     /*! Return true if the weapon has an owner.*/
-    bool hasOwner() { return pOwner_ != NULL; }
+    bool hasOwner() { return pOwner_ != nullptr; }
 
     int ammoRemaining() { return ammo_remaining_; }
 
@@ -422,7 +422,7 @@ protected:
     void doUpdateState(uint32_t elapsed) override;
     //void handleAnimationEnded() override;
 
-protected:
+
     static uint16_t weaponIdCnt;
     Weapon *pWeaponClass_;
     /*! Owner of the weapon.*/

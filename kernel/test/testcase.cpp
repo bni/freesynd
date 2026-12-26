@@ -239,7 +239,7 @@ MissionScenario::ScenarioModManager::ScenarioModManager() {
 
 MissionScenario::ScenarioMissionManager::ScenarioMissionManager(
         fs_eng::TileManager *pTileManager, fs_knl::Mission *pMission) :
-        fs_knl::MissionManager(pTileManager) {
+        MissionManager(pTileManager) {
     pMission_ = pMission;
 }
 

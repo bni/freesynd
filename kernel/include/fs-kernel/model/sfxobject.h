@@ -57,7 +57,7 @@ public:
     };
 
     SFXObject(Map *pMap, SfxType type, bool drawable = true, uint32_t addShow = 0);
-    virtual ~SFXObject() {}
+    virtual ~SFXObject() = default;
 
     //! Return true if object can be destroyed
     bool sfxLifeOver() { return sfx_life_over_; }
@@ -78,7 +78,7 @@ protected:
     //! @copydoc MapObject::handleAnimationEnded()
     void handleAnimationEnded() override;
 
-protected:
+
     static uint16_t sfxIdCnt;
     /*! The type of SfxObject.*/
     SfxType type_;

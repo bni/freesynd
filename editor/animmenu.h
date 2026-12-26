@@ -36,14 +36,14 @@ public:
     void handleLeave() override;
 
 protected:
-    bool handleUnMappedKey(const fs_eng::FS_Key key) override;
+    bool handleUnMappedKey(fs_eng::FS_Key key) override;
 
     void setAnimIdText(uint16_t animId);
     void changeFrameId(int newFrameId);
     void updateTotalFrames();
     void setTileIdText(uint8_t tileId);
 
-protected:
+
     uint16_t animId_;
     int frameId_;
     size_t txtTotalAnimations_;

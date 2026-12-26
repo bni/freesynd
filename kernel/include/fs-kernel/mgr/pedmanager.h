@@ -39,7 +39,7 @@ namespace fs_knl {
 class PedManager {
 public:
     PedManager() {}
-    virtual ~PedManager() {}
+    virtual ~PedManager() = default;
 
     PedInstance *loadInstance(const LevelData::People & ped_data, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId);
     //! Initialize the groups and the behaviour of the ped according to its type

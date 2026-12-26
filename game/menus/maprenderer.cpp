@@ -138,7 +138,7 @@ void MapRenderer::render() {
                     continue;
                 }
                 int screen_w = (pMap_->maxTx() + (tile_x - tile_y)) * (fs_eng::Tile::kTileWidth / 2);
-                int coord_h = ((pMap_->maxTz() + tile_x + tile_y) - (tile_z - 1)) * (fs_eng::Tile::kTileHeight / 3);
+                int coord_h = (pMap_->maxTz() + tile_x + tile_y - (tile_z - 1)) * (fs_eng::Tile::kTileHeight / 3);
                 if (screen_w >= viewportOriginPt_.x - kGameplayPanelWidth - fs_eng::Tile::kTileWidth * 2
                     && screen_w + fs_eng::Tile::kTileWidth * 2 < cmw
                     && coord_h >= viewportOriginPt_.y - fs_eng::Tile::kTileHeight * 2
@@ -262,9 +262,9 @@ bool MapRenderer::isObjectInsideDrawingArea(fs_knl::MapObject *pObject, const Po
     // Limits are larger than screen size in order to have a smooth display
     // of appearance/disappearance of objects on screen. Otherwise they popup when
     // entering the display screen.
-    return  objectViewport.x > (viewport.x - kGameplayPanelWidth - fs_eng::Tile::kTileWidth / 2) && objectViewport.y > viewport.y &&
-            objectViewport.x <= (viewport.x + g_System.getGameWidth() - kGameplayPanelWidth + 10) &&
-            objectViewport.y <= (viewport.y + g_System.getGameHeight() + pObject->position().tz * 48);
+    return  objectViewport.x > viewport.x - kGameplayPanelWidth - fs_eng::Tile::kTileWidth / 2 && objectViewport.y > viewport.y &&
+            objectViewport.x <= viewport.x + g_System.getGameWidth() - kGameplayPanelWidth + 10 &&
+            objectViewport.y <= viewport.y + g_System.getGameHeight() + pObject->position().tz * 48;
 }
 
 /**
@@ -282,7 +282,7 @@ int MapRenderer::drawObjectsOnTile(const fs_knl::TilePoint & tilePos, const Poin
     if(it != objectsByTile_.end()) {
         ObjectToDraw *pObj = it->second;
         objectsByTile_.erase(it);
-        while(pObj != NULL) {
+        while(pObj != nullptr) {
             pObj->getObject()->draw(screenPos);
             ObjectToDraw *pNext = pObj->getNext();
             pool_.releaseResource(pObj);
@@ -331,8 +331,8 @@ void MapRenderer::addObjectToDraw(fs_knl::MapObject *pObjectToAdd) {
             objectsByTile_[tileKey] = pNewEntry;
         } else {
             // second case is when new object is somewhere in the list
-            while (pObjectInList != NULL) {
-                if (pObjectInList->getNext() != NULL) {
+            while (pObjectInList != nullptr) {
+                if (pObjectInList->getNext() != nullptr) {
                     if (pObjectToAdd->isBehindObjectOnSameTile(pObjectInList->getNext()->getObject())) {
                         pObjectInList->insertNext(pNewEntry);
                         break;
@@ -361,7 +361,7 @@ void MapRenderer::freeUnreleasedResources() {
         std::map<int, ObjectToDraw *>::iterator toErase = itr;
         ++itr;
         ObjectToDraw *pObj = toErase->second;
-        while(pObj != NULL) {
+        while(pObj != nullptr) {
             ObjectToDraw *pNext = pObj->getNext();
             pool_.releaseResource(pObj);
             nbFreed++;
@@ -393,7 +393,7 @@ void MapRenderer::scrollOnX(int scrollAmount) {
 
             if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
                 // We hit the corner so don't scroll
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -406,7 +406,7 @@ void MapRenderer::scrollOnX(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -425,7 +425,7 @@ void MapRenderer::scrollOnX(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMinLimitHitOnTx(mpt) || pMap_->isScrollMaxLimitHitOnTy(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -438,7 +438,7 @@ void MapRenderer::scrollOnX(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMinLimitHitOnTx(mpt) || pMap_->isScrollMaxLimitHitOnTy(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -518,7 +518,7 @@ void MapRenderer::scrollOnY(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMaxLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -530,7 +530,7 @@ void MapRenderer::scrollOnY(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMaxLimitHitOnTy(mpt) || pMap_->isScrollMaxLimitHitOnTx(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -547,7 +547,7 @@ void MapRenderer::scrollOnY(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMinLimitHitOnTx(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -559,7 +559,7 @@ void MapRenderer::scrollOnY(int scrollAmount) {
             mpt = pMap_->screenToTilePoint(newOriginX, newWorldY);
 
             if (pMap_->isScrollMinLimitHitOnTy(mpt) || pMap_->isScrollMinLimitHitOnTx(mpt)) {
-                return;
+
             } else {
                 viewportOriginPt_.x = newOriginX;
                 viewportOriginPt_.y = newWorldY;
@@ -591,8 +591,8 @@ bool MapRenderer::isMouseHovering(const Point2D &mousePt, const fs_knl::MapObjec
                                 kGameplayPanelWidth - viewportOriginPt_.x - padTopLeft.x,
                                 -viewportOriginPt_.y - padTopLeft.y);
     
-    return (mousePt.x >= topLeftPt.x && 
+    return mousePt.x >= topLeftPt.x &&
             mousePt.y >= topLeftPt.y &&
-            mousePt.x < (topLeftPt.x + padSize.x) &&
-            mousePt.y < (topLeftPt.y + padSize.y));
+            mousePt.x < topLeftPt.x + padSize.x &&
+            mousePt.y < topLeftPt.y + padSize.y;
 }

@@ -50,7 +50,7 @@ void TrackedThreats::update(uint32_t elapsed, Mission *pMission, PedInstance *pO
 
     // A scan interval of 0 means "scan on every update" (the original
     // person_intel sensor runs each tick).
-    const uint32_t scanInterval = static_cast<uint32_t>(pObserver->getScanInterval());
+    const auto scanInterval = static_cast<uint32_t>(pObserver->getScanInterval());
     timeSinceScan_ += elapsed;
     if (scanInterval == 0) {
         timeSinceScan_ = 0;
@@ -186,7 +186,7 @@ void TrackedThreats::rank(Mission *pMission, PedInstance *pObserver) {
     });
 
     // The number of threats tracked is never below 1
-    const size_t maxThreats = static_cast<size_t>(pObserver->getNumberOfThreatsTracked());
+    const auto maxThreats = static_cast<size_t>(pObserver->getNumberOfThreatsTracked());
     if (threats_.size() > maxThreats) {
         // The aggressor is always kept: ranked beyond the limit, it replaces the last kept threat
         const auto keptEnd = threats_.begin() + static_cast<std::ptrdiff_t>(maxThreats);

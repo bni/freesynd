@@ -69,8 +69,8 @@ public:
         STEREO = 2
     };
 
-public:
-    virtual ~Audio() {}
+
+    virtual ~Audio() = default;
 
     //! Initialize the audio underneath implementation
     virtual bool init(EFrequency frequency = FRQ_DEFAULT,

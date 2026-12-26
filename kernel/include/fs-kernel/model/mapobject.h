@@ -57,9 +57,9 @@ public:
         kNatureVehicle = 8
     };
 
-public:
+
     MapObject(uint16_t id, Map *pMap, ObjectNature nature);
-    virtual ~MapObject() {}
+    virtual ~MapObject() = default;
 
     /**
      * @name Inner attributes
@@ -179,25 +179,25 @@ public:
      * \param distance
      */
     bool isCloseTo(const WorldPoint &loc, int32_t distance) {
-        int cx = pos_.tx * 256 + pos_.ox - (loc.x);
-        int cy = pos_.ty * 256 + pos_.oy - (loc.y);
-        int cz = pos_.tz * 128 + pos_.oz - (loc.z);
+        int cx = pos_.tx * 256 + pos_.ox - loc.x;
+        int cy = pos_.ty * 256 + pos_.oy - loc.y;
+        int cz = pos_.tz * 128 + pos_.oz - loc.z;
 
-        return (cx * cx + cy * cy + cz * cz) < (distance * distance);
+        return cx * cx + cy * cy + cz * cz < distance * distance;
     }
 
     double distanceToPosition(const WorldPoint &pos) {
-        int cx = pos_.tx * 256 + pos_.ox - (pos.x);
-        int cy = pos_.ty * 256 + pos_.oy - (pos.y);
-        int cz = pos_.tz * 128 + pos_.oz - (pos.z);
+        int cx = pos_.tx * 256 + pos_.ox - pos.x;
+        int cy = pos_.ty * 256 + pos_.oy - pos.y;
+        int cz = pos_.tz * 128 + pos_.oz - pos.z;
 
         return sqrt((double) (cx * cx + cy * cy + cz * cz));
     }
 
     double distanceToPosSz(const WorldPoint &pos) {
-        int cx = pos_.tx * 256 + pos_.ox - (pos.x);
-        int cy = pos_.ty * 256 + pos_.oy - (pos.y);
-        int cz = pos_.tz * 128 + pos_.oz + (size_z_ >> 1) - (pos.z);
+        int cx = pos_.tx * 256 + pos_.ox - pos.x;
+        int cy = pos_.ty * 256 + pos_.oy - pos.y;
+        int cz = pos_.tz * 128 + pos_.oz + (size_z_ >> 1) - pos.z;
 
         return sqrt((double) (cx * cx + cy * cy + cz * cz));
     }
@@ -220,7 +220,7 @@ public:
      */
     ///@{
     void setDirection(int dir);
-    void setDirection(int posx, int posy, int * dir = NULL);
+    void setDirection(int posx, int posy, int * dir = nullptr);
     //! Set this ped's direction so that he looks at the given object.
     void setDirectionTowardObject(const MapObject &object);
     //! Set this ped's direction so that he looks at the given position.
@@ -313,7 +313,7 @@ protected:
         return std::make_unique<fs_eng::AnimationPlayer>();
     }
 
-protected:
+
     //! Id of the object. Id is unique within a nature
     uint16_t id_;
     //! A pointer to the map that the object is on
@@ -347,7 +347,7 @@ private:
 class ShootableMapObject : public MapObject {
 public:
     ShootableMapObject(uint16_t id, Map *pMap, ObjectNature nature);
-    virtual ~ShootableMapObject() {}
+    virtual ~ShootableMapObject() = default;
 
     int health() { return health_; }
 
@@ -437,7 +437,7 @@ public:
 class ShootableMovableMapObject : public ShootableMapObject {
 public:
     ShootableMovableMapObject(uint16_t id, Map *pMap, ObjectNature nature, int maxSpeed = 0);
-    virtual ~ShootableMovableMapObject() {}
+    virtual ~ShootableMovableMapObject() = default;
 
     /*!
      * @brief Set speed for the object to the max.
@@ -534,7 +534,7 @@ protected:
     //! Sets the maximum speed of the object.
     void setMaxSpeed(int newMaxSpeed) { maxSpeed_ = newMaxSpeed; }
 
-protected:
+
     //! on reaching this distance object should stop
     int dist_to_pos_;
     std::list<TilePoint> dest_path_;

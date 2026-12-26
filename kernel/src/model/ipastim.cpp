@@ -70,7 +70,7 @@ void IPAStim::adjustBar(uint8_t counter, uint8_t modVersion) {
     const uint8_t amountPeriod = kAmountPeriods[version];
 
     if (dependencyPeriod != 0 && counter % dependencyPeriod == 0) {
-        const int base = (effect_ == dependency_ && dependency_ == amount_)
+        const int base = effect_ == dependency_ && dependency_ == amount_
             ? 0x80 : effect_;
         dependency_ = stepToward(dependency_, base);
     }

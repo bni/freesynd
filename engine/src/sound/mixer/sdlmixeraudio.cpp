@@ -41,13 +41,13 @@ std::atomic<bool> is_playing { false };
  */
 std::atomic<float> s_musicGain { 1.0f };
 //! The final format for audio
-struct ADLMIDI_AudioFormat s_audioFormat;
+ADLMIDI_AudioFormat s_audioFormat;
 /*!
  * It's the midi player who is in charge of playing all music.
  * This midi player allows us to use AIL 2.0 banks which were used originally in Syndicate
  * The bank corresponding to Syndicate was 19.
  */
-struct ADL_MIDIPlayer *pMidiPlayer = nullptr;
+ADL_MIDIPlayer *pMidiPlayer = nullptr;
 /*!
  * Scratch buffer used to render the music before adding it to the mixed
  * output. Only used by the audio thread.
@@ -67,7 +67,7 @@ void SDLCALL fs_post_mix_callback(void *userdata, [[maybe_unused]] MIX_Mixer *pM
         return;
     }
 
-    struct ADL_MIDIPlayer *p = static_cast<struct ADL_MIDIPlayer *>(userdata);
+    auto p = static_cast<struct ADL_MIDIPlayer *>(userdata);
     if (p == nullptr || spec == nullptr || pcm == nullptr || spec->channels <= 0) {
         return;
     }
@@ -123,7 +123,7 @@ SdlMixerAudio::SdlMixerAudio() {
     pMidiPlayer = nullptr;
 }
 
-SdlMixerAudio::~SdlMixerAudio() {}
+SdlMixerAudio::~SdlMixerAudio() = default;
 
 float SdlMixerAudio::toGain(int volume) {
     return static_cast<float>(std::clamp(volume, 0, kMaxVolume)) / static_cast<float>(kMaxVolume);
@@ -246,7 +246,7 @@ bool SdlMixerAudio::init(EFrequency freq, [[maybe_unused]] EFormat fmt, EChannel
  * Destroy the audio system.
  * \return True if ok.
  */
-bool SdlMixerAudio::quit(void) {
+bool SdlMixerAudio::quit() {
     if (!initialized_) {
         return false;
     }

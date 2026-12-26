@@ -55,10 +55,10 @@ class Font {
 public:
     Font(SpriteManager *sprites, int offset, char base,
             const std::string& valid_chars);
-    virtual ~Font() {}
+    virtual ~Font() = default;
 
     // Set a new palette for this font
-    bool setPalette(const fs_eng::Palette &newPalette);
+    bool setPalette(const Palette &newPalette);
 
     //! Draw a utf-8 string with this font.
     void drawText(int x, int y, const std::string& text, bool x2);
@@ -74,7 +74,7 @@ protected:
     //! Returns the sprite for the given unicode
     Sprite *getSpriteForCodepoint(utf8::utfchar32_t codePoint);
 
-protected:
+
     SpriteManager *sprites_;
     int offset_;
     FontRange range_;
@@ -100,7 +100,7 @@ protected:
     //! returns the sprite which can be highlighted or not
     Sprite *getSpriteForCodepoint(utf8::utfchar32_t codePoint, bool highlighted);
 
-protected:
+
     int lightOffset_;
 };
 
@@ -116,7 +116,7 @@ public:
             const std::string& valid_chars);
 
     //! draw a UTF-8 text at the given position with the given color
-    void drawText(int x, int y, const std::string& text, fs_eng::FSColor toColor);
+    void drawText(int x, int y, const std::string& text, FSColor toColor);
 };
 
 }

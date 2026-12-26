@@ -35,7 +35,7 @@
 using fs_eng::FontManager;
 
 ConfMenu::ConfMenu(fs_eng::MenuManager *m) :
-        fs_eng::Menu(m, fs_game_menus::kMenuIdConf, fs_game_menus::kMenuIdMain, true) {
+        Menu(m, fs_game_menus::kMenuIdConf, fs_game_menus::kMenuIdMain, true) {
     isCachable_ = false;
     cursorOnShow_ = kMenuCursor;
     toAcceptLogo_ = 0;
@@ -209,11 +209,11 @@ void ConfMenu::showMainPanel() {
     } else if (currPanel_ == kConfPanelPlayerName) {
         pUserNameTF_->setVisible(false);
         pUserNameTF_->setText("");
-        captureInputBy(NULL);
+        captureInputBy(nullptr);
     } else if (currPanel_ == kConfPanelPlayerCompanyName) {
         pCompNameTF_->setVisible(false);
         pCompNameTF_->setText("");
-        captureInputBy(NULL);
+        captureInputBy(nullptr);
     }
 
     currPanel_ = kConfPanelMain;

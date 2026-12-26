@@ -31,7 +31,7 @@
  */
 class ModelListener {
 public:
-    virtual ~ModelListener() {}
+    virtual ~ModelListener() = default;
     /*!
      * Called by the model to alert on the changes.
      */
@@ -71,7 +71,7 @@ protected:
     //! Calls all listeners to warn about a change in the model
     void fireModelChanged();
 
-protected:
+
     /*! A list of listeners.*/
     std::list<ModelListener *> listeners_;
 };
@@ -112,7 +112,7 @@ public:
         unsigned int i=0;
         typename std::vector < T >::iterator it;
         for (it = elements_.begin();
-         it != elements_.end(); it++, i++) {
+         it != elements_.end(); ++it, i++) {
              if (i == index) {
                  elements_.insert(it, item);
                  fireModelChanged();
@@ -130,7 +130,7 @@ public:
         unsigned int i=0;
         typename std::vector < T >::iterator it;
         for (it = elements_.begin();
-         it != elements_.end(); it++, i++) {
+         it != elements_.end(); ++it, i++) {
              if (i == index) {
                  elements_.erase(it);
                  fireModelChanged();
@@ -155,7 +155,7 @@ public:
         int i=0;
         typename std::vector < T >::iterator it;
         for (it = elements_.begin();
-         it != elements_.end(); it++, i++) {
+         it != elements_.end(); ++it, i++) {
              if (pElement == *it) {
                  return i;
              }
@@ -189,7 +189,7 @@ public:
     void getLabels(std::list<std::string> &labels) override {
         typename std::vector < T >::iterator it;
         for (it = elements_.begin();
-         it != elements_.end(); it++) {
+         it != elements_.end(); ++it) {
              if (*it) {
                 labels.push_back((*it)->getName());
              } else {

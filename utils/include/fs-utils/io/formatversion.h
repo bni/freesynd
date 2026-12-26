@@ -36,7 +36,7 @@ namespace fs_utl {
 
             // example: v1.1 has combined value of 0x0101
             inline int combined() const {
-                return ((major_version_ << 8) | minor_version_);
+                return (major_version_ << 8) | minor_version_;
             }
 
             /*!
@@ -63,6 +63,6 @@ namespace fs_utl {
             int minor_version_;
     };
 
-};
+}
 
 #endif

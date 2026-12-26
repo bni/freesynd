@@ -41,7 +41,7 @@
 class PoolableResource {
 public:
     PoolableResource() { free_ = true; }
-    virtual ~PoolableResource() {}
+    virtual ~PoolableResource() = default;
 
     bool isFree() { return free_; }
     void setFree(bool free) { free_ = free; }
@@ -59,8 +59,8 @@ public:
     }
 
     void handleRelease() {
-        pObject_ = NULL;
-        pNext_ = NULL;
+        pObject_ = nullptr;
+        pNext_ = nullptr;
     }
 
     fs_knl::MapObject * getObject() { return pObject_; }
@@ -92,9 +92,9 @@ public:
         }
     }
     ~Pool() {
-        for (typename std::list < T * >::iterator it = pool_.begin();
-         it != pool_.end(); it++) {
-             T * pRes = (*it);
+        for (auto it = pool_.begin();
+         it != pool_.end(); ++it) {
+             T * pRes = *it;
             delete pRes;
             totalResourceCreated_--;
         }
@@ -104,10 +104,10 @@ public:
         if (totalResourceCreated_ > 0) {
             FSERR(Log::k_FLG_MEM, "Pool", "~Pool", ("There %d unfreed resource(s)", totalResourceCreated_));
         }
-    };
+    }
 
     T * getResource() {
-        T *pResource = NULL;
+        T *pResource = nullptr;
 
         if (pool_.empty()) {
             pResource = new T();
@@ -191,7 +191,7 @@ private:
     void addObjectToDraw(fs_knl::MapObject *pObject);
     void freeUnreleasedResources();
 
-private:
+
     fs_knl::Mission *pMission_;
     fs_knl::Map *pMap_;
     SquadSelection *pSelection_;

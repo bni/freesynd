@@ -24,7 +24,7 @@
 
 class MapObjectTest : public fs_knl::MapObject {
 public:
-    MapObjectTest(uint16_t id, ObjectNature nature): fs_knl::MapObject(id, nullptr, nature) {
+    MapObjectTest(uint16_t id, ObjectNature nature): MapObject(id, nullptr, nature) {
         doUpdateState_ = 0;
     }
     virtual ~MapObjectTest() {}
@@ -35,14 +35,14 @@ protected:
     void doUpdateState([[maybe_unused]] uint32_t elapsed) {
         doUpdateState_ = elapsed;
     }
-protected:
+
     uint32_t doUpdateState_;
 };
 
 class ShootableMapObjectTest : public fs_knl::ShootableMapObject {
 public:
     ShootableMapObjectTest(uint16_t id) :
-        fs_knl::ShootableMapObject(id, nullptr, fs_knl::MapObject::kNaturePed) {}
+        ShootableMapObject(id, nullptr, MapObject::kNaturePed) {}
 
     void draw(const Point2D &screenPos) override {}
 };

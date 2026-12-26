@@ -39,8 +39,8 @@ const int BriefMenu::kMiniMapHeight = 120;
 const int BriefMenu::kMaxLinePerPage = 14;
 
 BriefMenu::BriefMenu(fs_eng::MenuManager * m)
-        : fs_eng::Menu(m, fs_game_menus::kMenuIdBrief, fs_game_menus::kMenuIdMap, true),
-          start_line_(0), p_briefing_(NULL), mm_renderer_(kMiniMapScreenPos) {
+        : Menu(m, fs_game_menus::kMenuIdBrief, fs_game_menus::kMenuIdMap, true),
+          start_line_(0), p_briefing_(nullptr), mm_renderer_(kMiniMapScreenPos) {
     cursorOnShow_ = kMenuCursor;
     
     addStatic(85, 35, 545, "#BRIEF_TITLE", FontManager::SIZE_4, false);
@@ -73,11 +73,11 @@ BriefMenu::BriefMenu(fs_eng::MenuManager * m)
 
 BriefMenu::~BriefMenu() {
     delete [] a_page_;
-    a_page_ = NULL;
+    a_page_ = nullptr;
 
     if (p_briefing_ != nullptr) {
         delete p_briefing_;
-        p_briefing_ = NULL;
+        p_briefing_ = nullptr;
     }
 }
 
@@ -202,7 +202,7 @@ bool BriefMenu::read_next_word(std::string & brief, std::string & line)
         if (last_char != '\n') {
             new_line.push_back(last_char);
         }
-    } while ((idx < brief.size()) && (last_char != ' ' && last_char != '\n'));
+    } while (idx < brief.size() && last_char != ' ' && last_char != '\n');
 
     if (getMenuFont(FontManager::SIZE_2)->textWidth(new_line) > 470) {
         // space added to end of word will produce wrong width,
@@ -222,7 +222,7 @@ bool BriefMenu::read_next_word(std::string & brief, std::string & line)
     // remove what has been read from briefing text
     brief.erase(0, idx);
 
-    if (brief.size() == 0 || last_char == '\n') {
+    if (brief.empty() || last_char == '\n') {
         // we reach the end of text or a new line so we can add the line
         return true;
     }
@@ -247,16 +247,16 @@ void BriefMenu::update_briefing_text()
         std::string brief(p_briefing_->briefing(lvl));
         std::string line;
 
-        while (brief.size() != 0 &&
-                line_count <= (start_line_ + kMaxLinePerPage)) {
+        while (!brief.empty() &&
+                line_count <= start_line_ + kMaxLinePerPage) {
             bool add = read_next_word(brief, line);
 
             if (add) {
                 // first line should not be empty
-                if (line_count % kMaxLinePerPage == 0 && line.size() == 0) {
+                if (line_count % kMaxLinePerPage == 0 && line.empty()) {
                     continue;
                 }
-                if (line_count >= start_line_ && line_count < (start_line_ + kMaxLinePerPage)) {
+                if (line_count >= start_line_ && line_count < start_line_ + kMaxLinePerPage) {
                     a_page_[line_count - start_line_].assign(line);
                 }
                 line_count++;
@@ -268,7 +268,7 @@ void BriefMenu::update_briefing_text()
     // Previous button is visible only if not on the first page
     getOption(prevButId_)->setVisible(start_line_ != 0);
     // Next button is visible only if there are line after the lines currently displayed
-    getOption(nextButId_)->setVisible(line_count >= (start_line_ + kMaxLinePerPage));
+    getOption(nextButId_)->setVisible(line_count >= start_line_ + kMaxLinePerPage);
 }
 
 void BriefMenu::handleRender() {
@@ -291,7 +291,7 @@ void BriefMenu::handleRender() {
 
 void BriefMenu::handleLeave() {
     delete p_briefing_;
-    p_briefing_ = NULL;
+    p_briefing_ = nullptr;
 }
 
 void BriefMenu::handleAction(const ActionDesc &action) {
@@ -355,8 +355,8 @@ void BriefMenu::handleAction(const ActionDesc &action) {
  */
 bool BriefMenu::handleMouseDown(Point2D point, int button) {
     if (button == 1 && point.x >= kMiniMapScreenPos.x
-        && point.x < (kMiniMapScreenPos.x + kMiniMapWidth)
-        && point.y >= kMiniMapScreenPos.y && point.y < (kMiniMapScreenPos.y + kMiniMapHeight)) {
+        && point.x < kMiniMapScreenPos.x + kMiniMapWidth
+        && point.y >= kMiniMapScreenPos.y && point.y < kMiniMapScreenPos.y + kMiniMapHeight) {
         if (point.x >= kMiniMapScreenPos.x && point.x < 544) {
             mm_renderer_.scrollLeft();
         } else if (point.x >= 584 && point.x < 624) {

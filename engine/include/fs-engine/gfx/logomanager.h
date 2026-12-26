@@ -46,7 +46,7 @@ public:
     ~LogoManager();
 
     //! Initialize logoManager by loading the logos
-    void loadLogos(const fs_eng::Palette &palette);
+    void loadLogos(const Palette &palette);
 
     //! Return the color value at the given index
     uint8_t getColorAtIndex(int colourIdx);
@@ -59,7 +59,7 @@ private:
     //! Copies logos data found in original files into a buffer before copying it to a surface
     void copyLogosPixelsToBuffer(const uint8_t *bigLogosData, uint8_t *logosBuffer);
 
-private:
+
     /*! Width for a normal logo*/
     static const int kLogoBigWidth;
     /*! Width for a small logo*/

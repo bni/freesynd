@@ -54,7 +54,7 @@ public:
     static const int MAX_AGENT;
 
     AgentManager();
-    ~AgentManager() {}
+    ~AgentManager() = default;
 
     void destroy();
 

@@ -85,7 +85,7 @@ protected:
     void loadSounds(const std::string &tabFile, const std::string &datFile, std::vector<std::unique_ptr<Sound>> &sounds);
     bool canUseAudio();
 
-protected:
+
     const int tabentry_startoffset_;
     const int tabentry_offset_;
     //!Store the sounds that are used during the game

@@ -55,8 +55,8 @@ SystemSDL::SystemSDL() {
     pGameTexture_ = nullptr;
     viewportRect_ = {0, 0, 0, 0};
     nativeAspectRatio_ = false;
-    gameHeight_ = fs_eng::kScreenHeight;
-    gameWidth_ = fs_eng::kScreenWidth;
+    gameHeight_ = kScreenHeight;
+    gameWidth_ = kScreenWidth;
 }
 
 SystemSDL::~SystemSDL() {
@@ -149,7 +149,7 @@ SDL_Window * SystemSDL::createWindow(bool fullscreen) {
                              SDL_WINDOW_FULLSCREEN);
     } else {
         sdlWindow = SDL_CreateWindow("Revolt",
-                          fs_eng::kScreenWidth * 2, fs_eng::kScreenWidth * 3 / 2,
+                          kScreenWidth * 2, kScreenWidth * 3 / 2,
                           0);
     }
 
@@ -228,8 +228,8 @@ void SystemSDL::calculateGameViewport() {
             if (isFullscreen) {
                 // Default to ~2x at 1440p: use 1.5x native resolution as base unit
                 // (960×600), yielding n=1 at 720p/1080p, n=2 at 1440p, n=3 at 4K.
-                n = std::min(winW / (fs_eng::kScreenWidth * 3 / 2),
-                             winH / (fs_eng::kScreenHeight * 3 / 2));
+                n = std::min(winW / (kScreenWidth * 3 / 2),
+                             winH / (kScreenHeight * 3 / 2));
             } else {
                 n = 2; // Default 2x scale in windowed mode
             }
@@ -242,12 +242,12 @@ void SystemSDL::calculateGameViewport() {
         // Menus: original 320x200 was displayed on a 4:3 CRT, equivalent to
         // 640x480 in our doubled coordinate space. Stretch 400 source rows to
         // 480 display rows to replicate the CRT pixel aspect ratio.
-        gameWidth_  = fs_eng::kScreenWidth;
-        gameHeight_ = fs_eng::kScreenHeight;
-        int targetH = fs_eng::kScreenWidth * 3 / 4; // 480
-        int n = std::min(winW / fs_eng::kScreenWidth, winH / targetH);
+        gameWidth_  = kScreenWidth;
+        gameHeight_ = kScreenHeight;
+        int targetH = kScreenWidth * 3 / 4; // 480
+        int n = std::min(winW / kScreenWidth, winH / targetH);
         if (n < 1) n = 1;
-        int scaledW = n * fs_eng::kScreenWidth;
+        int scaledW = n * kScreenWidth;
         int scaledH = n * targetH;
         viewportRect_ = {(winW - scaledW) / 2, (winH - scaledH) / 2, scaledW, scaledH};
     }
@@ -557,11 +557,11 @@ bool like(int a, int b) {
  * channel), so the alpha is forced here.
  * @param color The color to use
  */
-void SystemSDL::setDrawColor(fs_eng::FSColor color) {
+void SystemSDL::setDrawColor(FSColor color) {
     SDL_SetRenderDrawColor(pRenderer_, color.r, color.g, color.b, 0xFF);
 }
 
-void SystemSDL::drawPoint (Point2D position, fs_eng::FSColor color) {
+void SystemSDL::drawPoint (Point2D position, FSColor color) {
     setDrawColor(color);
     SDL_RenderPoint(pRenderer_, static_cast<float>(position.x), static_cast<float>(position.y));
 }
@@ -572,7 +572,7 @@ void SystemSDL::drawPoint (Point2D position, fs_eng::FSColor color) {
  * @param length The length of the line
  * @param color Color of the line
  */
-void SystemSDL::drawVLine(Point2D start, int length, fs_eng::FSColor color) {
+void SystemSDL::drawVLine(Point2D start, int length, FSColor color) {
     setDrawColor(color);
     SDL_RenderLine( pRenderer_, static_cast<float>(start.x), static_cast<float>(start.y),
                     static_cast<float>(start.x), static_cast<float>(start.y + length) );
@@ -584,7 +584,7 @@ void SystemSDL::drawVLine(Point2D start, int length, fs_eng::FSColor color) {
  * @param length The length of the line
  * @param color Color of the line
  */
-void SystemSDL::drawHLine(Point2D start, int length, fs_eng::FSColor color) {
+void SystemSDL::drawHLine(Point2D start, int length, FSColor color) {
     setDrawColor(color);
     SDL_RenderLine( pRenderer_, static_cast<float>(start.x), static_cast<float>(start.y),
                     static_cast<float>(start.x + length), static_cast<float>(start.y) );
@@ -598,7 +598,7 @@ void SystemSDL::drawHLine(Point2D start, int length, fs_eng::FSColor color) {
  * @param dashOffset This value is used to animate the dashline. Its maximum is twice of dashLength.
  * @param color Color of the line
  */
-void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int dashOffset, fs_eng::FSColor color) {
+void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int dashOffset, FSColor color) {
     // dashOffset cannot be longer than 2 times the length of a segment
     // knowing that drawn and non drawn segments are equals
     dashOffset %= 2 * dashLength;
@@ -612,8 +612,8 @@ void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int d
     if (dashOffset <= dashLength) {
         segmentEnd.y += dashOffset;
     } else {
-        segmentStart.y += (dashOffset - dashLength);
-        segmentEnd.y = (segmentStart.y + dashLength);
+        segmentStart.y += dashOffset - dashLength;
+        segmentEnd.y = segmentStart.y + dashLength;
     }
     SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
                    static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
@@ -626,7 +626,7 @@ void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int d
             break;
         }
         segmentStart.y = segmentEnd.y + dashLength;
-        segmentEnd.y = (segmentStart.y + dashLength > end.y) ? end.y : segmentStart.y + dashLength;
+        segmentEnd.y = segmentStart.y + dashLength > end.y ? end.y : segmentStart.y + dashLength;
         SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
                        static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
         distanceDone += dashLength + (segmentEnd.y - segmentStart.y);
@@ -642,7 +642,7 @@ void SystemSDL::drawDashedVLine(Point2D start, int length, int dashLength, int d
  * @param dashOffset This value is used to animate the dashline. Its maximum is twice of dashLength.
  * @param color Color of the line
  */
-void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int dashOffset, fs_eng::FSColor color) {
+void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int dashOffset, FSColor color) {
     // dashOffset cannot be longer than 2 times the length of a segment
     // knowing that drawn and non drawn segments are equals
     dashOffset %= 2 * dashLength;
@@ -656,8 +656,8 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
     if (dashOffset <= dashLength) {
         segmentEnd.x += dashOffset;
     } else {
-        segmentStart.x += (dashOffset - dashLength);
-        segmentEnd.x = (segmentStart.x + dashLength);
+        segmentStart.x += dashOffset - dashLength;
+        segmentEnd.x = segmentStart.x + dashLength;
     }
     SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
                    static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
@@ -670,7 +670,7 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
             break;
         }
         segmentStart.x = segmentEnd.x + dashLength;
-        segmentEnd.x = (segmentStart.x + dashLength > end.x) ? end.x : segmentStart.x + dashLength;
+        segmentEnd.x = segmentStart.x + dashLength > end.x ? end.x : segmentStart.x + dashLength;
         SDL_RenderLine(pRenderer_, static_cast<float>(segmentStart.x), static_cast<float>(segmentStart.y),
                        static_cast<float>(segmentEnd.x), static_cast<float>(segmentEnd.y));
         distanceDone += dashLength + (segmentEnd.x - segmentStart.x);
@@ -684,7 +684,7 @@ void SystemSDL::drawDashedHLine(Point2D start, int length, int dashLength, int d
  * @param end 
  * @param color 
  */
-void SystemSDL::drawLine(Point2D start, Point2D end, fs_eng::FSColor color) {
+void SystemSDL::drawLine(Point2D start, Point2D end, FSColor color) {
     setDrawColor(color);
     SDL_RenderLine( pRenderer_, static_cast<float>(start.x), static_cast<float>(start.y),
                     static_cast<float>(end.x), static_cast<float>(end.y) );
@@ -697,7 +697,7 @@ void SystemSDL::drawLine(Point2D start, Point2D end, fs_eng::FSColor color) {
  * @param height 
  * @param color 
  */
-void SystemSDL::drawRect(Point2D pos, int width, int height, fs_eng::FSColor color) {
+void SystemSDL::drawRect(Point2D pos, int width, int height, FSColor color) {
     SDL_FRect outlineRect = { static_cast<float>(pos.x), static_cast<float>(pos.y),
                               static_cast<float>(width), static_cast<float>(height)};
     setDrawColor(color);
@@ -711,7 +711,7 @@ void SystemSDL::drawRect(Point2D pos, int width, int height, fs_eng::FSColor col
  * @param height 
  * @param color 
  */
-void SystemSDL::drawFillRect(Point2D pos, int width, int height, fs_eng::FSColor color) {
+void SystemSDL::drawFillRect(Point2D pos, int width, int height, FSColor color) {
     SDL_FRect outlineRect = { static_cast<float>(pos.x), static_cast<float>(pos.y),
                               static_cast<float>(width), static_cast<float>(height)};
     setDrawColor(color);
@@ -763,7 +763,7 @@ uint32_t SystemSDL::getMousePos(Point2D &point) {
 }
 
 void SystemSDL::hideCursor() {
-    if (pCursorTexture_!= NULL) {
+    if (pCursorTexture_!= nullptr) {
         cursor_visible_ = false;
     } else {
         // Custom cursor surface doesn't
@@ -773,7 +773,7 @@ void SystemSDL::hideCursor() {
 }
 
 void SystemSDL::showCursor() {
-    if (pCursorTexture_ != NULL) {
+    if (pCursorTexture_ != nullptr) {
         cursor_visible_ = true;
     } else {
         // Custom cursor surface doesn't
@@ -855,17 +855,17 @@ void SystemSDL::usePickupCursor() {
  * Uses SDL_GetKeyboardState for polling (not event-based), so it works
  * correctly for keys held across multiple frames (e.g. WASD panning).
  */
-bool SystemSDL::isKeyDown(fs_eng::FS_KeyCode key) const {
+bool SystemSDL::isKeyDown(FS_KeyCode key) const {
     const bool *state = SDL_GetKeyboardState(nullptr);
-    if (key >= fs_eng::kKeyCode_A && key <= fs_eng::kKeyCode_Z) {
-        int letter = key - fs_eng::kKeyCode_A;  // 0 = 'a', 25 = 'z'
+    if (key >= kKeyCode_A && key <= kKeyCode_Z) {
+        int letter = key - kKeyCode_A;  // 0 = 'a', 25 = 'z'
         return state[SDL_SCANCODE_A + letter];
     }
     switch (key) {
-        case fs_eng::kKeyCode_Up:    return state[SDL_SCANCODE_UP];
-        case fs_eng::kKeyCode_Down:  return state[SDL_SCANCODE_DOWN];
-        case fs_eng::kKeyCode_Left:  return state[SDL_SCANCODE_LEFT];
-        case fs_eng::kKeyCode_Right: return state[SDL_SCANCODE_RIGHT];
+        case kKeyCode_Up:    return state[SDL_SCANCODE_UP];
+        case kKeyCode_Down:  return state[SDL_SCANCODE_DOWN];
+        case kKeyCode_Left:  return state[SDL_SCANCODE_LEFT];
+        case kKeyCode_Right: return state[SDL_SCANCODE_RIGHT];
         default: break;
     }
     return false;
@@ -896,23 +896,23 @@ std::unique_ptr<FSTexture> SystemSDL::createTexture() {
  * If there is an error, return English silently.
  * @return If no language matches the system locales, return English
  */
-fs_eng::FS_Lang SystemSDL::getLanguageFromSystem() {
-    fs_eng::FS_Lang resLang = fs_eng::ENGLISH;
+FS_Lang SystemSDL::getLanguageFromSystem() {
+    FS_Lang resLang = ENGLISH;
     SDL_Locale **locales = SDL_GetPreferredLocales(nullptr);
     if (locales != nullptr) {
         for (SDL_Locale **it = locales; *it != nullptr; it++) {
             const std::string lang((*it)->language);
             if (lang.compare("en") == 0) {
-                resLang = fs_eng::ENGLISH;
+                resLang = ENGLISH;
                 break;
             } else if (lang.compare("fr") == 0) {
-                resLang = fs_eng::FRENCH;
+                resLang = FRENCH;
                 break;
             } else if (lang.compare("it") == 0) {
-                resLang = fs_eng::ITALIAN;
+                resLang = ITALIAN;
                 break;
             } else if (lang.compare("de") == 0) {
-                resLang = fs_eng::GERMAN;
+                resLang = GERMAN;
                 break;
             }
         }

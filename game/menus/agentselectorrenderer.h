@@ -114,7 +114,7 @@ private:
      */
     int getIpaBarLeftForAgent(size_t agent)
     {
-        return (agent % 2 == 1) ? kIpaBarLeft24 : kIpaBarLeft13;
+        return agent % 2 == 1 ? kIpaBarLeft24 : kIpaBarLeft13;
     }
 
     /*!
@@ -131,12 +131,12 @@ private:
     uint8_t getPercentage(int left, int x)
     {
         int offset = x - left;
-        return (uint8_t)(((float)offset / (float) kIpaBarWidth) * 100.0);
+        return (uint8_t)((float)offset / (float) kIpaBarWidth * 100.0);
     }
 
     void drawSelectorForAgent(size_t agentSlot, fs_knl::PedInstance *pAgent, bool isSelected, const fs_eng::Palette &palette);
     
-private:
+
     static const int kIpaBarWidth;
     static const int kIpaBarHeight;
     static const int kIpaBarLeft13;

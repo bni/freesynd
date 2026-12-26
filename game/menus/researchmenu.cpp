@@ -34,14 +34,14 @@
 using fs_eng::FontManager;
 
 ResearchMenu::ResearchMenu(fs_eng::MenuManager * m):
-        fs_eng::Menu(m, fs_game_menus::kMenuIdResearch, fs_game_menus::kMenuIdSelect, true) {
+        Menu(m, fs_game_menus::kMenuIdResearch, fs_game_menus::kMenuIdSelect, true) {
     cursorOnShow_ = kMenuCursor;
     
     tab_ = TAB_EQUIPS;
-    pSelectedWeapon_ = NULL;
-    pSelectedMod_ = NULL;
-    pSelectedRes_ = NULL;
-    pResForGraph_ = NULL;
+    pSelectedWeapon_ = nullptr;
+    pSelectedMod_ = nullptr;
+    pSelectedRes_ = nullptr;
+    pResForGraph_ = nullptr;
 
     addStatic(228, 35, "#RES_TITLE", FontManager::SIZE_4, false);          //Title
     txtTimeId_ = addStatic(500, 9, "", FontManager::SIZE_2, true);     // Time
@@ -97,8 +97,8 @@ ResearchMenu::~ResearchMenu() {
  */
 void ResearchMenu::showDetailsList() {
     getOption(cancelDescId_)->setVisible(false);
-    pSelectedWeapon_ = NULL;
-    pSelectedMod_ = NULL;
+    pSelectedWeapon_ = nullptr;
+    pSelectedMod_ = nullptr;
 
     if (tab_ == TAB_MODS) {
         pModsLBox_->setVisible(true);
@@ -130,7 +130,7 @@ void ResearchMenu::showFieldList() {
         pFieldModsLBox_->setVisible(true);
     }
 
-    pSelectedRes_ = NULL;
+    pSelectedRes_ = nullptr;
     getOption(researchId_)->setVisible(false);
     getOption(cancelSearchId_)->setVisible(false);
     getStatic(fieldTxtId_)->setVisible(false);
@@ -298,8 +298,8 @@ void ResearchMenu::handleRender()
 
         // draw progression
         std::list < fs_knl::Research::ProgressPoint > list = pResForGraph_->getProgressList();
-        for (std::list < fs_knl::Research::ProgressPoint >::iterator it = list.begin();
-                it != list.end(); it++) {
+        for (auto it = list.begin();
+                it != list.end(); ++it) {
             fs_knl::Research::ProgressPoint p = *it;
             Point2D nextPt {p.hours + 205, 350 - (int)(p.percentage *2.4f)};
 
@@ -320,7 +320,7 @@ void ResearchMenu::handleRender()
 
 void ResearchMenu::handleLeave() {
     // reset window presentation
-    pResForGraph_ = NULL;
+    pResForGraph_ = nullptr;
     showFieldList();
     showDetailsList();
     getStatic(searchTitleLblId_)->setText("");
@@ -331,7 +331,7 @@ void ResearchMenu::handleAction(const ActionDesc &action)
     // Field list box : Equips or Mods
     if (action.id == pFieldEquipLBox_->getId() || action.id == pFieldModsLBox_->getId()) {
         // get selected field
-        std::pair<int, void *> * pPair = static_cast<std::pair<int, void *> *> (action.ctx);
+        auto pPair = static_cast<std::pair<int, void *> *> (action.ctx);
         pSelectedRes_ = static_cast<fs_knl::Research *> (pPair->second);
 
         // Hide list
@@ -340,13 +340,13 @@ void ResearchMenu::handleAction(const ActionDesc &action)
         showResInfo();
 
     } else if (action.id == pModsLBox_->getId()) {  // Selection of an avalaible mod
-        std::pair<int, void *> * pPair = static_cast<std::pair<int, void *> *> (action.ctx);
+        auto pPair = static_cast<std::pair<int, void *> *> (action.ctx);
         pSelectedMod_ = static_cast<fs_knl::Mod *> (pPair->second);
         hideDetailsList();
         getOption(cancelDescId_)->setVisible(true);
 
     } else if (action.id == pEquipsLBox_->getId()) { // Selection of an avalaible weapon
-        std::pair<int, void *> * pPair = static_cast<std::pair<int, void *> *> (action.ctx);
+        auto pPair = static_cast<std::pair<int, void *> *> (action.ctx);
         pSelectedWeapon_ = static_cast<fs_knl::Weapon *> (pPair->second);
         hideDetailsList();
         getOption(cancelDescId_)->setVisible(true);
@@ -390,7 +390,7 @@ void ResearchMenu::handleAction(const ActionDesc &action)
 void ResearchMenu::onResearchEndEvent(fs_knl::ResearchEndEvent *pEvt) {
     // If current graph was for this research, make it disappear
     if (pResForGraph_ && pResForGraph_->getId() == pEvt->pResearch->getId()) {
-        pResForGraph_ = NULL;
+        pResForGraph_ = nullptr;
         getStatic(fundCurrLblId_)->setVisible(false);
         getStatic(searchTitleLblId_)->setText("");
     }

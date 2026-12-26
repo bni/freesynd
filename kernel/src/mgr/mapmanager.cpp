@@ -62,8 +62,8 @@ Map * MapManager::getMap(const LevelData::MapInfos &mapInfo) {
     LOG(Log::k_FLG_IO, "MapManager", "getMap", ("Load new map from file %s", filename.c_str()));
     size_t size;
     uint8_t *mapData = fs_utl::File::loadOriginalFile(filename, size);
-    if (mapData == NULL) {
-        return NULL;
+    if (mapData == nullptr) {
+        return nullptr;
     }
 
     maps_[mapNum] = createMap(mapNum, mapData, mapInfo);
@@ -90,10 +90,10 @@ Map * MapManager::createMap(uint16_t mapNum, uint8_t * mapData, const LevelData:
     LOG(Log::k_FLG_GFX, "MapManager", "createMap",
         ("Map size in tiles: max_x = %d, max_y = %d, max_z = %d.", maxX, maxY, maxZ));
 
-    uint32_t *lookup = new uint32_t[maxX * maxY];
+    auto lookup = new uint32_t[maxX * maxY];
     // NOTE : increased map height by 1 to enable range check on higher tiles
     int maxZWithRangeCheck = maxZ + 1;
-    fs_eng::Tile **tiles = new fs_eng::Tile*[maxX * maxY * maxZWithRangeCheck];
+    auto tiles = new fs_eng::Tile*[maxX * maxY * maxZWithRangeCheck];
 
     for (int i = 0; i < maxX * maxY; i++)
         lookup[i] = fs_utl::READ_LE_UINT32(mapData + 12 + i * 4);

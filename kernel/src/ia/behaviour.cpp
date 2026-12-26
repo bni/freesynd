@@ -45,7 +45,7 @@ Behaviour::~Behaviour() {
 }
 
 void Behaviour::destroyComponents() {
-    while(compLst_.size() != 0) {
+    while(!compLst_.empty()) {
         BehaviourComponent *pComp = compLst_.front();
         compLst_.pop_front();
         delete pComp;
@@ -54,8 +54,8 @@ void Behaviour::destroyComponents() {
 
 void Behaviour::handleBehaviourEvent(BehaviourEventType evtType, void *pCtxt) {
     BehaviourEvent event {pThisPed_, evtType, pCtxt};
-    for (std::list < BehaviourComponent * >::iterator it = compLst_.begin();
-            it != compLst_.end(); it++) {
+    for (auto it = compLst_.begin();
+            it != compLst_.end(); ++it) {
         (*it)->handleBehaviourEvent(event);
     }
     // Ped-level handlers for the states folded out of the components.
@@ -86,11 +86,11 @@ void Behaviour::execute(uint32_t elapsed, Mission *pMission) {
         return;
     }
 
-    for (std::list < BehaviourComponent * >::iterator it = compLst_.begin();
-            it != compLst_.end(); it++) {
+    for (auto it = compLst_.begin();
+            it != compLst_.end(); ++it) {
         BehaviourComponent *pComp = *it;
         if (pComp->isEnabled()) {
-            Behaviour::BehaviourParam param {elapsed, pMission, pThisPed_};
+            BehaviourParam param {elapsed, pMission, pThisPed_};
             pComp->execute(param);
         }
     }
@@ -140,7 +140,7 @@ void PersuadedBehaviourComponent::execute(const Behaviour::BehaviourParam &param
     if (status_ == kPersuadStatusInitializing) {
         param.pPed->destroyAllActions(true);
         // set follow owner as new default action
-        FollowAction *pAction = new FollowAction(param.pPed->owner());
+        auto pAction = new FollowAction(param.pPed->owner());
         param.pPed->addToDefaultActions(pAction);
         param.pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
         param.pPed->addMovementAction(pAction, false);
@@ -152,7 +152,7 @@ void PersuadedBehaviourComponent::execute(const Behaviour::BehaviourParam &param
                 // a weapon is found
                 // initiate alternative actions : go to weapon and take it
                 status_ = kPersuadStatusTakeWeapon;
-                if (param.pPed->altAction() == NULL) {
+                if (param.pPed->altAction() == nullptr) {
                     MovementAction * pActions = param.pPed->createActionPickup(pWeapon);
                     // set a warning after picking up weapon so we know we can select it
                     pActions->next()->setWarnBehaviour(true);
@@ -173,7 +173,7 @@ void PersuadedBehaviourComponent::execute(const Behaviour::BehaviourParam &param
 
 void PersuadedBehaviourComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event) {
     if (event.evtType == Behaviour::kBehvEvtWeaponOut) {
-        PedInstance *pPedSource = static_cast<PedInstance *> (event.pCtxt);
+        auto pPedSource = static_cast<PedInstance *> (event.pCtxt);
         if (pPedSource == event.pPed->owner()) {
             // the ped who is armed is our owner so select weapon or look for one
             if (event.pPed->numWeapons() > 0) {
@@ -184,11 +184,11 @@ void PersuadedBehaviourComponent::handleBehaviourEvent(const Behaviour::Behaviou
             }
         }
     } else if (event.evtType == Behaviour::kBehvEvtWeaponCleared) {
-        PedInstance *pPedSource = static_cast<PedInstance *> (event.pCtxt);
+        auto pPedSource = static_cast<PedInstance *> (event.pCtxt);
         if (pPedSource == event.pPed->owner()) {
             // the ped who cleared his weapon is our owner so deselect weapon or
             // stop searching for one
-            if (event.pPed->deselectWeapon() == NULL && status_ == kPersuadStatusLookForWeapon) {
+            if (event.pPed->deselectWeapon() == nullptr && status_ == kPersuadStatusLookForWeapon) {
                 status_ = kPersuadStatusFollow;
             }
         }
@@ -196,7 +196,7 @@ void PersuadedBehaviourComponent::handleBehaviourEvent(const Behaviour::Behaviou
         if (status_ == kPersuadStatusWaitForHitAction) {
             status_ = kPersuadStatusInitializing;
         } else {
-            Action::ActionType *pType = static_cast<Action::ActionType *> (event.pCtxt);
+            auto pType = static_cast<Action::ActionType *> (event.pCtxt);
             if (*pType == Action::kActTypePickUp) {
                 if (event.pPed->owner()->isArmed()) {
                     event.pPed->selectWeapon((size_t) 0);
@@ -209,7 +209,7 @@ void PersuadedBehaviourComponent::handleBehaviourEvent(const Behaviour::Behaviou
             }
         }
     } else if (event.evtType == Behaviour::kBehvEvtEnterVehicle) {
-        Vehicle *pVehicle = static_cast<Vehicle *> (event.pCtxt);
+        auto pVehicle = static_cast<Vehicle *> (event.pCtxt);
         MovementAction *pAction =
                 event.pPed->createActionEnterVehicle(pVehicle);
         event.pPed->addMovementAction(pAction, false);
@@ -246,12 +246,12 @@ WeaponInstance * PersuadedBehaviourComponent::findWeaponWithAmmo(Mission *pMissi
 
 void PersuadedBehaviourComponent::changeTargetWeaponInAltActions(WeaponInstance *pWeapon, PedInstance *pPed) {
     MovementAction *pAction = pPed->altAction();
-    while (pAction != NULL) {
+    while (pAction != nullptr) {
         if (pAction->type() == Action::kActTypeWalk) {
-            WalkAction *pWalk = static_cast<WalkAction *> (pAction);
+            auto pWalk = static_cast<WalkAction *> (pAction);
             pWalk->setDestination(pWeapon);
         } else if (pAction->type() == Action::kActTypePickUp) {
-            PickupWeaponAction *pWalk = static_cast<PickupWeaponAction *> (pAction);
+            auto pWalk = static_cast<PickupWeaponAction *> (pAction);
             pWalk->setWeapon(pWeapon);
         }
         pAction = pAction->next();
@@ -306,7 +306,7 @@ void PanicComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event
     case Behaviour::kBehvEvtActionEnded:
         if (!event.pPed->isCloseTo(pArmedPed_, kScoutDistance)) {
             // Ped is far from armed guy,
-            pArmedPed_ = NULL;
+            pArmedPed_ = nullptr;
             // so next time check if there another enemy around
             status_ = kPanicStatusCalm;
             scoutTimer_.setToMax();
@@ -331,7 +331,7 @@ PedInstance * PanicComponent::findNearbyArmedPed(Mission *pMission, PedInstance 
             return pOtherPed;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 /*!
@@ -343,8 +343,8 @@ void  PanicComponent::runAway(PedInstance *pPed) {
     // (person[0x2a]). The dispatcher installs RunAwayAction for the state.
     pPed->setTargetPerson(pArmedPed_);
     pPed->setNextStatePerson(PedInstance::kPersonStateRunAway);
-    if (pPed->altAction() == NULL) {
-        RunAwayAction *pAction = new RunAwayAction();
+    if (pPed->altAction() == nullptr) {
+        auto pAction = new RunAwayAction();
         pAction->setWarnBehaviour(true);
         pPed->addToAltActions(pAction);
         pPed->addToAltActions(new ResetScriptedAction(Action::kActionAlt));

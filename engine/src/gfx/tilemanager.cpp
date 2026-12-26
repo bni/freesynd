@@ -100,7 +100,7 @@ TileManager::~TileManager()
 void TileManager::loadTile(int id, const uint8_t * tilesData, uint8_t *typesData, uint8_t *tilesetBuffer)
 {
     int offset = id * kTileIndexSize;
-    uint8_t *tilePixels = new uint8_t[Tile::kTileWidth * Tile::kTileHeight];
+    auto tilePixels = new uint8_t[Tile::kTileWidth * Tile::kTileHeight];
     memset(tilePixels, 255, Tile::kTileWidth * Tile::kTileHeight);
 
     for (int i = 0; i < kSubTilePerWidth; ++i) {
@@ -131,8 +131,8 @@ void TileManager::loadTile(int id, const uint8_t * tilesData, uint8_t *typesData
     delete [] tilePixels;
 
     Point2D textureLoc {
-        (id % kNumOfTilesPerRow) * Tile::kTileWidth,
-        (id / kNumOfTilesPerCol) * Tile::kTileHeight};
+        id % kNumOfTilesPerRow * Tile::kTileWidth,
+        id / kNumOfTilesPerCol * Tile::kTileHeight};
     tiles_[id] = new Tile(id, notAlpha, toTileType(typesData[id]), textureLoc);
 }
 
@@ -146,7 +146,7 @@ void TileManager::loadTile(int id, const uint8_t * tilesData, uint8_t *typesData
 void TileManager::loadSubTile(const uint8_t * data, int subTileOffset, int index,
                  int stride, uint8_t * pixels)
 {
-    if (subTileOffset < TileManager::kTileHeaderLength)
+    if (subTileOffset < kTileHeaderLength)
         return;
 
     data += subTileOffset;
@@ -154,7 +154,7 @@ void TileManager::loadSubTile(const uint8_t * data, int subTileOffset, int index
     for (int i = 0; i < Tile::kSubTileHeight; ++i) {
         unpackBlocks4(data,
                       pixels + index + (Tile::kSubTileHeight - 1 - i) * stride);
-        data += TileManager::kSubTileRowLength;
+        data += kSubTileRowLength;
     }
 }
 
@@ -175,7 +175,7 @@ void TileManager::copyTilePixelsToBuffer(int id, const uint8_t *tilePixels, uint
     int row = id / kNumOfTilesPerRow;
     int col = id % kNumOfTilesPerCol;
     // start of the tile pixels in the destination surface (upper left corner of tile)
-    int tileOffsetDest = (col * Tile::kTileWidth) + (row * kNumOfTilesPerRow * Tile::kTileWidth * Tile::kTileHeight);
+    int tileOffsetDest = col * Tile::kTileWidth + row * kNumOfTilesPerRow * Tile::kTileWidth * Tile::kTileHeight;
 
     // Copy line by line
     for (int j=0; j < Tile::kTileHeight; j++) {
@@ -255,7 +255,7 @@ bool TileManager::loadTiles()
     }
 
     // Loads all tiles and put pixels in a temporaty buffer
-    uint8_t *tilesPixels = new uint8_t[kNumOfTiles * Tile::kTileHeight * Tile::kTileWidth];
+    auto tilesPixels = new uint8_t[kNumOfTiles * Tile::kTileHeight * Tile::kTileWidth];
     for (int i = 0; i < kNumOfTiles; ++i) {
         loadTile(i, tilesData, typesData, tilesPixels);
     }
@@ -294,7 +294,7 @@ bool TileManager::setPalette(int paletteId) {
         return false;
     }
 
-    for (size_t i = 0; i < fs_eng::kPaletteMaxColor; ++i) {
+    for (size_t i = 0; i < kPaletteMaxColor; ++i) {
         uint8_t r = paletteData[i * 3 + 0];
         uint8_t g = paletteData[i * 3 + 1];
         uint8_t b = paletteData[i * 3 + 2];

@@ -42,7 +42,7 @@ int getRDist(int dx, int dy) {
     if (s <= 0) {
         return 0;
     }
-    long long r = static_cast<long long>(std::sqrt(static_cast<double>(s)));
+    auto r = static_cast<long long>(std::sqrt(static_cast<double>(s)));
     while ((r + 1) * (r + 1) <= s) {
         ++r;
     }
@@ -111,9 +111,9 @@ int checkPoint1(int x, int y, int z, int type, const Mission *pMission) {
         case 0x0c:  // kHandrailLight
             return (z & ~0xff) + (z & 0x80) + 0x1000;
         case 0x10:  // kTrainStop (func_12520): a surface only under a train
-            return (pMission != nullptr
-                    && pMission->hasTrainAtTile(x / 256, y / 256))
-                ? ((z & ~0xff) + (z & 0x80) + 0x80)
+            return pMission != nullptr
+                    && pMission->hasTrainAtTile(x / 256, y / 256)
+                ? (z & ~0xff) + (z & 0x80) + 0x80
                 : 0;
         default:  // flat ground / road / wall types (func_12571)
             return (z & ~0xff) + (z & 0x80) + 0x80;
@@ -149,9 +149,9 @@ int checkPoint2(int x, int y, int z, int type, const Mission *pMission) {
         case 0x0c:  // kHandrailLight (func_1270f)
             return (z & ~0xff) + (z & 0x80) + 0x1000;
         case 0x10:  // kTrainStop (func_12720): +0x80 under a train, else 0
-            return (pMission != nullptr
-                    && pMission->hasTrainAtTile(x / 256, y / 256))
-                ? ((z & ~0xff) + (z & 0x80) + 0x80)
+            return pMission != nullptr
+                    && pMission->hasTrainAtTile(x / 256, y / 256)
+                ? (z & ~0xff) + (z & 0x80) + 0x80
                 : 0;
         default:  // kGround / kWall / kRoof / kRoadPedCross / (func_12773)
             return (z & ~0xff) + (z & 0x80) + 0x80;
@@ -226,7 +226,7 @@ int getAltitudePoint1(const Mission *pMission, int x, int y, int z) {
     }
     probe = static_cast<int16_t>(probe - 0x80);
     if (static_cast<int16_t>(probe) < 0) {
-        return (probe + 1) & 0x80;
+        return probe + 1 & 0x80;
     }
     altitude = checkPoint1(x, y, probe,
         tileTypeAt(pMission, x, y, probe), pMission);
@@ -253,7 +253,7 @@ int getAltitudePoint2(const Mission *pMission, int x, int y, int z) {
     }
     probe = static_cast<int16_t>(probe - 0x80);
     if (static_cast<int16_t>(probe) < 0) {
-        return (probe + 1) & 0x80;
+        return probe + 1 & 0x80;
     }
     altitude = checkPoint2(x, y, probe,
         tileTypeAt(pMission, x, y, probe), pMission);
@@ -356,8 +356,8 @@ bool doAHug(const Mission *pMission, PedInstance *pPed, int step, int offset,
     }
     WorldPoint pos(pPed->position());
     bool forcePoint1 = pPed->walkProbeUsesPoint1();
-    uint8_t heading = static_cast<uint8_t>(pPed->direction());
-    uint8_t candidate = static_cast<uint8_t>(heading + offset);
+    auto heading = static_cast<uint8_t>(pPed->direction());
+    auto candidate = static_cast<uint8_t>(heading + offset);
     int count = 0;
     while (count < 4) {
         WorldPoint target = pos;
@@ -377,7 +377,7 @@ bool doAHug(const Mission *pMission, PedInstance *pPed, int step, int offset,
     uint8_t hugDir = pPed->hugDir();
     bool allow = true;
     if (rdist < pPed->hugLastDist()) {
-        uint8_t a = static_cast<uint8_t>(hugDir - offset);
+        auto a = static_cast<uint8_t>(hugDir - offset);
         if (a == candidate) {
             allow = true;
         } else if (static_cast<uint8_t>(hugDir + 0x80) != candidate) {
@@ -438,7 +438,7 @@ bool checkLane(const Mission *pMission, int x, int y, int z, int start, int dx,
             if (pV->direction() != dir) {
                 continue;
             }
-            GenericCar *pCar = dynamic_cast<GenericCar *>(pV);
+            auto pCar = dynamic_cast<GenericCar *>(pV);
             if (pCar == nullptr) {
                 continue;
             }
@@ -508,7 +508,7 @@ int quickDecideOnHugDirection(Mission *pMission, const WorldPoint &pos,
     int count = 0;
     while (count < 4 && canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(angle), forcePoint1)) {
-        angle = (angle + 0x40) & 0xff;
+        angle = angle + 0x40 & 0xff;
         ++count;
     }
 
@@ -531,14 +531,14 @@ int quickDecideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
     // Original quick_decide_on_hug_direction (0x306d0) for a real ped: also
     // stores the hug state used by do_a_hug.
     WorldPoint pos(pPed->position());
-    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    auto heading = static_cast<uint8_t>(pPed->direction());
     bool forcePoint1 = pPed->walkProbeUsesPoint1();
     int angle = (((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40;
     angle &= 0xff;
     int count = 0;
     while (count < 4 && canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(angle), forcePoint1)) {
-        angle = (angle + 0x40) & 0xff;
+        angle = angle + 0x40 & 0xff;
         ++count;
     }
 
@@ -566,7 +566,7 @@ namespace {
  */
 void checkAHug(const Mission *pMission, WorldPoint &pos, uint8_t &heading,
         int step, int delta) {
-    uint8_t dir = static_cast<uint8_t>(heading + delta);
+    auto dir = static_cast<uint8_t>(heading + delta);
     for (int i = 0; i < 4; ++i) {
         int x = pos.x + ((trig::sin8(dir) * step) >> 8);
         int y = pos.y + ((trig::cos8(dir) * step) >> 8);
@@ -585,15 +585,15 @@ int decideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
     // of the person struct; the port simulates a local position.
     WorldPoint pos(pPed->position());
     const int rdist = getRDist(dest.x - pos.x, dest.y - pos.y);
-    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    auto heading = static_cast<uint8_t>(pPed->direction());
     const bool forcePoint1 = pPed->walkProbeUsesPoint1();
-    const int init = ((((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40) & 0xff;
+    const int init = (((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40 & 0xff;
 
     // First walkable direction stepping +0x40 (quick probe), and the full probe.
     int dirA = init;
     for (int i = 0; i < 4 && canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(dirA), forcePoint1); ++i) {
-        dirA = (dirA + 0x40) & 0xff;
+        dirA = dirA + 0x40 & 0xff;
     }
     int dirB = init;
     int j = 0;
@@ -602,7 +602,7 @@ int decideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
                 static_cast<uint8_t>(dirB), forcePoint1)) {
             break;
         }
-        dirB = (dirB + 0x40) & 0xff;
+        dirB = dirB + 0x40 & 0xff;
     }
     if (j >= 4) {
         // Fully blocked.
@@ -620,7 +620,7 @@ int decideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
     int bestDir = dirB;
     for (int k = 0; k < 8; ++k) {
         WorldPoint sim = pos;
-        uint8_t simHeading = static_cast<uint8_t>(dirB + k * 0x40);
+        auto simHeading = static_cast<uint8_t>(dirB + k * 0x40);
         checkAHug(pMission, sim, simHeading, 0x80, -0x40);
         sim.x += (trig::sin8(simHeading) * 0x80) >> 8;
         sim.y += (trig::cos8(simHeading) * 0x80) >> 8;

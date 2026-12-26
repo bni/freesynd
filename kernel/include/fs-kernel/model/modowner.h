@@ -35,14 +35,14 @@ class ModOwner {
 public:
     ModOwner() {
         for (int i = 0; i < 6; i++)
-            slots_[i] = NULL;
+            slots_[i] = nullptr;
     }
-    virtual ~ModOwner() {}
+    virtual ~ModOwner() = default;
     /*!
     * Returns true if the agent can be equiped with that mod version.
     */
     bool canHaveMod(Mod *pNewMod) {
-        if (pNewMod == NULL) {
+        if (pNewMod == nullptr) {
             return false;
         }
 
@@ -50,7 +50,7 @@ public:
         if (pMod) {
             // Agent has a mod of the same type
             // Returns true if equiped version if less than new version
-            return (pMod->getVersion() < pNewMod->getVersion());
+            return pMod->getVersion() < pNewMod->getVersion();
         }
 
         // There is no mod of that type so agent can be equiped
@@ -75,7 +75,7 @@ public:
      */
     bool hasMinimumVersionOfMod(Mod::EModType type, Mod::EModVersion version) {
         Mod *pMod = slots_[type];
-        return (pMod && pMod->getVersion() >= version);
+        return pMod && pMod->getVersion() >= version;
     }
 
     void clearSlots() {
@@ -194,6 +194,6 @@ private:
     }
 };
 
-};
+}
 
 #endif

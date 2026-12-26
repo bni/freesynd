@@ -44,7 +44,7 @@ public:
 
 protected:
     void onResearchEndEvent(fs_knl::ResearchEndEvent *pEvt);
-protected:
+
     /*! Id of the text widget for mission status.*/
     int txtStatusId_;
     /*! Id of the text widget for number of agents used.*/

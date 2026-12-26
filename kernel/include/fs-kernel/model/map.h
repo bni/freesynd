@@ -49,7 +49,7 @@ public:
     static const uint8_t kConnexionMaskExitEast; ///< Used to test if we can exit the tile by east
     static const uint8_t kConnexionMaskExitWest; ///< Used to test if we can exit the tile by west
     
-public:
+
     Map(fs_eng::TileManager *tileManager, uint16_t anId);
     ~Map();
 
@@ -98,7 +98,7 @@ public:
      * @param point 
      * @return True is tx coordinate of the point is less than min tx
      */
-    bool isScrollMinLimitHitOnTx(const fs_knl::TilePoint &point) {
+    bool isScrollMinLimitHitOnTx(const TilePoint &point) {
         return point.tx < minScrollTile_.x;
     }
     /*!
@@ -106,7 +106,7 @@ public:
      * @param point 
      * @return True is ty coordinate of the point is less than min ty
      */
-    bool isScrollMinLimitHitOnTy(const fs_knl::TilePoint &point) {
+    bool isScrollMinLimitHitOnTy(const TilePoint &point) {
         return point.ty < minScrollTile_.y;
     }
     /*!
@@ -114,7 +114,7 @@ public:
      * @param point 
      * @return True is tx coordinate of the point is greater than max Tx
      */
-    bool isScrollMaxLimitHitOnTx(const fs_knl::TilePoint &point) {
+    bool isScrollMaxLimitHitOnTx(const TilePoint &point) {
         return point.tx > maxScrollTile_.x;
     }
     /*!
@@ -122,12 +122,12 @@ public:
      * @param point 
      * @return True is ty coordinate of the point is greater than max Ty
      */
-    bool isScrollMaxLimitHitOnTy(const fs_knl::TilePoint &point) {
+    bool isScrollMaxLimitHitOnTy(const TilePoint &point) {
         return point.ty > maxScrollTile_.y;
     }
 
     //! Check that given point is whithin scroll limit and change if necessary
-    void clipToScrollLimits(fs_knl::TilePoint &point);
+    void clipToScrollLimits(TilePoint &point);
 
     //! Converts a Map tile position to a screen position
     void tileToScreenPoint(const TilePoint &tPt, Point2D *pScp);

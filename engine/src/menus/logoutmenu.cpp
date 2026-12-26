@@ -33,7 +33,7 @@ LogoutMenu::LogoutMenu(MenuManager * m):Menu(m, kMenuIdLogout, kMenuIdNoMenu, tr
 timerLogout_(750)
 {
     isCachable_ = false;
-    addStatic(0, 180, fs_eng::kScreenWidth, "#LGOUT_TITLE", FontManager::SIZE_4, true);
+    addStatic(0, 180, kScreenWidth, "#LGOUT_TITLE", FontManager::SIZE_4, true);
 }
 
 bool LogoutMenu::handleTick(uint32_t elapsed)

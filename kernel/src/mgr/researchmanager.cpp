@@ -30,7 +30,7 @@
 namespace fs_knl {
 
 ResearchManager::ResearchManager(WeaponManager *pWeaponManager, ModManager *pModManager) {
-    pCurrResearch_ = NULL;
+    pCurrResearch_ = nullptr;
     pWeaponManager_ = pWeaponManager;
     pModManager_ = pModManager;
 }
@@ -55,7 +55,7 @@ void ResearchManager::destroy() {
 
     availableModsSearch_.clear();
     availableWeaponsSearch_.clear();
-    pCurrResearch_ = NULL;
+    pCurrResearch_ = nullptr;
 }
 
 /*!
@@ -107,7 +107,7 @@ Research *ResearchManager::loadResearch(Weapon::WeaponType wt) {
             }
 
             // Create new research
-            Research *pRes = new Research(wt, name, fund, nextWeap);
+            auto pRes = new Research(wt, name, fund, nextWeap);
 
             // Check if searched weapon has already been discovered
             Weapon *pW = pWeaponManager_->getWeapon(wt);
@@ -122,7 +122,7 @@ Research *ResearchManager::loadResearch(Weapon::WeaponType wt) {
     } catch (...) {
         FSERR(Log::k_FLG_IO, "ResearchManager", "loadResearch", ("File %s cannot be read", filename.c_str()))
     }
-    return NULL;
+    return nullptr;
 }
 
 Research *ResearchManager::loadResearch(Mod::EModType mt, Mod::EModVersion version) {
@@ -143,15 +143,15 @@ Research *ResearchManager::loadResearch(Mod::EModType mt, Mod::EModVersion versi
         snprintf(tmp, sizeof(tmp), pattern, mt, version, "minFund");
         conf.readInto(min, tmp, 0);
 
-        if (min == 0 || name.size() == 0) {
+        if (min == 0 || name.empty()) {
             FSERR(Log::k_FLG_GAME, "ResearchManager", "loadResearch", ("Cannot load mod research %d, version %d", mt, version))
-            return NULL;
+            return nullptr;
         }
         return new Research(mt, version, name, min);
 
     } catch (...) {
         FSERR(Log::k_FLG_IO, "ResearchManager", "loadResearch", ("File %s cannot be read", filename.c_str()))
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -162,7 +162,7 @@ bool ResearchManager::reset() {
 
     for (int i=0; i<4; i++) {
         Research *pRes = loadResearch(defWeapons[i]);
-        if (pRes == NULL) {
+        if (pRes == nullptr) {
             return false;
         }
         availableWeaponsSearch_.add(pRes);
@@ -171,7 +171,7 @@ bool ResearchManager::reset() {
     Mod::EModType defMods[] = {Mod::MOD_LEGS, Mod::MOD_ARMS, Mod::MOD_CHEST,Mod::MOD_HEART, Mod::MOD_EYES, Mod::MOD_BRAIN};
     for (int i=0; i<6; i++) {
         Research *pRes = loadResearch(defMods[i], Mod::MOD_V2);
-        if (pRes == NULL) {
+        if (pRes == nullptr) {
             return false;
         }
         availableModsSearch_.add(pRes);
@@ -198,7 +198,7 @@ void ResearchManager::start(Research *pResearch) {
  * \param pResearch The completed search.
  */
 void ResearchManager::complete(Research *pResearch) {
-    Research *pNextRes = NULL;
+    Research *pNextRes = nullptr;
     // Enable new weapon or mods
     if (pResearch->getType() == Research::EQUIPS) {
         pWeaponManager_->enableWeapon(pResearch->getSearchWeapon());
@@ -228,7 +228,7 @@ void ResearchManager::complete(Research *pResearch) {
     EventManager::fire<ResearchEndEvent>(pResearch);
 
     if (pResearch == pCurrResearch_) {
-        pCurrResearch_ = NULL;
+        pCurrResearch_ = nullptr;
     }
 
     delete pResearch;
@@ -364,7 +364,7 @@ bool ResearchManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::F
 
         Research *pRes = loadResearch(mt, mv);
         pRes->loadFromFile(infile, Research::MODS, v);
-        if (pRes == NULL) {
+        if (pRes == nullptr) {
             return false;
         }
         availableModsSearch_.add(pRes);
@@ -424,7 +424,7 @@ bool ResearchManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::F
 
         Research *pRes = loadResearch(wt);
         pRes->loadFromFile(infile, Research::EQUIPS, v);
-        if (pRes == NULL) {
+        if (pRes == nullptr) {
             return false;
         }
         availableWeaponsSearch_.add(pRes);

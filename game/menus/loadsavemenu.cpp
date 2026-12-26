@@ -102,7 +102,7 @@ void LoadSaveMenu::handleAction(const ActionDesc &action) {
             }
         }
     } else if (action.id == saveButId_) {
-        if (editNameId_ != -1 && pTextFields_[editNameId_]->getText().size() != 0) {
+        if (editNameId_ != -1 && !pTextFields_[editNameId_]->getText().empty()) {
             if (g_gameCtrl.saveGameToFile(editNameId_, pTextFields_[editNameId_]->getText())) {
                 editNameId_ = -1;
                 menu_manager_->gotoMenu(fs_game_menus::kMenuIdMain);

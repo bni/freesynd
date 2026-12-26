@@ -58,7 +58,7 @@ void Squad::setMember(size_t slotId, PedInstance *pPedAgent) {
             size_++;
         }
     }
-};
+}
 
 //! Returns the agent on the given slot
 PedInstance * Squad::member(size_t slotId) {

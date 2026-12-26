@@ -65,7 +65,7 @@ protected:
     //! add given amount to train position and updates passengers position
     void changeTrainAndPassengersPosition(int distanceX, int distanceY);
 
-protected:
+
     //! Next part of the train
     TrainBody *pNextBody_;
     //! True means this train is moving on the X axis, else on the Y axis

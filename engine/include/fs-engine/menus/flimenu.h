@@ -95,11 +95,11 @@ protected:
 
     bool handleMouseDown(Point2D point, int button) override;
 
-    bool handleUnMappedKey(const FS_Key key) override;
+    bool handleUnMappedKey(FS_Key key) override;
 
     bool loadNextFli();
 
-protected:
+
     /*! The Fli player.*/
     FliPlayer fliPlayer_;
     /*! The list of animation to play.*/

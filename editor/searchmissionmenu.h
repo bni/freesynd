@@ -65,7 +65,7 @@ public:
     bool handleBeforeShow() override;
     void handleRender() override;
     void handleAction(const ActionDesc &action) override;
-    bool handleUnMappedKey(const fs_eng::FS_Key key) override;
+    bool handleUnMappedKey(fs_eng::FS_Key key) override;
 
 protected:
     void initPedTypeListAndWidget();
@@ -77,7 +77,7 @@ protected:
 
     void editMission();
 
-protected:
+
     int searchButId_;
     fs_eng::TextField *pmissionIdTF_;
     fs_eng::ListBox *pPedTypeListBox_;

@@ -56,7 +56,7 @@ class MinimapRenderer {
     };
 
     MinimapRenderer(const Point2D &screenPos) : topLeftCornerPos_(screenPos) {}
-    virtual ~MinimapRenderer() {}
+    virtual ~MinimapRenderer() = default;
 
     //! update the class with elapsed time
     virtual bool handleTick(uint32_t elapsed) = 0;
@@ -128,7 +128,7 @@ class BriefMinimapRenderer : public MinimapRenderer {
     //! If minimap is too far right or down, align with right or down border
     void clipMinimapToRightAndDown();
 
- protected:
+
     /*! A timer to control the blinking on the minimap.*/
     fs_utl::BoolTimer timerMiniMapBlink_;
 
@@ -214,10 +214,10 @@ protected:
      */
     bool isVisible(fs_knl::MapObject *pObject) {
         const fs_knl::TilePoint pt = pObject->position();
-        return (pt.tx >= world_.tx &&
-            pt.tx < (world_.tx + mm_maxtile_) &&
+        return pt.tx >= world_.tx &&
+            pt.tx < world_.tx + mm_maxtile_ &&
             pt.ty >= world_.ty &&
-            pt.ty < (world_.ty + mm_maxtile_));
+            pt.ty < world_.ty + mm_maxtile_;
     }
     /*!
      * Returns coord of the given tile relatively
@@ -238,10 +238,10 @@ protected:
      */
     bool isEvacuationCircleOnMinimap(int signal_px, int signal_py) {
         int maxPx = mm_maxtile_ * pixpertile_;
-        return (signal_px + kEvacuationRadius < maxPx &&
+        return signal_px + kEvacuationRadius < maxPx &&
                 signal_px - kEvacuationRadius > 0 &&
                 signal_py + kEvacuationRadius < maxPx &&
-                signal_py - kEvacuationRadius > 0);
+                signal_py - kEvacuationRadius > 0;
     }
 
     //! Clear all signals on map

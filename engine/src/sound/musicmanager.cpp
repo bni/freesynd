@@ -34,7 +34,7 @@ MusicManager::MusicManager()
     // -1 means music is not mute
     // other value stores music volume before mute
     volumeBeforeMute_ = -1;
-    audio_ = NULL;
+    audio_ = nullptr;
     disabled_ = false;
     currentFile_ = kMusicFileNoFile;
 }
@@ -44,7 +44,7 @@ MusicManager::~MusicManager()
 }
 
 bool MusicManager::isAudioInitialized() {
-    return audio_ != NULL && audio_->isInitialized();
+    return audio_ != nullptr && audio_->isInitialized();
 }
 
 void MusicManager::initialize(bool disabled, Audio* audio)
@@ -57,7 +57,7 @@ void MusicManager::initialize(bool disabled, Audio* audio)
     }
     // If audio has not been initialized -> do nothing
     if (!isAudioInitialized()) {
-        return;
+
     }
 
     LOG(Log::k_FLG_SND, "MusicManager", "initialize", ("Music initialized"))
@@ -72,8 +72,8 @@ void MusicManager::playSong(MusicSong song, bool loopForEver) {
     if (!disabled_) {
         int songNb;
 
-        MusicFile fileToOpen = (song == kMusicSongIntro) ? kMusicFileIntro : kMusicFileGame;
-        const std::string xmiName = (song == kMusicSongIntro) ? "intro.xmi" : "syngame.xmi";
+        MusicFile fileToOpen = song == kMusicSongIntro ? kMusicFileIntro : kMusicFileGame;
+        const std::string xmiName = song == kMusicSongIntro ? "intro.xmi" : "syngame.xmi";
         // Try lowercase first, then uppercase if that fails.
         std::string fullFilename = fs_utl::File::getOriginalDataFullPath(xmiName, false);
         if (!std::filesystem::exists(fullFilename))

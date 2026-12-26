@@ -190,7 +190,7 @@ protected:
 
     //! Selects a weapon based on the given criteria
     bool selectRequiredWeapon(const WeaponSelectCriteria &criteria);
-protected:
+
     /*!
      * The list of weapons carried by the holder.
      */

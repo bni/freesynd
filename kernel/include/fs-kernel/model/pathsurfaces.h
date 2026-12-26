@@ -60,7 +60,7 @@ namespace fs_knl {
             static bool isFlatSurface(SurfaceType type) {
                 return type == SurfaceType::kFloor ||
                         type == SurfaceType::kRoad ||
-                        (type == SurfaceType::kTrainPlatformNS || type == SurfaceType::kTrainPlatformEW);
+                        type == SurfaceType::kTrainPlatformNS || type == SurfaceType::kTrainPlatformEW;
             }
 
             //! Return true if thisTile is walkable by Ped and if the tile above is empty
@@ -68,7 +68,7 @@ namespace fs_knl {
                 // checking flat surface or stairs
                 return
                     (isFlatSurface(thisTile) || isStairs(thisTile)) &&
-                    (upperTile == SurfaceType::kEmpty);
+                    upperTile == SurfaceType::kEmpty;
             }
     };
 

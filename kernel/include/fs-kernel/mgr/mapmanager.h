@@ -50,7 +50,7 @@ protected:
     //! Use to correct some data after loading the map
     void patchMap(uint16_t mapId);
 
-protected:
+
     //! a cache of the latest maps
     std::map<int, Map *> maps_;
     fs_eng::TileManager *pTileManager_;

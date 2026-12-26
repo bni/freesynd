@@ -76,7 +76,7 @@ Sprite::Sprite()
     width_(0),
     height_(0),
     stride_(0),
-    sprite_data_(NULL)
+    sprite_data_(nullptr)
 {
 }
 
@@ -90,7 +90,7 @@ Sprite::Sprite(SpriteTabEntry entry)
     width_(entry.width),
     height_(entry.height),
     stride_(ceil8(entry.width)),
-    sprite_data_(NULL)
+    sprite_data_(nullptr)
 {
 }
 
@@ -100,14 +100,14 @@ Sprite::~Sprite()
         delete[] sprite_data_;
 
     width_ = height_ = stride_ = 0;
-    sprite_data_ = NULL;
+    sprite_data_ = nullptr;
 }
 
 int Sprite::ceil8(int v) {
     if (v <= 0)
         return 0;
 
-    return (v % 8) ? ((v / 8) + 1) * 8: v;
+    return v % 8 ? (v / 8 + 1) * 8: v;
 }
 
 void Sprite::loadSpriteFromPNG(const char *filename)
@@ -124,7 +124,7 @@ void Sprite::loadSpriteFromPNG(const char *filename)
         fclose(fp);
         return;
     }
-    png_structp png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, 0, 0, 0);
+    png_structp png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
     if (!png_ptr) {
         FSERR(Log::k_FLG_IO, "Sprite", "loadSpriteFromPNG", ("Error creating png read struct for %s.", filename))
         fclose(fp);
@@ -132,14 +132,14 @@ void Sprite::loadSpriteFromPNG(const char *filename)
     }
     png_infop info_ptr = png_create_info_struct(png_ptr);
     if (!info_ptr) {
-        png_destroy_read_struct(&png_ptr, 0, 0);
+        png_destroy_read_struct(&png_ptr, nullptr, nullptr);
         FSERR(Log::k_FLG_IO, "Sprite", "loadSpriteFromPNG", ("Error creating png info struct for %s.", filename))
         fclose(fp);
         return;
     }
     png_init_io(png_ptr, fp);
     png_set_sig_bytes(png_ptr, 8);
-    png_read_png(png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, 0);
+    png_read_png(png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, nullptr);
 
     png_bytep *row_pointers = png_get_rows(png_ptr, info_ptr);
 
@@ -163,7 +163,7 @@ void Sprite::loadSpriteFromPNG(const char *filename)
             memcpy(sprite_data_ + i * stride_, row_pointers[i], w);
     }
 
-    png_destroy_read_struct(&png_ptr, &info_ptr, 0);
+    png_destroy_read_struct(&png_ptr, &info_ptr, nullptr);
 
     fclose(fp);
 }
@@ -272,7 +272,7 @@ uint8_t * Sprite::loadSprite(const uint8_t * spritesData, SpriteTabEntry entry, 
 
     const uint8_t *spriteBlocks = spritesData + entry.spriteOffset;
 
-    uint8_t *spritePixel = new uint8_t[ stride_ * height_];
+    auto spritePixel = new uint8_t[ stride_ * height_];
     memset(spritePixel, 255, size_t(stride_ * height_));
 
     uint8_t *currentPixel;
@@ -325,11 +325,11 @@ uint8_t * Sprite::loadSprite(const uint8_t * spritesData, SpriteTabEntry entry, 
         for (int j = 0; j < height_; ++j) {
             currentPixel = spritePixel + j * stride_;
 
-            for (int i = 0; i < width_; i += Sprite::kPixelPerBlock) {
+            for (int i = 0; i < width_; i += kPixelPerBlock) {
                 unpackBlocks1(spriteBlocks, currentPixel);
 
-                spriteBlocks += Sprite::kBlockLength;
-                currentPixel += Sprite::kPixelPerBlock;
+                spriteBlocks += kBlockLength;
+                currentPixel += kPixelPerBlock;
             }
         }
     }
@@ -342,7 +342,7 @@ void Sprite::copyToBuffer(const uint8_t * spritePixels, uint8_t * spriteBuffer, 
         return;
     }
     // start of the tile pixels in the destination surface (upper left corner of tile)
-    int spriteOffsetDest = (location_.y * bufferWidth) + location_.x;
+    int spriteOffsetDest = location_.y * bufferWidth + location_.x;
 
     // Copy line by line
     for (int j=0; j < height_; j++) {

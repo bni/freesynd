@@ -71,7 +71,7 @@ WeaponInstance *WeaponHolder::removeWeaponAtIndex(size_t n) {
         return w;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 /*!
@@ -86,7 +86,7 @@ void WeaponHolder::removeWeapon(WeaponInstance *wi) {
     }
 
     if (std::erase(weapons_, wi)) {
-        wi->setOwner(NULL);
+        wi->setOwner(nullptr);
         handleWeaponRemoved(wi);
     }
 }
@@ -181,7 +181,7 @@ void WeaponHolder::selectWeapon(WeaponInstance *pWeaponToSelect) {
  * \return the deselected weapon.
  */
 WeaponInstance * WeaponHolder::deselectWeapon() {
-    WeaponInstance *wi = NULL;
+    WeaponInstance *wi = nullptr;
     if (isAnyWeaponSelected()) {
         wi = selectedWeapon_;
         selectedWeapon_ = nullptr;
@@ -224,7 +224,7 @@ bool WeaponHolder::selectRequiredWeapon(const WeaponSelectCriteria &criteria) {
                 for (const auto& pWeapon : weapons_) {
                     if (pWeapon->canShoot() && pWeapon->ammoRemaining() > 0)
                     {
-                        if (pWeapon->hasSameTypeAs(*(criteria.criteria.wi))) {
+                        if (pWeapon->hasSameTypeAs(*criteria.criteria.wi)) {
                             //We found a weapon of same type with ammo
                             // so remove all already found weapons
                             found_weapons.clear();

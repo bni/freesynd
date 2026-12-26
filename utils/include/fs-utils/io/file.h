@@ -103,7 +103,7 @@ namespace fs_utl {
         static void addMissingSlash(std::string& str);
         
 
-    private:
+
         /*! The path to the original game data.*/
         static fs::path dataPath_;
         /*! The path to our data files.*/
@@ -115,6 +115,6 @@ namespace fs_utl {
         /*! The original data set detected by testOriginalData().*/
         static OriginalDataVersion data_version_;
     };
-};
+}
 
 #endif

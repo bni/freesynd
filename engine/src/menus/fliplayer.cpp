@@ -308,8 +308,8 @@ FrameTypeChunkHeader FliPlayer::readFrameTypeChunkHeader(ChunkHeader chunkHead,
 }
 
 void FliPlayer::decodeByteRun(uint8_t *data) {
-    uint8_t *ptr = (uint8_t *) offscreen_;
-    while ((ptr - offscreen_) < (fli_info_.width * fli_info_.height)) {
+    auto ptr = (uint8_t *) offscreen_;
+    while (ptr - offscreen_ < fli_info_.width * fli_info_.height) {
         uint8_t chunks = *data++;
         while (chunks--) {
             int8_t count = *data++;
@@ -354,8 +354,8 @@ void FliPlayer::decodeDeltaFLC(uint8_t *data) {
             case OP_UNDEFINED:
                 break;
             case OP_LASTPIXEL:
-                *(uint8_t *) (offscreen_ + (currentLine * fli_info_.width) +
-                            (fli_info_.width - 1)) = (opcode & 0xFF);
+                *(uint8_t *) (offscreen_ + currentLine * fli_info_.width +
+                            (fli_info_.width - 1)) = opcode & 0xFF;
                 break;
             case OP_LINESKIPCOUNT:
                 currentLine += -(int16_t) opcode;
@@ -368,11 +368,11 @@ void FliPlayer::decodeDeltaFLC(uint8_t *data) {
         //Now interpret the RLE data
         while (packetCount--) {
             column += *data++;
-            int8_t rleCount = (int8_t) * data++;
+            auto rleCount = (int8_t) * data++;
 
             if (rleCount > 0) {
                 memcpy((void *) (offscreen_ +
-                                 (currentLine * fli_info_.width) + column),
+                                 currentLine * fli_info_.width + column),
                        data, rleCount * 2);
                 data += rleCount * 2;
                 column += rleCount * 2;
@@ -382,11 +382,11 @@ void FliPlayer::decodeDeltaFLC(uint8_t *data) {
                 data += 2;
                 for (int i = 0; i < -(int16_t) rleCount; ++i) {
                     *(uint16_t *) (offscreen_ +
-                                 (currentLine * fli_info_.width) + column +
-                                 (i * 2)) = dataWord;
+                                 currentLine * fli_info_.width + column +
+                                 i * 2) = dataWord;
                 }
 
-                column += (-(int16_t) rleCount) * 2;
+                column += -(int16_t) rleCount * 2;
             }
             else {            // End of cutscene ?
                 return;
@@ -488,7 +488,7 @@ void FliPlayer::setPalette(uint8_t *mem, int &nbColor) {
                 };
             }
             palPos += nbColorToUpdate;
-            mem += (nbColorToUpdate * 3);
+            mem += nbColorToUpdate * 3;
         }
     }
 }

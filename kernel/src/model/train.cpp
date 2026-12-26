@@ -36,7 +36,7 @@ TrainBody::TrainBody(uint16_t anId, uint8_t aType, Map *pMap, int startHp, bool 
     setHealth(startHp);
     setStartHealth(startHp);
 
-    pNextBody_ = NULL;
+    pNextBody_ = nullptr;
     moveOnXaxis_ = isMoveOnXAxis;
 }
 
@@ -67,14 +67,14 @@ void TrainBody::changeTrainAndPassengersPosition(int distanceX, int distanceY) {
     addOffsetToPosition(distanceX, distanceY);
 
     if (!passengers_.empty()) {
-        for (std::list<PedInstance *>::iterator it = passengers_.begin();
-            it != passengers_.end(); it++
+        for (auto it = passengers_.begin();
+            it != passengers_.end(); ++it
         ) {
             (*it)->setPosition(pos_);
         }
     }
 
-    if (pNextBody_ != NULL) {
+    if (pNextBody_ != nullptr) {
         pNextBody_->changeTrainAndPassengersPosition(distanceX, distanceY);
     }
 }
@@ -105,14 +105,14 @@ bool TrainHead::doMove(uint32_t elapsed)
     bool updated = false;
     uint32_t remainingTime = elapsed;
 
-    while ((!dest_path_.empty()) && remainingTime != 0) {
+    while (!dest_path_.empty() && remainingTime != 0) {
 
         // Get distance between vehicle and next NodePath
         WorldPoint destination(dest_path_.front());
 
         double distanceToNextNode = distanceToPosition(destination);
         // This is the time for all the remaining distance to the next node in the path
-        double availableTimeToNextNode = (distanceToNextNode / (double)speed()) * 1000.0;
+        double availableTimeToNextNode = distanceToNextNode / (double)speed() * 1000.0;
         // We cannot spend more time than the time remaining
         if (availableTimeToNextNode > remainingTime)
             availableTimeToNextNode = remainingTime;
@@ -122,10 +122,10 @@ bool TrainHead::doMove(uint32_t elapsed)
         int  distanceX = 0, distanceY = 0;
         if (isMovementOnXAxis()) {
             int diffx = destination.x - currentPos.x;
-            distanceX = (int)((diffx * (speed() * availableTimeToNextNode) / distanceToNextNode) / 1000);
+            distanceX = (int)(diffx * (speed() * availableTimeToNextNode) / distanceToNextNode / 1000);
         } else {
             int diffy = destination.y - currentPos.y;
-            distanceY = (int)((diffy * (speed() * availableTimeToNextNode) / distanceToNextNode) / 1000);
+            distanceY = (int)(diffy * (speed() * availableTimeToNextNode) / distanceToNextNode / 1000);
         }
 
         // Updates the remaining time
@@ -158,7 +158,7 @@ void TrainHead::stopIfDestinationReached(const WorldPoint &destinationPt) {
 
 void TrainHead::appendTrainBody(TrainBody *pTrainBodyToAdd) {
     TrainBody *pBody = this;
-    while (pBody->getNext() != NULL) {
+    while (pBody->getNext() != nullptr) {
         pBody = pBody->getNext();
     }
     pBody->setNext(pTrainBodyToAdd);

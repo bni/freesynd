@@ -47,7 +47,7 @@ AnimationManager::~AnimationManager()
 void AnimationManager::checkLoadIsOk() {
     if (!spritesManager_.loaded()) {
         LOG(Log::k_FLG_GFX, "AnimationManager", "load", ("Loading game sprites ..."))
-        fs_eng::Palette emptyPalette;
+        Palette emptyPalette;
         spritesManager_.loadSprites("hspr-0.tab", "hspr-0.dat", emptyPalette);
     }
 
@@ -101,7 +101,7 @@ void AnimationManager::addFramesAnimation(uint16_t firstFrameIndex) {
     firstFramePerAnim_.push_back(firstFrameIndex);
 }
 
-bool AnimationManager::setPalette(const fs_eng::Palette &missionPalette) {
+bool AnimationManager::setPalette(const Palette &missionPalette) {
     return spritesManager_.setPalette(missionPalette);
 }
 
@@ -126,7 +126,7 @@ bool AnimationManager::drawFrame(uint16_t animId, int frameId, const Point2D &sc
     assert(animId < firstFramePerAnim_.size());
 
     GameSpriteFrame *f = &frames_[firstFramePerAnim_[animId]];
-    if (f == NULL)
+    if (f == nullptr)
         return false;
 
     while (frameId) {

@@ -50,6 +50,6 @@ public:
     }
 };
 
-template<typename T> T *Singleton<T>::singleton_ = 0;
+template<typename T> T *Singleton<T>::singleton_ = nullptr;
 
 #endif

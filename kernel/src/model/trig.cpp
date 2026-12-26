@@ -116,7 +116,7 @@ int arctan(int16_t a, int16_t b) {
     }
     b = static_cast<int16_t>(-b);
     if (a < b) {
-        return (0x100 - kArctanTable[(static_cast<int>(a) << 8) / b]) & 0xff;
+        return 0x100 - kArctanTable[(static_cast<int>(a) << 8) / b] & 0xff;
     }
     return kArctanTable[(static_cast<int>(b) << 8) / a] + 0xC0;
 }

@@ -61,18 +61,18 @@ public:
     //! Sets the sound volume parameter to the given value in the config file
     void updateSoundVolume(int volume);
 
-    fs_eng::FS_Lang currLanguage(void) {return curr_language_; }
+    FS_Lang currLanguage() {return curr_language_; }
     std::string getMessage(const std::string & id);
     void getMessage(const std::string & id, std::string & msg);
 
 private:
-    void readLanguage(const int languageId);
+    void readLanguage(int languageId);
     //! Reads (or creates) the per-user config file and applies its values.
     void readOrCreateUserConf();
     //! Writes the in-memory user configuration back to disk.
     bool saveUserConf();
 
-private:
+
     /*! True means the game will run in fullscreen. */
     bool fullscreen_;
     /*! True means the intro will be played.*/
@@ -81,7 +81,7 @@ private:
     bool test_files_;
     /*! Language file. */
     ConfigFile  *language_;
-    fs_eng::FS_Lang curr_language_;
+    FS_Lang curr_language_;
     //! Volume of sound : from 0 to 128
     int soundVolume_;
     //! Forced integer scale factor for gameplay (0 = auto-calculate from window size)

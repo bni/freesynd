@@ -95,7 +95,7 @@ public:
 
     //! Constructor
     Tile(int id, bool notAlpha, EType type, Point2D textLoc);
-    ~Tile() {}
+    ~Tile() = default;
 
     //! Returns the tile id
     int id() const { return id_; }
@@ -106,8 +106,8 @@ public:
 
     //! Convenience method to tell whether this tile is a road type or not
     bool isRoad() {
-        return  (type_ == kRoadCurve || id_ == kTileIdPedCrossEW || id_ == kTileIdPedCrossNS ||
-                (type_ > kGround && type_ < kWall));
+        return  type_ == kRoadCurve || id_ == kTileIdPedCrossEW || id_ == kTileIdPedCrossNS ||
+                (type_ > kGround && type_ < kWall);
     }
     //! Convenience method to tell whether this tile is a stair type or not
     bool isStairs() {

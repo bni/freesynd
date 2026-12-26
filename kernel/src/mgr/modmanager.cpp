@@ -89,8 +89,8 @@ void ModManager::enableMod(Mod::EModType mt, Mod::EModVersion ver) {
     Mod *pMod = getMod(mt, ver);
 
     // removes it from cache
-    for (std::vector < Mod * >::iterator it = preFetch_.begin();
-         it != preFetch_.end(); it++) {
+    for (auto it = preFetch_.begin();
+         it != preFetch_.end(); ++it) {
              if (pMod == *it) {
                 preFetch_.erase(it);
                 break;
@@ -236,7 +236,7 @@ Mod *ModManager::loadMod(Mod::EModType mt, Mod::EModVersion ver) {
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 bool ModManager::saveToFile(fs_utl::PortableFile &file) {
@@ -284,7 +284,7 @@ bool ModManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Format
 Mod* ModManager::getHighestVersion(Mod::EModType mt)
 {
     int highest_ver = -1;
-    Mod *pMod = NULL;
+    Mod *pMod = nullptr;
     for (unsigned i = 0; i != mods_.size(); ++i) {
         if (mt == mods_.get(i)->getType()
             && highest_ver < mods_.get(i)->getVersion())

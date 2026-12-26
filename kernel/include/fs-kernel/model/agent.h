@@ -44,7 +44,7 @@ namespace fs_knl {
 class Agent : public WeaponHolder, public ModOwner {
 public:
     Agent(const char *agent_name, bool male);
-    ~Agent() {}
+    ~Agent() = default;
 
     int getId() { return id_;}
     const char *getName() { return name_.c_str(); }

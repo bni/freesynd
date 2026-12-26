@@ -165,7 +165,7 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
             if (p->isAlive() && p->isDrawable()) {
                 Point2D topLeftPt = { 10,
                     (1 + p->tileZ()) * fs_eng::Tile::kTileHeight/3 - 
-                    (p->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+                    p->offZ() * fs_eng::Tile::kTileHeight/3 / 128};
 
                 if (map_renderer_.isMouseHovering(point, *p, topLeftPt, {21, 34})) {
                     // mouse pointer is on the object, so it's the new target
@@ -198,7 +198,7 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
 
                 if (w->isDrawable()) {
                     Point2D topLeftPt = { 10, -4 + w->tileZ() * fs_eng::Tile::kTileHeight/3
-                            + (w->offZ() * fs_eng::Tile::kTileHeight/3) / 128};
+                            + w->offZ() * fs_eng::Tile::kTileHeight/3 / 128};
                 
                     if (map_renderer_.isMouseHovering(point, *w, topLeftPt, {20, 15})) {
                         target_ = w;
@@ -401,8 +401,8 @@ void GameplayMenu::handleLeave()
 
     tick_count_ = 0;
     sim_elapsed_ = 0;
-    target_ = NULL;
-    mission_ = NULL;
+    target_ = nullptr;
+    mission_ = nullptr;
     pan_accum_x_ = 0.0f;
     pan_accum_y_ = 0.0f;
     pan_vel_x_ = 0.0f;
@@ -559,7 +559,7 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
  * \param button Mouse button that was clicked
  */
 void GameplayMenu::handleClickOnWeaponSelector(Point2D point, int button) {
-    uint8_t w_num = static_cast<uint8_t>(((point.y - (2 + 46 + 44 + 10 + 46 + 44 + 15)) / 32) * 4
+    uint8_t w_num = static_cast<uint8_t>((point.y - (2 + 46 + 44 + 10 + 46 + 44 + 15)) / 32 * 4
             + point.x / 32);
     fs_knl::PedInstance *pLeader = selection_.leader();
     if (pLeader->isAlive()) {
@@ -876,7 +876,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     else if (key.keyCode >= fs_eng::kKeyCode_1 && key.keyCode <= fs_eng::kKeyCode_4) {
         size_t agentIdx = static_cast<size_t>(key.keyCode - fs_eng::kKeyCode_1);
         // Double press on the same key make the screen centers on the selection
-        if ((tick_count_ - lastSelectionTick_) < kDoublePressMs) {
+        if (tick_count_ - lastSelectionTick_ < kDoublePressMs) {
             if (selection_.getLeaderSlot() == agentIdx) {
                 map_renderer_.centerMapOnPed(selection_.leader());
             }
@@ -904,7 +904,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         uint8_t weapon_idx = (uint8_t) key.keyCode - (uint8_t) fs_eng::kKeyCode_F1;
         handleWeaponSelection(weapon_idx, ctrl);
         return true;
-    } else if ((key.keyCode == fs_eng::kKeyCode_D) && ctrl && mission_->isRunning()) { // selected agents are killed with 'd'
+    } else if (key.keyCode == fs_eng::kKeyCode_D && ctrl && mission_->isRunning()) { // selected agents are killed with 'd'
         // save current selection as it will be modified when agents die
         std::vector<fs_knl::PedInstance *> agents_suicide;
         for (SquadSelection::Iterator it = selection_.begin();
@@ -1099,7 +1099,7 @@ void GameplayMenu::drawPausePanel() {
 }
 
 void GameplayMenu::drawWeaponSelectors() {
-    fs_knl::PedInstance *p = NULL;
+    fs_knl::PedInstance *p = nullptr;
 
     p = selection_.leader();
 
@@ -1107,7 +1107,7 @@ void GameplayMenu::drawWeaponSelectors() {
         bool draw_pw = true;
         for (uint8_t j = 0; j < 2; j++) {
             for (uint8_t i = 0; i < 4; i++) {
-                fs_knl::WeaponInstance *wi = NULL;
+                fs_knl::WeaponInstance *wi = nullptr;
                 int s = 1601;
                 // NOTE: weapon selectors can be drawn by drawFrame instead
                 // of using current draw(), animations are folowing:
@@ -1222,7 +1222,7 @@ void GameplayMenu::updateMarkersPosition() {
     for (size_t i = 0; i < fs_knl::Squad::kMaxSlot; i++) {
         if (mission_->sfxObjects(i + 4)->isDrawable()) {
             fs_knl::PedInstance *pAgent = mission_->getSquad()->member(i);
-            if (pAgent != NULL && pAgent->isAlive()) {
+            if (pAgent != nullptr && pAgent->isAlive()) {
                 fs_knl::TilePoint agentPos = pAgent->position();
                 agentPos.ox -= 16;
                 agentPos.oz += 256;
@@ -1284,8 +1284,8 @@ void GameplayMenu::updateSelectAll() {
 
     // if number of agents alive is the same as number of selected agents
     // then button is pressed.
-    isButtonSelectAllPressed_ = ((nbAgentAlive == selection_.size()
-        && nbAgentAlive != 0) || nbAgentAlive == 1);
+    isButtonSelectAllPressed_ = (nbAgentAlive == selection_.size()
+        && nbAgentAlive != 0) || nbAgentAlive == 1;
 }
 
 /*!

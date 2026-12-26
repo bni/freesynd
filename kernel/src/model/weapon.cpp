@@ -59,141 +59,141 @@ Weapon::Weapon(WeaponType w_type, ConfigFile &conf)
     submittedToSearch_ = false;
 
     switch(w_type) {
-        case Weapon::Pistol:
-            idx_ = Weapon::Pistol_Anim;
+        case Pistol:
+            idx_ = Pistol_Anim;
             sample_ = fs_eng::PISTOL;
             dmg_type_ = kDmgTypeBullet;
-            shot_property_ = Weapon::wspt_Pistol;
+            shot_property_ = wspt_Pistol;
             impactAnims_.groundHit = SFXObject::sfxt_BulletHit;
             impactAnims_.objectHit = SFXObject::sfxt_BulletHit;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::Minigun:
-            idx_ = Weapon::Minigun_Anim;
+        case Minigun:
+            idx_ = Minigun_Anim;
             sample_ = fs_eng::MINIGUN;
             dmg_type_ = kDmgTypeBullet;
-            shot_property_ = Weapon::wspt_Minigun;
+            shot_property_ = wspt_Minigun;
             impactAnims_.groundHit = SFXObject::sfxt_BulletHit;
             impactAnims_.objectHit = SFXObject::sfxt_BulletHit;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::Flamer:
-            idx_ = Weapon::Flamer_Anim;
+        case Flamer:
+            idx_ = Flamer_Anim;
             sample_ = fs_eng::FLAME;
             dmg_type_ = kDmgTypeBurn;
-            shot_property_ = Weapon::wspt_Flamer;
+            shot_property_ = wspt_Flamer;
             impactAnims_.groundHit = SFXObject::sfxt_FlamerFire;
             impactAnims_.objectHit = SFXObject::sfxt_FlamerFire;
             impactAnims_.trace_anim = SFXObject::sfxt_FlamerFire;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::LongRange:
-            idx_ = Weapon::LongRange_Anim;
+        case LongRange:
+            idx_ = LongRange_Anim;
             sample_ = fs_eng::LONGRANGE;
             dmg_type_ = kDmgTypeBullet;
-            shot_property_ = Weapon::wspt_LongRange;
+            shot_property_ = wspt_LongRange;
             impactAnims_.groundHit = SFXObject::sfxt_BulletHit;
             impactAnims_.objectHit = SFXObject::sfxt_BulletHit;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::EnergyShield:
-            idx_ = Weapon::EnergyShield_Anim;
+        case EnergyShield:
+            idx_ = EnergyShield_Anim;
             sample_ = fs_eng::NO_SOUND;
             dmg_type_ = kDmgTypeNone;
-            shot_property_ = Weapon::wspt_EnergyShield;
+            shot_property_ = wspt_EnergyShield;
             impactAnims_.groundHit = SFXObject::sfxt_Unknown;
             impactAnims_.objectHit = SFXObject::sfxt_Unknown;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::Uzi:
-            idx_ = Weapon::Uzi_Anim;
+        case Uzi:
+            idx_ = Uzi_Anim;
             sample_ = fs_eng::UZI;
             dmg_type_ = kDmgTypeBullet;
-            shot_property_ = Weapon::wspt_Uzi;
+            shot_property_ = wspt_Uzi;
             impactAnims_.groundHit = SFXObject::sfxt_BulletHit;
             impactAnims_.objectHit = SFXObject::sfxt_BulletHit;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::Laser:
-            idx_ = Weapon::Laser_Anim;
+        case Laser:
+            idx_ = Laser_Anim;
             sample_ = fs_eng::LASER;
             dmg_type_ = kDmgTypeLaser;
-            shot_property_ = Weapon::wspt_Laser;
+            shot_property_ = wspt_Laser;
             impactAnims_.groundHit = SFXObject::sfxt_Fire_LongSmoke;
             impactAnims_.objectHit = SFXObject::sfxt_Unknown;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::GaussGun:
-            idx_ = Weapon::Gauss_Anim;
+        case GaussGun:
+            idx_ = Gauss_Anim;
             sample_ = fs_eng::GAUSSGUN;
             dmg_type_ = kDmgTypeExplosion;
-            shot_property_ = Weapon::wspt_GaussGun;
+            shot_property_ = wspt_GaussGun;
             impactAnims_.groundHit = SFXObject::sfxt_ExplosionFire;
             impactAnims_.objectHit = SFXObject::sfxt_ExplosionBall;
             impactAnims_.trace_anim = SFXObject::sfxt_Smoke;
             impactAnims_.rd_anim = SFXObject::sfxt_LargeFire;
             break;
-        case Weapon::Shotgun:
-            idx_ = Weapon::Shotgun_Anim;
+        case Shotgun:
+            idx_ = Shotgun_Anim;
             sample_ = fs_eng::SHOTGUN;
             dmg_type_ = kDmgTypeBullet;
-            shot_property_ = Weapon::wspt_Shotgun;
+            shot_property_ = wspt_Shotgun;
             impactAnims_.groundHit = SFXObject::sfxt_BulletHit;
             impactAnims_.objectHit = SFXObject::sfxt_BulletHit;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::MediKit:
-            idx_ = Weapon::Unarmed_Anim;
+        case MediKit:
+            idx_ = Unarmed_Anim;
             sample_ = fs_eng::NO_SOUND;
             dmg_type_ = kDmgTypeNone;
-            shot_property_ = Weapon::wspt_MediKit;
+            shot_property_ = wspt_MediKit;
             impactAnims_.groundHit = SFXObject::sfxt_Unknown;
             impactAnims_.objectHit = SFXObject::sfxt_Unknown;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::Scanner:
-            idx_ = Weapon::Unarmed_Anim;
+        case Scanner:
+            idx_ = Unarmed_Anim;
             sample_ = fs_eng::NO_SOUND;
             dmg_type_ = kDmgTypeNone;
-            shot_property_ = Weapon::wspt_Scanner;
+            shot_property_ = wspt_Scanner;
             impactAnims_.groundHit = SFXObject::sfxt_Unknown;
             impactAnims_.objectHit = SFXObject::sfxt_Unknown;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::AccessCard:
-            idx_ = Weapon::Unarmed_Anim;
+        case AccessCard:
+            idx_ = Unarmed_Anim;
             sample_ = fs_eng::NO_SOUND;
             dmg_type_ = kDmgTypeNone;
-            shot_property_ = Weapon::wspt_AccessCard;
+            shot_property_ = wspt_AccessCard;
             impactAnims_.groundHit = SFXObject::sfxt_Unknown;
             impactAnims_.objectHit = SFXObject::sfxt_Unknown;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_Unknown;
             break;
-        case Weapon::TimeBomb:
-            idx_ = Weapon::Unarmed_Anim;
+        case TimeBomb:
+            idx_ = Unarmed_Anim;
             sample_ = fs_eng::EXPLOSION;
             dmg_type_ = kDmgTypeExplosion;
-            shot_property_ = Weapon::wspt_TimeBomb;
+            shot_property_ = wspt_TimeBomb;
             impactAnims_.groundHit = SFXObject::sfxt_ExplosionFire;
             impactAnims_.objectHit = SFXObject::sfxt_ExplosionBall;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
             impactAnims_.rd_anim = SFXObject::sfxt_ExplosionFire;
             break;
-        case Weapon::Persuadatron:
-            idx_ = Weapon::Unarmed_Anim;
+        case Persuadatron:
+            idx_ = Unarmed_Anim;
             sample_ = fs_eng::PERSUADE;
             dmg_type_ = kDmgTypePersuasion;
-            shot_property_ = Weapon::wspt_Persuadatron;
+            shot_property_ = wspt_Persuadatron;
             impactAnims_.groundHit = SFXObject::sfxt_Unknown;
             impactAnims_.objectHit = SFXObject::sfxt_Unknown;
             impactAnims_.trace_anim = SFXObject::sfxt_Unknown;
@@ -303,16 +303,16 @@ int Weapon::calculateReloadingCost(int remaingAmmo) {
  * \return an instance of WeaponInstance
  */
 WeaponInstance *WeaponInstance::createInstance(Weapon *pWeaponClass, int remainingAmmo) {
-    return new WeaponInstance(pWeaponClass, weaponIdCnt++, NULL, remainingAmmo);
+    return new WeaponInstance(pWeaponClass, weaponIdCnt++, nullptr, remainingAmmo);
 }
 
 WeaponInstance::WeaponInstance(Weapon * pWeaponClass, uint16_t anId, Map *pMap, int remainingAmmo) :
-        ShootableMapObject(anId, pMap, MapObject::kNatureWeapon),
+        ShootableMapObject(anId, pMap, kNatureWeapon),
         bombSoundTimer(pWeaponClass->reloadTime()), bombExplosionTimer(pWeaponClass->explosionDelay()),
         flamerTimer_(180), shieldTimer_(static_cast<uint32_t>(pWeaponClass->fireRate())) {
     pWeaponClass_ = pWeaponClass;
     ammo_remaining_ = remainingAmmo == -1 ? pWeaponClass->ammoCapacity() : remainingAmmo;
-    pOwner_ = NULL;
+    pOwner_ = nullptr;
     activated_ = false;
     if (pWeaponClass->getType() == Weapon::TimeBomb
         || pWeaponClass->getType() == Weapon::Flamer) {
@@ -320,7 +320,7 @@ WeaponInstance::WeaponInstance(Weapon * pWeaponClass, uint16_t anId, Map *pMap, 
     }
     health_ = 1;
     start_health_ = 1;
-    pFlamerShot_ = NULL;
+    pFlamerShot_ = nullptr;
 
     onGroundAnim_ = animationPlayer_->addAnimation(
                                         pWeaponClass_->onGroundAnimationId(),
@@ -455,7 +455,7 @@ void WeaponInstance::fire(Mission *pMission, DamageToInflict &dmg, uint32_t elap
         health_ = 0;
         deactivate();
         Explosion::createExplosion(pMission, this,
-            (double)pWeaponClass_->rangeDmg(), pWeaponClass_->damagePerShot());
+            pWeaponClass_->rangeDmg(), pWeaponClass_->damagePerShot());
     } else {
         // For other weapons, damage are done immediatly because projectile speed
         // is too high to draw them

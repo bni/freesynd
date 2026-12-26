@@ -100,17 +100,17 @@ MissionBriefing *MissionManager::loadBriefing(int n) {
     }
     size_t size;
     uint8_t *data = fs_utl::File::loadOriginalFile(filename, size);
-    if (data == NULL) {
-        return NULL;
+    if (data == nullptr) {
+        return nullptr;
     }
 
     // Create Briefing
-    MissionBriefing *p_mb = new MissionBriefing();
+    auto p_mb = new MissionBriefing();
     // Loads briefing text
     if (!p_mb->loadBriefing(data, size)) {
         delete[] data;
         delete p_mb;
-        return NULL;
+        return nullptr;
     }
     delete[] data;
 
@@ -118,14 +118,14 @@ MissionBriefing *MissionManager::loadBriefing(int n) {
     LevelData::LevelDataAll level_data;
     if (load_level_data(n, level_data)) {
         Map *p_map = mapManager_.getMap(level_data.mapinfos);
-        if (p_map == NULL) {
+        if (p_map == nullptr) {
             delete p_mb;
-            return NULL;
+            return nullptr;
         }
         p_mb->init_minimap(p_map, level_data);
     } else {
         delete p_mb;
-        return NULL;
+        return nullptr;
     }
 
     return p_mb;
@@ -162,14 +162,14 @@ Mission *MissionManager::loadMission(int missionId, int paletteId)
         }
     }
     destroyMission();
-    return NULL;
+    return nullptr;
 }
 
 void MissionManager::destroyMission() {
     if (pMission_) {
         LOG(Log::k_FLG_IO, "MissionManager", "destroyMission()", ("destroy mission"));
         delete pMission_;
-        pMission_ = NULL;
+        pMission_ = nullptr;
     }
 }
 
@@ -183,7 +183,7 @@ bool MissionManager::load_level_data(int n, LevelData::LevelDataAll &level_data)
     std::string filename = std::format("game{:02}.dat", n);
     LOG(Log::k_FLG_IO, "MissionManager", "load_level_data()", ("Loading file %s", filename.c_str()));
     uint8_t *data = fs_utl::File::loadOriginalFile(filename, size);
-    if (data == NULL) {
+    if (data == nullptr) {
         return false;
     }
 
@@ -270,8 +270,8 @@ void MissionManager::hackMissions(int missionId, uint8_t *data) {
         // adding additional walking points to scenarios
         uint8_t *scen_start = data + kScenarioOffset + 8 * 86;
         // coord offsets changing for next point
-        scen_start[4] = ((scen_start[4] & 0xFE) | 1);
-        scen_start[5] = (scen_start[5] & 0xFE);
+        scen_start[4] = (scen_start[4] & 0xFE) | 1;
+        scen_start[5] = scen_start[5] & 0xFE;
 
         scen_start = data + kScenarioOffset + 8 * 87;
         fs_utl::WRITE_LE_UINT16(scen_start, 90 * 8);
@@ -298,7 +298,7 @@ void MissionManager::hackMissions(int missionId, uint8_t *data) {
         scen_start += 4;
         // coords x = 42,ox = 0, y = 59, oy = 0, z = 2
         scen_start[0] = (42 << 1) | 1;
-        scen_start[1] = (59 << 1);
+        scen_start[1] = 59 << 1;
         // type 1 = reach location
         scen_start[3] = 1;
     }
@@ -472,11 +472,11 @@ void MissionManager::exportMissionData(LevelData::LevelDataAll &level_data, Miss
  */
 Mission * MissionManager::create_mission(LevelData::LevelDataAll &level_data) {
     Map *pMap = mapManager_.getMap(level_data.mapinfos);
-    if (pMap == NULL) {
-        return NULL;
+    if (pMap == nullptr) {
+        return nullptr;
     }
 
-    Mission *p_mission = new Mission();
+    auto p_mission = new Mission();
 
     // Init indexes
     DataIndex di;
@@ -553,7 +553,7 @@ Mission * MissionManager::create_mission(LevelData::LevelDataAll &level_data) {
         if (p_mission) {
             delete p_mission;
         }
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -592,7 +592,7 @@ void MissionManager::createWeapons(const LevelData::LevelDataAll &level_data, Da
 
 WeaponInstance * MissionManager::create_weapon_instance(const LevelData::Weapons &gamdata, Map *pMap) {
     Weapon::WeaponType wType = Weapon::Unknown;
-    WeaponInstance *pNewWeapon = NULL;
+    WeaponInstance *pNewWeapon = nullptr;
 
     switch (gamdata.sub_type) {
         case 0x01:
@@ -639,7 +639,7 @@ WeaponInstance * MissionManager::create_weapon_instance(const LevelData::Weapons
             break;
         default:
             FSERR(Log::k_FLG_GAME, "Mission", "create_weapon_instance", ("unknown weapon type : %d", gamdata.sub_type));
-            return NULL;
+            return nullptr;
     }
 
     Weapon *pWeapon = g_weaponMgr.getWeapon(wType);
@@ -656,7 +656,7 @@ WeaponInstance * MissionManager::create_weapon_instance(const LevelData::Weapons
 
 
 void MissionManager::createVehicles(const LevelData::LevelDataAll &level_data, DataIndex &di, Mission *pMission) {
-    TrainHead *pTrainHead = NULL;
+    TrainHead *pTrainHead = nullptr;
     for (uint16_t i = 0; i < 64; i++) {
         const LevelData::Cars & car = level_data.cars[i];
         // car.sub_type 0x09 - train
@@ -674,8 +674,8 @@ void MissionManager::createVehicles(const LevelData::LevelDataAll &level_data, D
             }
 
             if (v->getType() == Vehicle::kVehicleTypeTrainHead) {
-                TrainHead *pHead = dynamic_cast<TrainHead *>(v);
-                if (pTrainHead == NULL) {
+                auto pHead = dynamic_cast<TrainHead *>(v);
+                if (pTrainHead == nullptr) {
                     pTrainHead = pHead;
                 } else {
                     pTrainHead->appendTrainBody(pHead);
@@ -697,7 +697,7 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
     uint16_t cur_anim = fs_utl::READ_LE_UINT16(gamdata.index_current_anim) - dir;
     bool playBurnAnimation = false;
 
-    Vehicle *pVehicle = NULL;
+    Vehicle *pVehicle = nullptr;
     if (gamdata.sub_type == Vehicle::kVehicleTypeTrainHead) {
         LOG(Log::k_FLG_GAME, "MissionManager","createVehicleInstance", ("Create Train Head %d", id))
         pVehicle = new TrainHead(id, Vehicle::kVehicleTypeTrainHead, pMap, hp, gamdata.orientation == 192, 1024);
@@ -819,7 +819,7 @@ void MissionManager::createPeds(const LevelData::LevelDataAll &level_data, DataI
 
                 pVehicle->addPassenger(p);
                 if (setDriver) {
-                    GenericCar *pCar = dynamic_cast<GenericCar *>(pVehicle);
+                    auto pCar = dynamic_cast<GenericCar *>(pVehicle);
                     pCar->setDriver(p);
                 }
             }
@@ -880,11 +880,11 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
             if (v) {
                 if (v->isCar()) {
                     LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))
-                    GenericCar *pCar = dynamic_cast<GenericCar *>(v);
+                    auto pCar = dynamic_cast<GenericCar *>(v);
                     pPed->addToDefaultActions(new DriveVehicleAction(pCar, locT));
                 } else {
                     LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive train (a) %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))
-                    TrainHead *pTrain = dynamic_cast<TrainHead *>(v);
+                    auto pTrain = dynamic_cast<TrainHead *>(v);
                     pPed->addToDefaultActions(new DriveTrainAction(pTrain, locT));
                 }
             } else {
@@ -914,7 +914,7 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
             } else {
                 if (v->isCar()) {
                     LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), v->tileX(), v->tileY(), v->tileZ(), v->offX(), v->offY()))
-                    GenericCar *pCar = dynamic_cast<GenericCar *>(v);
+                    auto pCar = dynamic_cast<GenericCar *>(v);
                     pPed->addToDefaultActions(
                         new DriveVehicleAction(pCar, v->position()));
                 } else {
@@ -941,7 +941,7 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
     } // end while
 
     MovementAction *pScriptAction = pPed->defaultAction();
-    if (pScriptAction == NULL) {
+    if (pScriptAction == nullptr) {
         // When ped has no scenario, check its state : if ped is walking then
         // mark it so that the state dispatch (executePersonState) starts the
         // original wander state (fn_S_PERSON_WANDER).
@@ -1016,7 +1016,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
             case LevelData::kObjectiveTypePersuade:
                 if (bindx > 0 && bindx < 0x5C02) {
                     cindx = (bindx - 2) / 92;
-                    if ((cindx * 92 + 2) == bindx && di.pindx[cindx] != 0xFFFF) {
+                    if (cindx * 92 + 2 == bindx && di.pindx[cindx] != 0xFFFF) {
                         PedInstance *p = pMission->ped(di.pindx[cindx]);
                         objd = new ObjPersuade(p);
                         p->setPanicImmuned();
@@ -1033,7 +1033,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
             case LevelData::kObjectiveTypeAssassinate: // Assassinate a civilian
                 if (bindx > 0 && bindx < 0x5C02) {
                     cindx = (bindx - 2) / 92;
-                    if ((cindx * 92 + 2) == bindx && di.pindx[cindx] != 0xFFFF) {
+                    if (cindx * 92 + 2 == bindx && di.pindx[cindx] != 0xFFFF) {
                         PedInstance *p = pMission->ped(di.pindx[cindx]);
                         p->setPanicImmuned();
                         objd = new ObjAssassinate(p);
@@ -1048,7 +1048,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
             case LevelData::kObjectiveTypeProtect:
                 if (bindx > 0 && bindx < 0x5C02) {
                     cindx = (bindx - 2) / 92;
-                    if ((cindx * 92 + 2) == bindx && di.pindx[cindx] != 0xFFFF) {
+                    if (cindx * 92 + 2 == bindx && di.pindx[cindx] != 0xFFFF) {
                         PedInstance *p = pMission->ped(di.pindx[cindx]);
                         p->setPanicImmuned();
                         objd = new ObjProtect(p);
@@ -1064,7 +1064,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                 if (bindx >= 0x9562 && bindx < 0xDD62) {
                     bindx -= 0x9562;
                     cindx = bindx / 36;
-                    if ((cindx * 36) == bindx && di.weapons[cindx] != NULL) {
+                    if (cindx * 36 == bindx && di.weapons[cindx] != nullptr) {
                         objd = new ObjTakeWeapon(di.weapons[cindx]);
                         LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : TakeWeapon", i));
                     } else {
@@ -1087,7 +1087,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                 if (bindx >= 0x5C02 && bindx < 0x6682) {
                     bindx -= 0x5C02;
                     cindx = bindx / 42;
-                    if ((cindx * 42) == bindx && di.vindx[cindx] != 0xFFFF) {
+                    if (cindx * 42 == bindx && di.vindx[cindx] != 0xFFFF) {
                         objd = new ObjDestroyVehicle(pMission->vehicle(di.vindx[cindx]));
                         LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Destroy Vehicle", i));
                     } else {
@@ -1102,7 +1102,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                 if (bindx >= 0x5C02 && bindx < 0x6682) {
                     bindx -= 0x5C02;
                     cindx = bindx / 42;
-                    if ((cindx * 42) == bindx && di.vindx[cindx] != 0xFFFF) {
+                    if (cindx * 42 == bindx && di.vindx[cindx] != 0xFFFF) {
                         objd = new ObjUseVehicle(pMission->vehicle(di.vindx[cindx]));
                         LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Use Vehicle", i));
                         // TODO Do we have to add the vehicle to the list of object to evacuate?

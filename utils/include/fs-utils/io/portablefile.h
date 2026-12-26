@@ -85,6 +85,6 @@ private:
     bool big_endian_;
 };
 
-};
+}
 
 #endif

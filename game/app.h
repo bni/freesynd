@@ -91,7 +91,7 @@ protected:
 
     fs_eng::CliParam & getCliParam() override {
         return cliParam_;
-    };
+    }
 
 private:
     /*! Controls the game logic. */

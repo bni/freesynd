@@ -60,7 +60,7 @@ public:
 
     Research(Weapon::WeaponType wType, std::string name, int min, Weapon::WeaponType nextWeapon);
     Research(Mod::EModType mType, Mod::EModVersion ver, std::string name, int min);
-    ~Research() {}
+    ~Research() = default;
 
     int getId() { return id_; }
     EResType getType() { return type_; }
@@ -99,7 +99,7 @@ public:
 protected:
     void init(std::string name, int min);
     void updateProjection();
-protected:
+
     /*! A counter to have unique IDs.*/
     static int researchCnt;
     /*! Id of the research.*/

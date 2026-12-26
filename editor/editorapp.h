@@ -39,7 +39,7 @@ public:
     EditorCliParam() {}
 
 protected:
-    void addOptions(CLI::App &app) override {};
+    void addOptions(CLI::App &app) override {}
 
 
 };
@@ -66,7 +66,7 @@ protected:
 
     fs_eng::CliParam & getCliParam() override {
         return cliParam_;
-    };
+    }
 
 private:
     /*! Controls the editor logic. */

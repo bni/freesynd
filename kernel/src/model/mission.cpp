@@ -77,9 +77,9 @@ Mission::Mission() :
         p_map_(nullptr), p_minimap_(nullptr),
         squad_(std::make_unique<Squad>()) {
     status_ = kMissionStatusRunning;
-    mtsurfaces_ = NULL;
-    mdpoints_ = NULL;
-    mdpoints_cp_ = NULL;
+    mtsurfaces_ = nullptr;
+    mdpoints_ = nullptr;
+    mdpoints_cp_ = nullptr;
 }
 
 Mission::~Mission()
@@ -365,11 +365,11 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
         }
     }
 
-    for (fs_knl::PedInstance *pPed : peds_) {
+    for (PedInstance *pPed : peds_) {
         pPed->animate(diff);
     }
 
-    for (fs_knl::Vehicle *pVehicle : vehicles_) {
+    for (Vehicle *pVehicle : vehicles_) {
         pVehicle->animate(diff);
     }
 
@@ -444,7 +444,7 @@ void Mission::checkObjectives() {
  * @param pPed 
  * @return 
  */
-bool Mission::hasEscaped(fs_knl::PedInstance *pPed) {
+bool Mission::hasEscaped(PedInstance *pPed) {
     auto it = find(escapedPeds_.begin(), escapedPeds_.end(), pPed);
     return it != escapedPeds_.end();
 }
@@ -453,7 +453,7 @@ bool Mission::hasEscaped(fs_knl::PedInstance *pPed) {
  * @brief 
  * @param pPed 
  */
-void Mission::escape(fs_knl::PedInstance *pPed) {
+void Mission::escape(PedInstance *pPed) {
     escapedPeds_.push_back(pPed);
 }
 
@@ -652,17 +652,17 @@ bool Mission::buildNavigationGraph() {
 
 void Mission::clrNavigationGraph() {
 
-    if(mtsurfaces_ != NULL) {
+    if(mtsurfaces_ != nullptr) {
         delete[] mtsurfaces_;
-        mtsurfaces_ = NULL;
+        mtsurfaces_ = nullptr;
     }
-    if(mdpoints_ != NULL) {
+    if(mdpoints_ != nullptr) {
         delete[] mdpoints_;
-        mdpoints_ = NULL;
+        mdpoints_ = nullptr;
     }
-    if(mdpoints_cp_ != NULL) {
+    if(mdpoints_cp_ != nullptr) {
         delete[] mdpoints_cp_;
-        mdpoints_cp_ = NULL;
+        mdpoints_cp_ = nullptr;
     }
     staticSpatialGrid_.clear();
     dynamicSpatialGrid_.clear();
@@ -736,7 +736,7 @@ void Mission::floodFillFromSeed(const TilePoint &seedPt) {
             //x = 50;
         SurfaceType this_s = mtsurfaces_[x + y + z];
         SurfaceType upper_s = SurfaceType::kEmpty;
-        FloodNode *pNode = &(mdpoints_[x + y + z]);
+        FloodNode *pNode = &mdpoints_[x + y + z];
         int zm = z - mmax_m_xy;
         // if current is an Empty tile we will use lower tile
         // to define it
@@ -755,7 +755,7 @@ void Mission::floodFillFromSeed(const TilePoint &seedPt) {
             int zp_tmp = z + mmax_m_xy;
             if (zp_tmp < mmax_m_all) {
                 // we are defining tile above current
-                pNode = &(mdpoints_[x + y + zp_tmp]);
+                pNode = &mdpoints_[x + y + zp_tmp];
             } else
                 pNode->flags = kNonWalkable;
         }
@@ -777,7 +777,7 @@ void Mission::floodFillFromSeed(const TilePoint &seedPt) {
         classifyTile(x, y, z,
                      xm, xp, ym, yp, zm, zp,
                      this_s, mmax_m_all, pNode, vtodefine);
-    } while (vtodefine.size());
+    } while (!vtodefine.empty());
 }
 
 void Mission::enqueueIfUndefined(FloodNode *fp, int x, int y, int z,
@@ -833,13 +833,13 @@ void Mission::classifyTile(int x, int y, int z,
                     upper_s = mtsurfaces_[x + yp + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x01;
-                        nxtfp = &(mdpoints_[x + yp + z]);
+                        nxtfp = &mdpoints_[x + yp + z];
                         enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                     } else if (this_s == SurfaceType::kSlopeSN) {
-                        nxtfp = &(mdpoints_[x + yp + zm]);
+                        nxtfp = &mdpoints_[x + yp + zm];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x01;
-                            nxtfp = &(mdpoints_[x + yp + zm]);
+                            nxtfp = &mdpoints_[x + yp + zm];
                             enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
                         } else
                             nxtfp->flags = kNonWalkable;
@@ -849,11 +849,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xm + y + zm];
                     upper_s = mtsurfaces_[xm + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         sdirm |= 0x40;
                         enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[xm + y + zm]);
+                        nxtfp = &mdpoints_[xm + y + zm];
                         enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
                     }
                 }
@@ -861,24 +861,24 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xp + y + zm];
                     upper_s = mtsurfaces_[xp + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[xp + y + z]);
+                        nxtfp = &mdpoints_[xp + y + z];
                         sdirm |= 0x04;
                         enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[xp + y + zm]);
+                        nxtfp = &mdpoints_[xp + y + zm];
                         enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
                     }
                 }
             }
 
             if (ym >= 0) {
-                nxtfp = &(mdpoints_[x + ym + zp]);
+                nxtfp = &mdpoints_[x + ym + zp];
                 this_s = mtsurfaces_[x + ym + z];
                 upper_s = mtsurfaces_[x + ym + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
                     sdirh |= 0x10;
                     enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeSN && (zp + mmax_m_xy) < mmax_m_all) {
+                } else if(upper_s == SurfaceType::kSlopeSN && zp + mmax_m_xy < mmax_m_all) {
                     if(SurfaceUtils::isTraversable(upper_s, mtsurfaces_[
                         x + ym + (zp + mmax_m_xy)]))
                     {
@@ -893,11 +893,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[xm + y + z];
                 upper_s = mtsurfaces_[xm + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    nxtfp = &mdpoints_[xm + y + zp];
                     sdirh |= 0x40;
                     enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeSN) {
-                    nxtfp = &(mdpoints_[xm + y + z]);
+                    nxtfp = &mdpoints_[xm + y + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x40;
                         enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
@@ -910,11 +910,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[xp + y + z];
                 upper_s = mtsurfaces_[xp + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    nxtfp = &mdpoints_[xp + y + zp];
                     sdirh |= 0x04;
                     enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeSN) {
-                    nxtfp = &(mdpoints_[xp + y + z]);
+                    nxtfp = &mdpoints_[xp + y + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x04;
                         enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
@@ -936,11 +936,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + ym + zm];
                     upper_s = mtsurfaces_[x + ym + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         sdirm |= 0x10;
                         enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                     } else if (this_s == SurfaceType::kSlopeNS) {
-                        nxtfp = &(mdpoints_[x + ym + zm]);
+                        nxtfp = &mdpoints_[x + ym + zm];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x10;
                             enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
@@ -952,11 +952,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xm + y + zm];
                     upper_s = mtsurfaces_[xm + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         sdirm |= 0x40;
                         enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[xm + y + zm]);
+                        nxtfp = &mdpoints_[xm + y + zm];
                         enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
                     }
                 }
@@ -964,24 +964,24 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xp + y + zm];
                     upper_s = mtsurfaces_[xp + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[xp + y + z]);
+                        nxtfp = &mdpoints_[xp + y + z];
                         sdirm |= 0x04;
                         enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[xp + y + zm]);
+                        nxtfp = &mdpoints_[xp + y + zm];
                         enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
                     }
                 }
             }
 
             if (yp < mmax_m_xy) {
-                nxtfp = &(mdpoints_[x + yp + zp]);
+                nxtfp = &mdpoints_[x + yp + zp];
                 this_s = mtsurfaces_[x + yp + z];
                 upper_s = mtsurfaces_[x + yp + zp];
                 if(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
                     sdirh |= 0x01;
                     enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeNS && (zp + mmax_m_xy) < mmax_m_all) {
+                } else if(upper_s == SurfaceType::kSlopeNS && zp + mmax_m_xy < mmax_m_all) {
                     if(SurfaceUtils::isTraversable(upper_s,  mtsurfaces_[
                         x + yp + (zp + mmax_m_xy)]))
                     {
@@ -996,11 +996,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[xm + y + z];
                 upper_s = mtsurfaces_[xm + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    nxtfp = &mdpoints_[xm + y + zp];
                     sdirh |= 0x40;
                     enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeNS) {
-                    nxtfp = &(mdpoints_[xm + y + z]);
+                    nxtfp = &mdpoints_[xm + y + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x40;
                         enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
@@ -1013,11 +1013,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[xp + y + z];
                 upper_s = mtsurfaces_[xp + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    nxtfp = &mdpoints_[xp + y + zp];
                     sdirh |= 0x04;
                     enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeNS) {
-                    nxtfp = &(mdpoints_[xp + y + z]);
+                    nxtfp = &mdpoints_[xp + y + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x04;
                         enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
@@ -1039,11 +1039,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xm + y + zm];
                     upper_s = mtsurfaces_[xm + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         sdirm |= 0x40;
                         enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                     } else if (this_s == SurfaceType::kSlopeEW) {
-                        nxtfp = &(mdpoints_[xm + y + zm]);
+                        nxtfp = &mdpoints_[xm + y + zm];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x40;
                             enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
@@ -1055,11 +1055,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + ym + zm];
                     upper_s = mtsurfaces_[x + ym + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         sdirm |= 0x10;
                         enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[x + ym + zm]);
+                        nxtfp = &mdpoints_[x + ym + zm];
                         enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
                     }
                 }
@@ -1067,24 +1067,24 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + yp + zm];
                     upper_s = mtsurfaces_[x + yp + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[x + yp + z]);
+                        nxtfp = &mdpoints_[x + yp + z];
                         sdirm |= 0x01;
                         enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[x + yp + zm]);
+                        nxtfp = &mdpoints_[x + yp + zm];
                         enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
                     }
                 }
             }
 
             if (xp < mmax_x_) {
-                nxtfp = &(mdpoints_[xp + y + zp]);
+                nxtfp = &mdpoints_[xp + y + zp];
                 this_s = mtsurfaces_[xp + y + z];
                 upper_s = mtsurfaces_[xp + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
                     sdirh |= 0x04;
                     enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeEW && (zp + mmax_m_xy) < mmax_m_all) {
+                } else if(upper_s == SurfaceType::kSlopeEW && zp + mmax_m_xy < mmax_m_all) {
                     if(SurfaceUtils::isTraversable(upper_s,
                         mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
                     {
@@ -1099,11 +1099,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[x + ym + z];
                 upper_s = mtsurfaces_[x + ym + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    nxtfp = &mdpoints_[x + ym + zp];
                     sdirh |= 0x10;
                     enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeEW) {
-                    nxtfp = &(mdpoints_[x + ym + z]);
+                    nxtfp = &mdpoints_[x + ym + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x10;
                         enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
@@ -1116,11 +1116,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[x + yp + z];
                 upper_s = mtsurfaces_[x + yp + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    nxtfp = &mdpoints_[x + yp + zp];
                     sdirh |= 0x01;
                     enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeEW) {
-                    nxtfp = &(mdpoints_[x + yp + z]);
+                    nxtfp = &mdpoints_[x + yp + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x01;
                         enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
@@ -1142,11 +1142,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xp + y + zm];
                     upper_s = mtsurfaces_[xp + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[xp + y + z]);
+                        nxtfp = &mdpoints_[xp + y + z];
                         sdirm |= 0x04;
                         enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                     } else if (this_s == SurfaceType::kSlopeWE) {
-                        nxtfp = &(mdpoints_[xp + y + zm]);
+                        nxtfp = &mdpoints_[xp + y + zm];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x04;
                             enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
@@ -1158,11 +1158,11 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + ym + zm];
                     upper_s = mtsurfaces_[x + ym + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         sdirm |= 0x10;
                         enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[x + ym + zm]);
+                        nxtfp = &mdpoints_[x + ym + zm];
                         enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
                     }
                 }
@@ -1170,24 +1170,24 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + yp + zm];
                     upper_s = mtsurfaces_[x + yp + z];
                     if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &(mdpoints_[x + yp + z]);
+                        nxtfp = &mdpoints_[x + yp + z];
                         sdirm |= 0x01;
                         enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                     } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &(mdpoints_[x + yp + zm]);
+                        nxtfp = &mdpoints_[x + yp + zm];
                         enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
                     }
                 }
             }
 
             if (xm >= 0) {
-                nxtfp = &(mdpoints_[xm + y + zp]);
+                nxtfp = &mdpoints_[xm + y + zp];
                 this_s = mtsurfaces_[xm + y + z];
                 upper_s = mtsurfaces_[xm + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
                     sdirh |= 0x40;
                     enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeWE && (zp + mmax_m_xy) < mmax_m_all) {
+                } else if(upper_s == SurfaceType::kSlopeWE && zp + mmax_m_xy < mmax_m_all) {
                     if(SurfaceUtils::isTraversable(upper_s, mtsurfaces_[
                         xm + y + (zp + mmax_m_xy)]))
                     {
@@ -1202,11 +1202,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[x + ym + z];
                 upper_s = mtsurfaces_[x + ym + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    nxtfp = &mdpoints_[x + ym + zp];
                     sdirh |= 0x10;
                     enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeWE) {
-                    nxtfp = &(mdpoints_[x + ym + z]);
+                    nxtfp = &mdpoints_[x + ym + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x10;
                         enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
@@ -1219,11 +1219,11 @@ void Mission::classifyTile(int x, int y, int z,
                 this_s = mtsurfaces_[x + yp + z];
                 upper_s = mtsurfaces_[x + yp + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    nxtfp = &mdpoints_[x + yp + zp];
                     sdirh |= 0x01;
                     enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                 } else if (this_s == SurfaceType::kSlopeWE) {
-                    nxtfp = &(mdpoints_[x + yp + z]);
+                    nxtfp = &mdpoints_[x + yp + z];
                     if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                         sdirm |= 0x01;
                         enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
@@ -1247,23 +1247,23 @@ void Mission::classifyTile(int x, int y, int z,
                 upper_s = mtsurfaces_[xm + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x20 | 0x40 | 0x80);
-                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    sdirm |= 0x20 | 0x40 | 0x80;
+                    nxtfp = &mdpoints_[xm + y + zp];
                     enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x20 | 0x80);
+                    sdirmr |= 0x20 | 0x80;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
                         || this_s == SurfaceType::kSlopeEW)
                     {
                         sdirl |= 0x40;
                     }
-                    nxtfp = &(mdpoints_[xm + y + z]);
+                    nxtfp = &mdpoints_[xm + y + z];
                     enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                 } else {
-                    sdirmr |= (0x20 | 0x80);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x20 | 0x80;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeWE
                         || upper_s == SurfaceType::kTrainPlatformEW)) {
                         if (SurfaceUtils::isTraversable(upper_s,
@@ -1273,36 +1273,36 @@ void Mission::classifyTile(int x, int y, int z,
                                 sdirh |= 0x40;
                             else
                                 sdirm |= 0x40;
-                            nxtfp = &(mdpoints_[xm + y + zp]);
+                            nxtfp = &mdpoints_[xm + y + zp];
                             enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x20 | 0x80);
+                sdirmr |= 0x20 | 0x80;
 
             if (xp < mmax_x_) {
                 this_s = mtsurfaces_[xp + y + z];
                 upper_s = mtsurfaces_[xp + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x02 | 0x04 | 0x08);
-                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    sdirm |= 0x02 | 0x04 | 0x08;
+                    nxtfp = &mdpoints_[xp + y + zp];
                     enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x02 | 0x08);
+                    sdirmr |= 0x02 | 0x08;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
                         || this_s == SurfaceType::kSlopeWE)
                     {
                         sdirl |= 0x04;
                     }
-                    nxtfp = &(mdpoints_[xp + y + z]);
+                    nxtfp = &mdpoints_[xp + y + z];
                     enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                 } else {
-                    sdirmr |= (0x02 | 0x08);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x02 | 0x08;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
                         || upper_s == SurfaceType::kSlopeEW || upper_s == SurfaceType::kTrainPlatformNS))
                     {
@@ -1313,34 +1313,34 @@ void Mission::classifyTile(int x, int y, int z,
                                 sdirh |= 0x04;
                             else
                                 sdirm |= 0x04;
-                            nxtfp = &(mdpoints_[xp + y + zp]);
+                            nxtfp = &mdpoints_[xp + y + zp];
                             enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x02 | 0x08);
+                sdirmr |= 0x02 | 0x08;
 
             if(ym >= 0) {
                 this_s = mtsurfaces_[x + ym + z];
                 upper_s = mtsurfaces_[x + ym + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x08 | 0x10 | 0x20);
-                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    sdirm |= 0x08 | 0x10 | 0x20;
+                    nxtfp = &mdpoints_[x + ym + zp];
                     enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x08 | 0x20);
+                    sdirmr |= 0x08 | 0x20;
                     if (this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE){
                         sdirl |= 0x10;
                     }
-                    nxtfp = &(mdpoints_[x + ym + z]);
+                    nxtfp = &mdpoints_[x + ym + z];
                     enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                 } else {
-                    sdirmr |= (0x08 | 0x20);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x08 | 0x20;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeEW
                         || upper_s == SurfaceType::kSlopeWE || upper_s == SurfaceType::kTrainPlatformNS))
                     {
@@ -1351,36 +1351,36 @@ void Mission::classifyTile(int x, int y, int z,
                                 sdirh |= 0x10;
                             else
                                 sdirm |= 0x10;
-                            nxtfp = &(mdpoints_[x + ym + zp]);
+                            nxtfp = &mdpoints_[x + ym + zp];
                             enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x08 | 0x20);
+                sdirmr |= 0x08 | 0x20;
 
             if (yp < mmax_m_xy) {
                 this_s = mtsurfaces_[x + yp + z];
                 upper_s = mtsurfaces_[x + yp + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x80 | 0x01 | 0x02);
-                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    sdirm |= 0x80 | 0x01 | 0x02;
+                    nxtfp = &mdpoints_[x + yp + zp];
                     enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x80 | 0x02);
+                    sdirmr |= 0x80 | 0x02;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW
                         || this_s == SurfaceType::kSlopeWE)
                     {
                         sdirl |= 0x01;
                     }
-                    nxtfp = &(mdpoints_[x + yp + z]);
+                    nxtfp = &mdpoints_[x + yp + z];
                     enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                 } else {
-                    sdirmr |= (0x80 | 0x02);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x80 | 0x02;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
                         || upper_s == SurfaceType::kSlopeWE || upper_s == SurfaceType::kTrainPlatformEW))
                     {
@@ -1391,39 +1391,39 @@ void Mission::classifyTile(int x, int y, int z,
                                 sdirh |= 0x01;
                             else
                                 sdirm |= 0x01;
-                            nxtfp = &(mdpoints_[x + yp + zp]);
+                            nxtfp = &mdpoints_[x + yp + zp];
                             enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x80 | 0x02);
-            sdirm &= (0xFF ^ sdirmr);
+                sdirmr |= 0x80 | 0x02;
+            sdirm &= 0xFF ^ sdirmr;
 
             // edges
 
             if (xm >= 0) {
                 if (ym >= 0 && (sdirm & 0x20) != 0) {
-                    nxtfp = &(mdpoints_[xm + ym + zp]);
+                    nxtfp = &mdpoints_[xm + ym + zp];
                     this_s = mtsurfaces_[xm + ym + z];
                     upper_s = mtsurfaces_[xm + ym + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x20);
+                        sdirm &= 0xFF ^ 0x20;
                     } else {
                         enqueueIfUndefined(nxtfp, xm, ym, zp, vtodefine);
                     }
                 }
 
                 if (yp < mmax_m_xy && (sdirm & 0x80) != 0) {
-                    nxtfp = &(mdpoints_[xm + yp + zp]);
+                    nxtfp = &mdpoints_[xm + yp + zp];
                     this_s = mtsurfaces_[xm + yp + z];
                     upper_s = mtsurfaces_[xm + yp + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x80);
+                        sdirm &= 0xFF ^ 0x80;
                     } else {
                         enqueueIfUndefined(nxtfp, xm, yp, zp, vtodefine);
                     }
@@ -1432,26 +1432,26 @@ void Mission::classifyTile(int x, int y, int z,
 
             if (xp < mmax_x_) {
                 if (ym >= 0 && (sdirm & 0x08) != 0) {
-                    nxtfp = &(mdpoints_[xp + ym + zp]);
+                    nxtfp = &mdpoints_[xp + ym + zp];
                     this_s = mtsurfaces_[xp + ym + z];
                     upper_s = mtsurfaces_[xp + ym + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x08);
+                        sdirm &= 0xFF ^ 0x08;
                     } else {
                         enqueueIfUndefined(nxtfp, xp, ym, zp, vtodefine);
                     }
                 }
 
                 if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
-                    nxtfp = &(mdpoints_[xp + yp + zp]);
+                    nxtfp = &mdpoints_[xp + yp + zp];
                     this_s = mtsurfaces_[xp + yp + z];
                     upper_s = mtsurfaces_[xp + yp + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x02);
+                        sdirm &= 0xFF ^ 0x02;
                     } else {
                         enqueueIfUndefined(nxtfp, xp, yp, zp, vtodefine);
                     }
@@ -1476,13 +1476,13 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xm + y + zm];
                     upper_s = mtsurfaces_[xm + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x40;
                             enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                         }
                     } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeWE) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         this_s = upper_s;
                         upper_s = mtsurfaces_[xm + y + zp];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
@@ -1495,13 +1495,13 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + ym + zm];
                     upper_s = mtsurfaces_[x + ym + z];
                     if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x10;
                             enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                         }
                     } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeSN) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         this_s = upper_s;
                         upper_s = mtsurfaces_[x + ym + zp];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
@@ -1514,13 +1514,13 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + yp + zm];
                     upper_s = mtsurfaces_[x + yp + z];
                     if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &(mdpoints_[x + yp + z]);
+                        nxtfp = &mdpoints_[x + yp + z];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x01;
                             enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                         }
                     } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeNS) {
-                        nxtfp = &(mdpoints_[x + yp + z]);
+                        nxtfp = &mdpoints_[x + yp + z];
                         this_s = upper_s;
                         upper_s = mtsurfaces_[x + yp + zp];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
@@ -1536,21 +1536,21 @@ void Mission::classifyTile(int x, int y, int z,
                 upper_s = mtsurfaces_[xp + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x02 | 0x04 | 0x08);
-                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    sdirm |= 0x02 | 0x04 | 0x08;
+                    nxtfp = &mdpoints_[xp + y + zp];
                     enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x02 | 0x08);
+                    sdirmr |= 0x02 | 0x08;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeWE){
                         sdirl |= 0x04;
                     }
-                    nxtfp = &(mdpoints_[xp + y + z]);
+                    nxtfp = &mdpoints_[xp + y + z];
                     enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                 } else {
-                    sdirmr |= (0x02 | 0x08);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x02 | 0x08;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
                         || upper_s == SurfaceType::kSlopeEW))
                     {
@@ -1558,67 +1558,67 @@ void Mission::classifyTile(int x, int y, int z,
                             mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
                         {
                             sdirm |= 0x04;
-                            nxtfp = &(mdpoints_[xp + y + zp]);
+                            nxtfp = &mdpoints_[xp + y + zp];
                             enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x02 | 0x08);
+                sdirmr |= 0x02 | 0x08;
 
             if(ym >= 0) {
                 this_s = mtsurfaces_[x + ym + z];
                 upper_s = mtsurfaces_[x + ym + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x08 | 0x10);
-                    nxtfp = &(mdpoints_[x + ym + zp]);
+                    sdirm |= 0x08 | 0x10;
+                    nxtfp = &mdpoints_[x + ym + zp];
                     enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x08 | 0x20);
+                    sdirmr |= 0x08 | 0x20;
                     if (this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
                         sdirl |= 0x10;
                     }
-                    nxtfp = &(mdpoints_[x + ym + z]);
+                    nxtfp = &mdpoints_[x + ym + z];
                     enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                 } else {
-                    sdirmr |= (0x08 | 0x20);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x08 | 0x20;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeEW || upper_s == SurfaceType::kSlopeWE)) {
                         if (SurfaceUtils::isTraversable(upper_s,
                             mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
                         {
                             sdirm |= 0x10;
-                            nxtfp = &(mdpoints_[x + ym + zp]);
+                            nxtfp = &mdpoints_[x + ym + zp];
                             enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x08);
+                sdirmr |= 0x08;
 
             if (yp < mmax_m_xy) {
                 this_s = mtsurfaces_[x + yp + z];
                 upper_s = mtsurfaces_[x + yp + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x01 | 0x02);
-                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    sdirm |= 0x01 | 0x02;
+                    nxtfp = &mdpoints_[x + yp + zp];
                     enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x80 | 0x02);
+                    sdirmr |= 0x80 | 0x02;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
                         sdirl |= 0x01;
                     }
-                    nxtfp = &(mdpoints_[x + yp + z]);
+                    nxtfp = &mdpoints_[x + yp + z];
                     enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                 } else {
-                    sdirmr |= (0x80 | 0x02);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x80 | 0x02;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
                         || upper_s == SurfaceType::kSlopeWE))
                     {
@@ -1626,38 +1626,38 @@ void Mission::classifyTile(int x, int y, int z,
                             mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
                         {
                             sdirm |= 0x01;
-                            nxtfp = &(mdpoints_[x + yp + zp]);
+                            nxtfp = &mdpoints_[x + yp + zp];
                             enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x80 | 0x02);
-            sdirm &= (0xFF ^ sdirmr);
+                sdirmr |= 0x80 | 0x02;
+            sdirm &= 0xFF ^ sdirmr;
 
             // edges
             if (xp < mmax_x_) {
                 if (ym >= 0 && (sdirm & 0x08) != 0) {
-                    nxtfp = &(mdpoints_[xp + ym + zp]);
+                    nxtfp = &mdpoints_[xp + ym + zp];
                     this_s = mtsurfaces_[xp + ym + z];
                     upper_s = mtsurfaces_[xp + ym + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x08);
+                        sdirm &= 0xFF ^ 0x08;
                     } else {
                         enqueueIfUndefined(nxtfp, xp, ym, zp, vtodefine);
                     }
                 }
 
                 if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
-                    nxtfp = &(mdpoints_[xp + yp + zp]);
+                    nxtfp = &mdpoints_[xp + yp + zp];
                     this_s = mtsurfaces_[xp + yp + z];
                     upper_s = mtsurfaces_[xp + yp + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x02);
+                        sdirm &= 0xFF ^ 0x02;
                     } else {
                         enqueueIfUndefined(nxtfp, xp, yp, z, vtodefine);
                     }
@@ -1677,13 +1677,13 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[x + ym + zm];
                     upper_s = mtsurfaces_[x + ym + z];
                     if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x10;
                             enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
                         }
                     } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeSN) {
-                        nxtfp = &(mdpoints_[x + ym + z]);
+                        nxtfp = &mdpoints_[x + ym + z];
                         this_s = upper_s;
                         upper_s = mtsurfaces_[x + ym + zp];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
@@ -1696,13 +1696,13 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xm + y + zm];
                     upper_s = mtsurfaces_[xm + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x40;
                             enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                         }
                     } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeWE) {
-                        nxtfp = &(mdpoints_[xm + y + z]);
+                        nxtfp = &mdpoints_[xm + y + z];
                         this_s = upper_s;
                         upper_s = mtsurfaces_[xm + y + zp];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
@@ -1715,13 +1715,13 @@ void Mission::classifyTile(int x, int y, int z,
                     this_s = mtsurfaces_[xp + y + zm];
                     upper_s = mtsurfaces_[xp + y + z];
                     if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &(mdpoints_[xp + y + z]);
+                        nxtfp = &mdpoints_[xp + y + z];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
                             sdirl |= 0x04;
                             enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                         }
                     } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeEW) {
-                        nxtfp = &(mdpoints_[xp + y + z]);
+                        nxtfp = &mdpoints_[xp + y + z];
                         this_s = upper_s;
                         upper_s = mtsurfaces_[xp + y + zp];
                         if (SurfaceUtils::isTraversable(this_s, upper_s)) {
@@ -1737,21 +1737,21 @@ void Mission::classifyTile(int x, int y, int z,
                 upper_s = mtsurfaces_[xm + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x40 | 0x80);
-                    nxtfp = &(mdpoints_[xm + y + zp]);
+                    sdirm |= 0x40 | 0x80;
+                    nxtfp = &mdpoints_[xm + y + zp];
                     enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x20 | 0x80);
+                    sdirmr |= 0x20 | 0x80;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW){
                         sdirl |= 0x40;
                     }
-                    nxtfp = &(mdpoints_[xm + y + z]);
+                    nxtfp = &mdpoints_[xm + y + z];
                     enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
                 } else {
-                    sdirmr |= (0x20 | 0x80);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x20 | 0x80;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
                         || upper_s == SurfaceType::kSlopeWE))
                     {
@@ -1759,36 +1759,36 @@ void Mission::classifyTile(int x, int y, int z,
                             mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
                         {
                             sdirm |= 0x40;
-                            nxtfp = &(mdpoints_[xm + y + zp]);
+                            nxtfp = &mdpoints_[xm + y + zp];
                             enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x20 | 0x80);
+                sdirmr |= 0x20 | 0x80;
 
             if (xp < mmax_x_) {
                 this_s = mtsurfaces_[xp + y + z];
                 upper_s = mtsurfaces_[xp + y + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x02 | 0x04);
-                    nxtfp = &(mdpoints_[xp + y + zp]);
+                    sdirm |= 0x02 | 0x04;
+                    nxtfp = &mdpoints_[xp + y + zp];
                     enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x02 | 0x08);
+                    sdirmr |= 0x02 | 0x08;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
                         || this_s == SurfaceType::kSlopeWE)
                     {
                         sdirl |= 0x04;
                     }
-                    nxtfp = &(mdpoints_[xp + y + z]);
+                    nxtfp = &mdpoints_[xp + y + z];
                     enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
                 } else {
-                    sdirmr |= (0x02 | 0x08);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x02 | 0x08;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
                         || upper_s == SurfaceType::kSlopeEW))
                     {
@@ -1796,34 +1796,34 @@ void Mission::classifyTile(int x, int y, int z,
                             mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
                         {
                             sdirm |= 0x04;
-                            nxtfp = &(mdpoints_[xp + y + zp]);
+                            nxtfp = &mdpoints_[xp + y + zp];
                             enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x02 | 0x08);
+                sdirmr |= 0x02 | 0x08;
 
             if (yp < mmax_m_xy) {
                 this_s = mtsurfaces_[x + yp + z];
                 upper_s = mtsurfaces_[x + yp + zp];
                 if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
                 {
-                    sdirm |= (0x80 | 0x01 | 0x02);
-                    nxtfp = &(mdpoints_[x + yp + zp]);
+                    sdirm |= 0x80 | 0x01 | 0x02;
+                    nxtfp = &mdpoints_[x + yp + zp];
                     enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                 } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
                     upper_s))
                 {
-                    sdirmr |= (0x80 | 0x02);
+                    sdirmr |= 0x80 | 0x02;
                     if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
                         sdirl |= 0x01;
                     }
-                    nxtfp = &(mdpoints_[x + yp + z]);
+                    nxtfp = &mdpoints_[x + yp + z];
                     enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
                 } else {
-                    sdirmr |= (0x80 | 0x02);
-                    if ((zp + mmax_m_xy) < mmax_m_all
+                    sdirmr |= 0x80 | 0x02;
+                    if (zp + mmax_m_xy < mmax_m_all
                         && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
                         || upper_s == SurfaceType::kSlopeWE))
                     {
@@ -1831,37 +1831,37 @@ void Mission::classifyTile(int x, int y, int z,
                             mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
                         {
                             sdirm |= 0x01;
-                            nxtfp = &(mdpoints_[x + yp + zp]);
+                            nxtfp = &mdpoints_[x + yp + zp];
                             enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
                         }
                     }
                 }
             } else
-                sdirmr |= (0x80 | 0x02);
-            sdirm &= (0xFF ^ sdirmr);
+                sdirmr |= 0x80 | 0x02;
+            sdirm &= 0xFF ^ sdirmr;
 
             // edges
             if (yp < mmax_m_xy) {
                 if (xm >= 0 && (sdirm & 0x80) != 0) {
-                    nxtfp = &(mdpoints_[xm + yp + zp]);
+                    nxtfp = &mdpoints_[xm + yp + zp];
                     this_s = mtsurfaces_[xm + yp + z];
                     upper_s = mtsurfaces_[xm + yp + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x80);
+                        sdirm &= 0xFF ^ 0x80;
                     } else {
                         enqueueIfUndefined(nxtfp, xm, yp, zp, vtodefine);
                     }
                 }
                 if (xp < mmax_x_ && (sdirm & 0x02) != 0) {
-                    nxtfp = &(mdpoints_[xp + yp + zp]);
+                    nxtfp = &mdpoints_[xp + yp + zp];
                     this_s = mtsurfaces_[xp + yp + z];
                     upper_s = mtsurfaces_[xp + yp + zp];
                     if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
                         upper_s)))
                     {
-                        sdirm &= (0xFF ^ 0x02);
+                        sdirm &= 0xFF ^ 0x02;
                     } else {
                         enqueueIfUndefined(nxtfp, xp, yp, zp, vtodefine);
                     }
@@ -1940,7 +1940,7 @@ TilePoint Mission::adjustPositionForSurface(const TilePoint &point, int tileInde
  * Adjusts position for South-to-North slope (rises northward).
  */
 TilePoint Mission::adjustForSlopeSN(const TilePoint &point) {
-    int adjustedY = ((point.oy + 128) * 2) / 3;
+    int adjustedY = (point.oy + 128) * 2 / 3;
     int adjustedX = point.ox + 128 - adjustedY / 2;
     
     if (adjustedX < 256) {
@@ -2001,7 +2001,7 @@ TilePoint Mission::adjustForSlopeEW(const TilePoint &point) {
  * Adjusts position for West-to-East slope (rises eastward).
  */
 TilePoint Mission::adjustForSlopeWE(const TilePoint &point) {
-    int adjustedX = ((point.ox + 128) * 2) / 3;
+    int adjustedX = (point.ox + 128) * 2 / 3;
     int adjustedY = point.oy + 128 - adjustedX / 2;
     
     if (adjustedY < 256) {
@@ -2076,7 +2076,7 @@ TilePoint Mission::tryProjectOntoLowerSlope(const TilePoint &point) {
  * Projects point onto South-to-North slope at lower Z level.
  */
 TilePoint Mission::projectOntoSlopeSN(const TilePoint &point, int lowerZ) {
-    int projectedY = (point.oy * 2) / 3;
+    int projectedY = point.oy * 2 / 3;
     int projectedX = point.ox - projectedY / 2;
     
     if (projectedX >= 0) {
@@ -2091,7 +2091,7 @@ TilePoint Mission::projectOntoSlopeSN(const TilePoint &point, int lowerZ) {
  */
 TilePoint Mission::projectOntoSlopeNS(const TilePoint &point, int lowerZ) {
     int projectedY = (point.oy - 128) * 2;
-    int projectedX = (point.ox + projectedY / 2) - 128;
+    int projectedX = point.ox + projectedY / 2 - 128;
     
     if (projectedY >= 0 && projectedX >= 0 && projectedX < 256) {
         return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
@@ -2105,7 +2105,7 @@ TilePoint Mission::projectOntoSlopeNS(const TilePoint &point, int lowerZ) {
  */
 TilePoint Mission::projectOntoSlopeEW(const TilePoint &point, int lowerZ) {
     int projectedX = (point.ox - 128) * 2;
-    int projectedY = (point.oy + projectedX / 2) - 128;
+    int projectedY = point.oy + projectedX / 2 - 128;
     
     if (projectedX >= 0 && projectedY >= 0 && projectedY < 256) {
         return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
@@ -2118,7 +2118,7 @@ TilePoint Mission::projectOntoSlopeEW(const TilePoint &point, int lowerZ) {
  * Projects point onto West-to-East slope at lower Z level.
  */
 TilePoint Mission::projectOntoSlopeWE(const TilePoint &point, int lowerZ) {
-    int projectedX = (point.ox * 2) / 3;
+    int projectedX = point.ox * 2 / 3;
     int projectedY = point.oy - projectedX / 2;
     
     if (projectedY >= 0) {
@@ -2238,20 +2238,20 @@ void Mission::buildDynamicSpatialGrid() {
 MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pEndPt,
         double *dist, const ShootableMapObject *pOrigin) {
     double inc_xyz[3];
-    inc_xyz[0] = (pEndPt->x - pStartPt->x) / (*dist);
-    inc_xyz[1] = (pEndPt->y - pStartPt->y) / (*dist);
-    inc_xyz[2] = (pEndPt->z - pStartPt->z) / (*dist);
+    inc_xyz[0] = (pEndPt->x - pStartPt->x) / *dist;
+    inc_xyz[1] = (pEndPt->y - pStartPt->y) / *dist;
+    inc_xyz[2] = (pEndPt->z - pStartPt->z) / *dist;
     WorldPoint copyStartPt = *pStartPt;
     WorldPoint copyEndPt = *pEndPt;
     WorldPoint blockStartPt;
     WorldPoint blockEndPt;
     double closest = *dist;
-    MapObject *pBlocker = NULL;
+    MapObject *pBlocker = nullptr;
 
     // if shooter is a Ped shooting from a vehicle, skip that vehicle
-    Vehicle *pShooterVehicle = NULL;
+    Vehicle *pShooterVehicle = nullptr;
     if (pOrigin && pOrigin->is(MapObject::kNaturePed)) {
-        const PedInstance *pPed = static_cast<const PedInstance *>(pOrigin);
+        const auto pPed = static_cast<const PedInstance *>(pOrigin);
         pShooterVehicle = pPed->inVehicle(); // can be null
     }
 
@@ -2261,7 +2261,7 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
         if (obj == pShooterVehicle) return;
         // Peds may have died since the grid was built this tick
         if (obj->is(MapObject::kNaturePed)) {
-            PedInstance *pPed = static_cast<PedInstance*>(obj);
+            auto pPed = static_cast<PedInstance*>(obj);
             if (pPed->isDead()) return;
             if (pPed->isOurAgent()) {
                 if (pOrigin && pOrigin->is(MapObject::kNaturePed) &&
@@ -2299,9 +2299,9 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
 
     // Step along the ray (same stepping method as checkBlockedByTile) and visit
     // each tile the ray crosses, testing only the objects present in that tile.
-    double sx = (double)pStartPt->x;
-    double sy = (double)pStartPt->y;
-    double sz = (double)pStartPt->z;
+    double sx = pStartPt->x;
+    double sy = pStartPt->y;
+    double sz = pStartPt->z;
     const double incrX = inc_xyz[0] * 8.0;
     const double incrY = inc_xyz[1] * 8.0;
     const double incrZ = inc_xyz[2] * 8.0;
@@ -2334,7 +2334,7 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
         }
     }
 
-    if (pBlocker != NULL) {
+    if (pBlocker != nullptr) {
         *pStartPt = blockStartPt;
         *pEndPt = blockEndPt;
         *dist = closest;
@@ -2347,7 +2347,7 @@ bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int r
     if (pObserver == nullptr || pTarget == nullptr) {
         return false;
     }
-    ShootableMapObject *pShootableObserver = dynamic_cast<ShootableMapObject *>(pObserver);
+    auto pShootableObserver = dynamic_cast<ShootableMapObject *>(pObserver);
     if (pShootableObserver == nullptr) {
         return false;
     }
@@ -2379,7 +2379,7 @@ bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int r
     if (pBlocker == nullptr || pBlocker == pTarget) {
         return true;
     }
-    if (PedInstance *pPed = dynamic_cast<PedInstance *>(pTarget)) {
+    if (auto pPed = dynamic_cast<PedInstance *>(pTarget)) {
         Vehicle *pVehicle = pPed->inVehicle();
         return pVehicle != nullptr && pBlocker == pVehicle;
     }
@@ -2430,16 +2430,16 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
     if (distanceToTarget == 0)
         return block_mask;
 
-    double sx = (double) cx;
-    double sy = (double) cy;
-    double sz = (double) cz;
+    double sx =  cx;
+    double sy =  cy;
+    double sz =  cz;
 
     if (distanceToTarget >= distanceMax) {
         // the distance we have to cross (distanceToTarget) is higher than the maximum
         // distance we are allowed to cross (distanceMax)
 
         // update target position according to distanceMax
-        double dist_k = (double)distanceMax / distanceToTarget;
+        double dist_k = distanceMax / distanceToTarget;
         tmpTargetWLoc.x = cx + (int)((tmpTargetWLoc.x - cx) * dist_k);
         tmpTargetWLoc.y = cy + (int)((tmpTargetWLoc.y - cy) * dist_k);
         tmpTargetWLoc.z = cz + (int)((tmpTargetWLoc.z - cz) * dist_k);
@@ -2455,9 +2455,9 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
     // If they are incremented, time required to check range will be shorter but less precise check,
     // If decremented longer but more precise.
     // Increment is (n * 8)
-    double incrX = ((tmpTargetWLoc.x - cx) * 8) / distanceToTarget;
-    double incrY = ((tmpTargetWLoc.y - cy) * 8) / distanceToTarget;
-    double incrZ = ((tmpTargetWLoc.z - cz) * 8) / distanceToTarget;
+    double incrX = (tmpTargetWLoc.x - cx) * 8 / distanceToTarget;
+    double incrY = (tmpTargetWLoc.y - cy) * 8 / distanceToTarget;
+    double incrZ = (tmpTargetWLoc.z - cz) * 8 / distanceToTarget;
 
     int oldx = cx / 256;
     int oldy = cy / 256;
@@ -2478,19 +2478,19 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
                 int offz = (int)sz % 128;
                 switch (surfType) {
                     case SurfaceType::kSlopeSN:
-                        if (offz <= (127 - (((int)sy % 256) >> 1)))
+                        if (offz <= 127 - (((int)sy % 256) >> 1))
                             is_blocked = true;
                         break;
                     case SurfaceType::kSlopeNS:
-                        if (offz <= (((int)sy % 256) >> 1))
+                        if (offz <= ((int)sy % 256) >> 1)
                             is_blocked = true;
                         break;
                     case SurfaceType::kSlopeEW:
-                        if (offz <= (((int)sx % 256) >> 1))
+                        if (offz <= ((int)sx % 256) >> 1)
                             is_blocked = true;
                         break;
                     case SurfaceType::kSlopeWE:
-                        if (offz <= (127 - (((int)sx % 256) >> 1)))
+                        if (offz <= 127 - (((int)sx % 256) >> 1))
                             is_blocked = true;
                         break;
                     default:
@@ -2637,7 +2637,7 @@ const std::vector<MapObject*>& Mission::getObjectsAtTile(const TilePoint & tile)
  */
 uint8_t Mission::getPathLengthBetween(PedInstance *pPed, ShootableMapObject* objectToReach, double maxLength, double *length) {
     WorldPoint cur_xyz(pPed->position());
-    cur_xyz.z += (pPed->sizeZ() >> 1);
+    cur_xyz.z += pPed->sizeZ() >> 1;
     // TODO : it's not inRangeCPos that must be called but a method for path calculation
     BlockerCriteria crits;
     crits.checkTileOnly = true;
@@ -2666,7 +2666,7 @@ bool Mission::findShootableTileFromBase(TilePoint &basePt) {
     bool gotIt = false;
     TilePoint candidate;
 
-    for (int tz = mmax_z_; (tz > 0 && !gotIt); tz--) {
+    for (int tz = mmax_z_; tz > 0 && !gotIt; tz--) {
         int bzm = tz - 1;
 
         candidate = p_map_->projectToZLevel(basePt, tz);
@@ -2675,23 +2675,23 @@ bool Mission::findShootableTileFromBase(TilePoint &basePt) {
         int dx = 0, dy = 0;
 
         if (surfaceType == SurfaceType::kSlopeSN) {
-            dy = (candidate.oy * 2) / 3;
+            dy = candidate.oy * 2 / 3;
             dx = candidate.ox - dy / 2;
-            gotIt = (dx >= 0) || tryShiftX(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, -1, dx + 256, dy, SurfaceType::kSlopeSN);
+            gotIt = dx >= 0 || tryShiftX(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, -1, dx + 256, dy, SurfaceType::kSlopeSN);
         } else if (surfaceType == SurfaceType::kSlopeNS) {
             dy = (candidate.oy - 128) * 2;
-            dx = (candidate.ox + dy / 2) - 128;
+            dx = candidate.ox + dy / 2 - 128;
             if (dy >= 0)
-                gotIt = (dx >= 0 && dx < 256) || tryShiftX(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, (dx < 0) ? -1 : 1, (dx + ((dx < 0) ? 256 : -256)), dy, SurfaceType::kSlopeNS);
+                gotIt = (dx >= 0 && dx < 256) || tryShiftX(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, dx < 0 ? -1 : 1, dx + (dx < 0 ? 256 : -256), dy, SurfaceType::kSlopeNS);
         } else if (surfaceType == SurfaceType::kSlopeEW) {
             dx = (candidate.ox - 128) * 2;
-            dy = (candidate.oy + dx / 2) - 128;
+            dy = candidate.oy + dx / 2 - 128;
             if (dx >= 0)
-                gotIt = (dy >= 0 && dy < 256) || tryShiftY(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, (dy < 0) ? -1 : 1, dx, (dy + ((dy < 0) ? 256 : -256)), SurfaceType::kSlopeEW);
+                gotIt = (dy >= 0 && dy < 256) || tryShiftY(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, dy < 0 ? -1 : 1, dx, dy + (dy < 0 ? 256 : -256), SurfaceType::kSlopeEW);
         } else if (surfaceType == SurfaceType::kSlopeWE) {
-            dx = (candidate.ox * 2) / 3;
+            dx = candidate.ox * 2 / 3;
             dy = candidate.oy - dx / 2;
-            gotIt = (dy >= 0) || tryShiftY(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, -1, dx, dy + 256, SurfaceType::kSlopeWE);
+            gotIt = dy >= 0 || tryShiftY(candidate.tx, candidate.ty, bzm, candidate.ox, candidate.oy, -1, dx, dy + 256, SurfaceType::kSlopeWE);
         } else {
             gotIt = SurfaceUtils::isSolid(surfaceType);
         }
@@ -2734,14 +2734,14 @@ bool Mission::tryNeighbourAdjustments(int &bx, int &by, int bzm, int &box, int &
     auto check = [&](int offsetX, int offsetY) -> bool {
         const SurfaceType twd = surfaceAt(bx + offsetX, by + offsetY, bzm);
         if (twd == SurfaceType::kSlopeSN || twd == SurfaceType::kSlopeWE) {
-            int dx = (twd == SurfaceType::kSlopeSN) ? ((boy + 256 * (offsetY != 0)) * 2) / 3 : ((box + 256 * (offsetX != 0)) * 2) / 3;
-            int dy = (twd == SurfaceType::kSlopeSN) ? (box + 256 * (offsetX != 0)) - dx / 2 : (boy + 256 * (offsetY != 0)) - dx / 2;
+            int dx = twd == SurfaceType::kSlopeSN ? (boy + 256 * (offsetY != 0)) * 2 / 3 : (box + 256 * (offsetX != 0)) * 2 / 3;
+            int dy = twd == SurfaceType::kSlopeSN ? box + 256 * (offsetX != 0) - dx / 2 : boy + 256 * (offsetY != 0) - dx / 2;
 
             if (dx >= 0 && dx < 256 && dy >= 0 && dy < 256) {
                 bx += offsetX;
                 by += offsetY;
-                box = (twd == SurfaceType::kSlopeSN) ? dy : dx;
-                boy = (twd == SurfaceType::kSlopeSN) ? dx : dy;
+                box = twd == SurfaceType::kSlopeSN ? dy : dx;
+                boy = twd == SurfaceType::kSlopeSN ? dx : dy;
                 return true;
             }
         }
@@ -2790,7 +2790,7 @@ void Mission::finalizeDefault(TilePoint &tempTile, TilePoint &pLocT) {
     SurfaceType twd = surfaceAt(tempTile.tx, tempTile.ty, tempTile.tz);
     if (SurfaceUtils::isSolid(twd))
     {
-        pLocT.oz = (tempTile.ox > 192 || tempTile.oy > 192) ? (((tempTile.ox >= tempTile.oy) ? (256 - tempTile.ox) : (256 - tempTile.oy)) << 1) : 128;
+        pLocT.oz = tempTile.ox > 192 || tempTile.oy > 192 ? (tempTile.ox >= tempTile.oy ? 256 - tempTile.ox : 256 - tempTile.oy) << 1 : 128;
         tempTile.tx = (pLocT.tx * 256 + pLocT.ox + 128 * (tempTile.tz - 1) + pLocT.oz) / 256;
         tempTile.ox = (pLocT.tx * 256 + pLocT.ox + 128 * (tempTile.tz - 1) + pLocT.oz) % 256;
         tempTile.ty = (pLocT.ty * 256 + pLocT.oy + 128 * (tempTile.tz - 1) + pLocT.oz) / 256;

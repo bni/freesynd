@@ -359,14 +359,14 @@ public:
     MovementAction * currentAction() { return currentAction_; }
     //! Return true if current movement action is non null and has given type
     bool isCurrentActionOfType(Action::ActionType type) {
-        return currentAction_ != NULL &&
+        return currentAction_ != nullptr &&
                 currentAction_->type() == type;
     }
     //! True when the current action walks/follows toward a destination. The
     //! faithful movement has no A* `dest_path_`, so the shoot actions use this
     //! to suspend walking while firing.
     bool isMovingToDestination() const {
-        if (currentAction_ == NULL) {
+        if (currentAction_ == nullptr) {
             return false;
         }
         const Action::ActionType t = currentAction_->type();
@@ -377,7 +377,7 @@ public:
     MovementAction * defaultAction() { return defaultAction_; }
     //! Returns true if ped's current action is from given source
     bool isCurrentActionFromSource(Action::ActionSource source) {
-        return currentAction_ != NULL &&
+        return currentAction_ != nullptr &&
                 currentAction_->source() == source;
     }
     //! Returns the ped's first alternative action (can be null)
@@ -417,7 +417,7 @@ public:
     void addActionDriveVehicle(
            GenericCar *pVehicle, const TilePoint &destination, bool appendAction);
     //! Return true if ped can use a weapon
-    bool canAddUseWeaponAction(WeaponInstance *pWeapon = NULL);
+    bool canAddUseWeaponAction(WeaponInstance *pWeapon = nullptr);
     /*!
      * @brief Adds action to shoot somewhere.
      * @param aimedPt Where the ped must shoot
@@ -502,7 +502,7 @@ public:
     bool pickupWeapon();
 
     //! Return true if ped is currently using a weapon (ie there's an active action)
-    bool isUsingWeapon() { return pUseWeaponAction_ != NULL; }
+    bool isUsingWeapon() { return pUseWeaponAction_ != nullptr; }
     /*!
      * @brief Tells whether the ped is firing a shot or a burst it decided on its own.
      * @return true if the ped's weapon action is an autonomous shot
@@ -576,7 +576,7 @@ public:
     //! Return true if ped is persuaded by one of the player's agents
     bool isPersuadedByPlayer() const { return owner_ != nullptr && owner_->isOurAgent(); }
     //! Returns true if this ped can persuade that ped
-    bool canPersuade(PedInstance *pOtherPed, const int persuadotronRange);
+    bool canPersuade(PedInstance *pOtherPed, int persuadotronRange);
     //! Return owner of persuaded
     PedInstance * owner() { return owner_; }
     //! Adds given ped to the list of persuaded peds by this agent
@@ -757,7 +757,7 @@ public:
 
     bool hasAccessCard();
 
-    bool isArmed() { return selectedWeapon() != NULL; }
+    bool isArmed() { return selectedWeapon() != nullptr; }
 
 protected:
     //! Called before a weapon is selected to check if weapon can be selected.
@@ -834,7 +834,7 @@ private:
     //! Covers a tactical-network member that has a new aggressor.
     void agentCoverTeammate(PedInstance *pHitMember);
 
-private:
+
     void policeEjectionFromVehicle(PedInstance *pPed, void *pCtxt);
     //! Find a nearby armed ped and follow and shoot him.
     bool policeFindAndEngageNewTarget(Mission *pMission);
@@ -843,7 +843,7 @@ private:
     //! Initiates the process of following and shooting at a target.
     void policeFollowAndShootTarget(PedInstance *pArmedGuy);
 
-private:
+
     //! Makes the ped follow and shoot at the given target.
     void hostileEngage(PedInstance *pTarget);
     //! Makes the ped finish its shot before going back to its default actions.
@@ -866,7 +866,7 @@ private:
 
     int applySpeedModifier(int speed) override;
 
-private:
+
     //! Recomputes the max speed as the speed baseline given by the Legs mod.
     void updateMaxSpeed();
     //! Applies the inventory weight penalty to a speed.
@@ -878,7 +878,7 @@ private:
     int applyAdrenalineToDelay(float baseline) const;
 
     //! set animation based on current state
-    void synchDrawnAnimWithActionState(void);
+    void synchDrawnAnimWithActionState();
 
 protected:
     //! Type of Ped

@@ -45,7 +45,7 @@ class CliParam {
 
 public:
     CliParam();
-    virtual ~CliParam() {}
+    virtual ~CliParam() = default;
 
     //! Parse command line parameters
     int parseCommandLine(int argc, char *argv[]);
@@ -57,7 +57,7 @@ public:
     //! Optional absolute path to the Revolt asset root (--data-dir), empty for the platform default.
     std::string getDataDir() const { return dataDir_; }
 protected:
-    virtual void addOptions([[maybe_unused]] CLI::App &app) {};
+    virtual void addOptions([[maybe_unused]] CLI::App &app) {}
 
 private:
     /*!
@@ -81,7 +81,7 @@ public:
     virtual ~BaseApp();
 
     //! Destroy all components
-    virtual void destroy() final;
+    virtual void destroy();
 
     int run(int argc, char *argv[]);
 
@@ -91,7 +91,7 @@ public:
 
 protected:
     //! Initialize application
-    virtual bool initialize() final;
+    virtual bool initialize();
     //! running loop
     int run();
     //! Child class implements this method for initialization
@@ -103,7 +103,7 @@ protected:
     //! Return true is intro resources must be loaded
     virtual bool isLoadIntroResources();
 
-    virtual fs_eng::CliParam & getCliParam() = 0;
+    virtual CliParam & getCliParam() = 0;
 
     //! Returns true if the application is running
     bool isRunning() const {

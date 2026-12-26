@@ -46,7 +46,7 @@ private:
 
     void displaySpriteset();
 
-private:
+
     static const size_t kSpriteMaxObjects;
 
     fs_eng::FSColor defaultColor_;

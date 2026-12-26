@@ -81,8 +81,8 @@ void Action::reset() {
  */
 MovementAction::MovementAction(ActionType aType, bool exclusive, bool canExecVehicle, bool blocking) :
 Action(aType) {
-    pNext_ = NULL;
-    pPrevious_ = NULL;
+    pNext_ = nullptr;
+    pPrevious_ = nullptr;
     isExclusive_ = exclusive;
     canExecInVehicle_ = canExecVehicle;
     targetState_ = kPedActionStateStanding;
@@ -162,7 +162,7 @@ void MovementAction::resume([[maybe_unused]] Mission *pMission, PedInstance *pPe
  *
  */
 void MovementAction::insertNext(MovementAction *pAction) {
-    if (pNext_ != NULL) {
+    if (pNext_ != nullptr) {
         pAction->link(pNext_);
     }
 
@@ -176,8 +176,8 @@ void MovementAction::insertNext(MovementAction *pAction) {
  *
  */
 void MovementAction::insertPrevious(MovementAction *pAction) {
-    if (pAction != NULL) {
-        if (pPrevious_ != NULL) {
+    if (pAction != nullptr) {
+        if (pPrevious_ != nullptr) {
             pPrevious_->link(pAction);
         }
 
@@ -186,9 +186,9 @@ void MovementAction::insertPrevious(MovementAction *pAction) {
 }
 
 void MovementAction::unlinkNext() {
-    if (pNext_ != NULL) {
-        pNext_->setPrevious(NULL);
-        pNext_ = NULL;
+    if (pNext_ != nullptr) {
+        pNext_->setPrevious(nullptr);
+        pNext_ = nullptr;
     }
 }
 
@@ -205,14 +205,14 @@ void MovementAction::removeAndJoinChain() {
     // remove link to next
     unlinkNext();
     // remove link to previous
-    if (pPrev != NULL) {
+    if (pPrev != nullptr) {
         pPrev->unlinkNext();
         // link previous and next
         pPrev->link(pNext);
     }
 
-    pPrevious_ = NULL;
-    pNext_ = NULL;
+    pPrevious_ = nullptr;
+    pNext_ = nullptr;
 }
 
 WalkAction::WalkAction(const TilePoint &locT) :
@@ -354,7 +354,7 @@ bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMissio
     if (trainWaitTimer_ > 0) {
         --trainWaitTimer_;
         if (trainWaitTimer_ == 0) {
-            uint8_t turned = static_cast<uint8_t>(pPed->direction() + 0x80);
+            auto turned = static_cast<uint8_t>(pPed->direction() + 0x80);
             pPed->setDirection(turned);
             return true;
         }
@@ -365,7 +365,7 @@ bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMissio
     // walk, not get_person_speed).
     const int step = 0x10;
     WorldPoint pos(pPed->position());
-    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    auto heading = static_cast<uint8_t>(pPed->direction());
     bool forcePoint1 = pPed->walkProbeUsesPoint1();
 
     if (!movement::canWalkInDirection(pMission, pos, step, heading, forcePoint1)) {
@@ -449,7 +449,7 @@ bool WaitToCrossRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
     // the current heading (the original adds the raw 8.8 sin/cos to x/y) and
     // leave the state when no car is coming.
     WorldPoint pos(pPed->position());
-    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    auto heading = static_cast<uint8_t>(pPed->direction());
     int x = pos.x + trig::sin8(heading);
     int y = pos.y + trig::cos8(heading);
     if (!movement::checkForOnComingCars(pMission, x, y, pos.z)) {
@@ -470,7 +470,7 @@ bool WalkOffRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
     // global cursor; the port uses the ped position. Step is the fixed 0x20.
     WorldPoint pos(pPed->position());
     const int step = 0x20;
-    uint8_t heading = static_cast<uint8_t>(pPed->direction());
+    auto heading = static_cast<uint8_t>(pPed->direction());
 
     if (!movement::thereIsARoadHere(pMission, pos.x, pos.y, pos.z - 1)) {
         const int ox = pos.x & 0xff;
@@ -540,7 +540,7 @@ bool RunAwayAction::doExecute([[maybe_unused]] uint32_t elapsed,
     WorldPoint pos(pPed->position());
     WorldPoint other(pFleer->position());
     // Opposite direction from the fleer.
-    int heading = (movement::getAngle(other.x - pos.x, other.y - pos.y) + 0x80) & 0xff;
+    int heading = movement::getAngle(other.x - pos.x, other.y - pos.y) + 0x80 & 0xff;
     const int step = 0x28;
     pPed->setDirection(heading);
 
@@ -548,7 +548,7 @@ bool RunAwayAction::doExecute([[maybe_unused]] uint32_t elapsed,
     movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
     int z = cursor.z;
     if (movement::personColide(pMission, pPed, cursor.x, cursor.y, z)) {
-        uint8_t newHeading = static_cast<uint8_t>(heading);
+        auto newHeading = static_cast<uint8_t>(heading);
         movement::quickDecideOnHugDirection(pMission, cursor, step,
             static_cast<uint8_t>(heading), newHeading, pPed->walkProbeUsesPoint1());
         pPed->setDirection(newHeading);
@@ -663,7 +663,7 @@ TriggerAction::TriggerAction(int32_t range, const WorldPoint &loc) :
  */
 bool TriggerAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
     for (auto it = pMission->getSquad()->alive_begin(); it != pMission->getSquad()->alive_end(); ++it) {
-        fs_knl::PedInstance *pAgent = *it;
+        PedInstance *pAgent = *it;
         if(pAgent->isCloseTo(centerLoc_, range_)) {
             setSucceeded();
             return true;
@@ -763,11 +763,11 @@ void FollowToShootAction::updateLastTargetPos() {
  * \param pPed The ped executing the action.
  */
 void FollowToShootAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
-    if (pPed->selectedWeapon() == NULL) {
+    if (pPed->selectedWeapon() == nullptr) {
         setFailed();
         return;
     } else {
-        followDistance_ = (pPed->selectedWeapon()->range() / 3 ) *2;
+        followDistance_ = pPed->selectedWeapon()->range() / 3  *2;
     }
 
     updateLastTargetPos();
@@ -1074,7 +1074,7 @@ MovementAction(kActTypeFire), shootType_(ShootAction::kShootActionNotAdded), sho
 void FireWeaponAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     if (pTarget_->isDead()) {
         setFailed();
-    } else if (pPed->type() == PedInstance::kPedTypePolice && pTarget_->selectedWeapon() == NULL) {
+    } else if (pPed->type() == PedInstance::kPedTypePolice && pTarget_->selectedWeapon() == nullptr) {
         // Police man don't shoot on peds that don't have gun out
         setFailed();
     } else if (pTarget_->isEnergyShieldActivated()) {
@@ -1326,7 +1326,7 @@ void PersuadedHitAction::doStart([[maybe_unused]] Mission *pMission, PedInstance
  */
 bool PersuadedHitAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     if (status_ == kActStatusRunning) {
-        PedInstance *pAgent = static_cast<PedInstance *>(damage_.d_owner);
+        auto pAgent = static_cast<PedInstance *>(damage_.d_owner);
         pPed->handlePersuadedBy(pAgent);
         pPed->leaveState(kPedActionStateHit);
         setSucceeded();
@@ -1391,7 +1391,7 @@ bool ShootAction::execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed
         pPed->leaveState(kPedActionStateFiring);
         // The bursts of the peds it has persuaded end with its shot
         pPed->stopPersuadedPedsShooting();
-        if (pPed->isCurrentActionOfType(Action::kActTypeWalk)) {
+        if (pPed->isCurrentActionOfType(kActTypeWalk)) {
             pPed->currentAction()->resume(pMission, pPed);
         }
 
@@ -1536,7 +1536,7 @@ void AutomaticShootAction::stop() {
         // Shooting animation is finished
         pPed->leaveState(kPedActionStateFiring);
         // If ped was moving before starting shooting, then resume walking
-        if (pPed->isCurrentActionOfType(Action::kActTypeWalk)) {
+        if (pPed->isCurrentActionOfType(kActTypeWalk)) {
             pPed->currentAction()->resume(g_missionCtrl.mission(), pPed);
         }
         // The action is complete only after a certain laps of time to

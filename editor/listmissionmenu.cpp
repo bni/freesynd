@@ -46,7 +46,7 @@ ListMissionMenu::ListMissionMenu(MenuManager * m):
     int y, topY = 100;
 
     for (std::list < int >::iterator it = g_editorCtrl.getMissionResultList().begin();
-         it != g_editorCtrl.getMissionResultList().end(); it++) {
+         it != g_editorCtrl.getMissionResultList().end(); ++it) {
 
              int missionId = *it;
              char label[50];
@@ -59,7 +59,7 @@ ListMissionMenu::ListMissionMenu(MenuManager * m):
 
              if (nbRes % 10 == 0) {
                 y = topY;
-                x += (nbRes == 0 ? 0 : 130);
+                x += nbRes == 0 ? 0 : 130;
              } else {
                  y += 25;
              }

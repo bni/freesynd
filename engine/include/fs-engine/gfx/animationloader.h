@@ -34,7 +34,7 @@ class AnimationManager;
  */
 class AnimationLoader {
 public:
-    virtual ~AnimationLoader() {}
+    virtual ~AnimationLoader() = default;
 
     /*!
      * Loads animations into the AnimationManager.

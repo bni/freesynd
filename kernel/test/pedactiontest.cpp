@@ -30,11 +30,11 @@ namespace {
 class FakeFailingAction : public fs_knl::MovementAction {
 public:
     explicit FakeFailingAction(bool blocking) :
-        fs_knl::MovementAction(fs_knl::Action::kActTypeUndefined, false, false, blocking) {
+        MovementAction(Action::kActTypeUndefined, false, false, blocking) {
         // Use a scripted source: PedInstance::executeAction() frees non-scripted
         // actions when they finish, which would make the executed flag below a
         // dangling read.
-        setSource(fs_knl::Action::kActionDefault);
+        setSource(Action::kActionDefault);
     }
 
     bool executed = false;
@@ -51,9 +51,9 @@ protected:
 /*! Test-only action that always succeeds and records whether it was executed.*/
 class FakeSpyAction : public fs_knl::MovementAction {
 public:
-    FakeSpyAction() : fs_knl::MovementAction(fs_knl::Action::kActTypeUndefined) {
+    FakeSpyAction() : MovementAction(Action::kActTypeUndefined) {
         // Scripted source so the action is not freed on completion (see above).
-        setSource(fs_knl::Action::kActionDefault);
+        setSource(Action::kActionDefault);
     }
 
     bool executed = false;

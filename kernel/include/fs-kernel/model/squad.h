@@ -116,7 +116,7 @@ public:
             //! Find the next matching element
             void advanceIfNeeded();
 
-        private:
+
             //! The current element of the iterator
             std::array<PedInstance *, 4>::iterator current;
             //! The end of iterator

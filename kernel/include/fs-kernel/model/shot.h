@@ -76,7 +76,7 @@ class Shot {
     explicit Shot(const DamageToInflict &dmg) {
         dmg_ = dmg;
     }
-    virtual ~Shot() {}
+    virtual ~Shot() = default;
 
     virtual void inflictDamage(Mission *pMission) = 0;
 
@@ -105,7 +105,7 @@ class InstantImpactShot : public Shot {
     //!
     void createImpactAnimation(Mission *pMission,
                                ShootableMapObject * pTargetHit,
-                               const WorldPoint impactPosW);
+                               WorldPoint impactPosW);
 };
 
 /*!
@@ -133,7 +133,7 @@ class Explosion : public Shot {
         const WorldPoint &originLocW,
         std::vector<ShootableMapObject *> &objInRangeLst);
 
- private:
+
     /*! Type of animation for the explosion.*/
     SFXObject::SfxType rngDmgAnim_;
 };
@@ -156,7 +156,7 @@ class ProjectileShot: public Shot {
     //! Update projectile position
     virtual bool moveProjectile(uint32_t elapsed, Mission *pMission);
     virtual void drawTrace(Mission *pMission) = 0;
- protected:
+
     /*! This tells if the shot object shot be destroyed.*/
     bool lifeOver_;
     bool startMove_;
@@ -196,13 +196,13 @@ class GaussGunShot: public ProjectileShot {
     //! Constructor
     explicit GaussGunShot(const DamageToInflict &dmg);
     //! Destructor
-    ~GaussGunShot() {}
+    ~GaussGunShot() = default;
 
     void inflictDamage(Mission *pMission) override;
  protected:
     //! Update projectile position
     void drawTrace(Mission *pMission) override;
- protected:
+
     /*! Position of the last trace animation.*/
     double lastAnimDist_;
 };
@@ -219,7 +219,7 @@ class FlamerShot: public ProjectileShot {
 
  protected:
     void drawTrace(Mission *pMission) override;
- protected:
+
     //! The flame that represents the shot
     SFXObject *pFlame_;
 };

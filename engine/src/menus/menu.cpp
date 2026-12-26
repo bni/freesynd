@@ -50,7 +50,7 @@ Menu::Menu(MenuManager * menuManager, int id, int parentId, bool needsBackground
     parentId_ = parentId;
     menu_manager_ = menuManager;
     focusedWgId_ = -1;
-    pCaptureInput_ = NULL;
+    pCaptureInput_ = nullptr;
     isCachable_ = true;
     paused_ = false;
     cursorOnShow_ = kNoCursor;
@@ -94,9 +94,9 @@ void Menu::leave() {
     }
 
     // Reset capture
-    if (pCaptureInput_ != NULL) {
+    if (pCaptureInput_ != nullptr) {
         pCaptureInput_->handleCaptureLost();
-        pCaptureInput_ = NULL;
+        pCaptureInput_ = nullptr;
     }
 
     // Give control to menu instance
@@ -250,8 +250,8 @@ TextField * Menu::addTextField(int x, int y, int width, int height, FontManager:
  * \return NULL if no widget is found
  */
 MenuText * Menu::getStatic(int staticId) {
-    for (std::list < MenuText >::iterator it = statics_.begin();
-         it != statics_.end(); it++) {
+    for (auto it = statics_.begin();
+         it != statics_.end(); ++it) {
         MenuText & m = *it;
 
         if (m.getId() == staticId) {
@@ -259,7 +259,7 @@ MenuText * Menu::getStatic(int staticId) {
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 /*!
@@ -274,7 +274,7 @@ ActionWidget * Menu::getActionWidget(int id) {
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 Option * Menu::getOption(int optionId) {
@@ -284,7 +284,7 @@ Option * Menu::getOption(int optionId) {
         return dynamic_cast<Option *> (pAction);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 /*!
@@ -306,13 +306,13 @@ void  Menu::registerHotKey(FS_KeyCode code, int optId) {
  *
  */
 void Menu::captureInputBy(TextField *pTextfield) {
-    if (pTextfield != pCaptureInput_ && pCaptureInput_ != NULL) {
+    if (pTextfield != pCaptureInput_ && pCaptureInput_ != nullptr) {
         pCaptureInput_->handleCaptureLost();
     }
 
     pCaptureInput_ = pTextfield;
 
-    if (pCaptureInput_ != NULL) {
+    if (pCaptureInput_ != nullptr) {
         pCaptureInput_->handleCaptureGained();
     }
 }
@@ -325,7 +325,7 @@ void Menu::captureInputBy(TextField *pTextfield) {
 void Menu::keyEvent(FS_Key key)
 {
     // first pass the event to the textfield that has the cursor
-    if (pCaptureInput_ != NULL) {
+    if (pCaptureInput_ != nullptr) {
         if (pCaptureInput_->handleKey(key)) {
             return;
         }
@@ -348,20 +348,20 @@ void Menu::keyEvent(FS_Key key)
         // Pressing Escape changes the current menu to its parent(like a back)
         if (key.keyCode == kKeyCode_Escape) {
             menu_manager_->gotoMenu(parentId_);
-        } else if (key.keyCode == fs_eng::kKeyCode_F9) { // Music Control
+        } else if (key.keyCode == kKeyCode_F9) { // Music Control
             g_MusicMgr.toggleMusic();
-        } else if (key.keyCode == fs_eng::kKeyCode_F10) { // Sound Control
+        } else if (key.keyCode == kKeyCode_F10) { // Sound Control
             g_SoundMgr.toggleSound();
-        } else if (key.keyCode == fs_eng::kKeyCode_Plus) {
+        } else if (key.keyCode == kKeyCode_Plus) {
             // Shift + '+' is for music, '+' is for sound
-            if (g_System.isKeyModStatePressed(fs_eng::KMD_SHIFT)) {
+            if (g_System.isKeyModStatePressed(KMD_SHIFT)) {
                 g_MusicMgr.increaseVolume();
             } else {
                 g_SoundMgr.increaseVolume();
             }
-        } else if (key.keyCode == fs_eng::kKeyCode_Minus) {
+        } else if (key.keyCode == kKeyCode_Minus) {
             // Shift + '-' is for music, '-' is for sound
-            if (g_System.isKeyModStatePressed(fs_eng::KMD_SHIFT)) {
+            if (g_System.isKeyModStatePressed(KMD_SHIFT)) {
                 g_MusicMgr.decreaseVolume();
             } else {
                 g_SoundMgr.decreaseVolume();

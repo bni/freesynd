@@ -56,7 +56,7 @@ public:
     void init(size_t nbAgents);
 
     int nbOfShots() { return nbOfShots_; }
-    int precision() { return (nbOfHits_ * 100) / nbOfShots_; }
+    int precision() { return nbOfHits_ * 100 / nbOfShots_; }
     int enemyKilled() { return enemyKilled_;}
     int criminalKilled() { return criminalKilled_;}
     int civilKilled() { return civilKilled_;}
@@ -288,9 +288,9 @@ public:
     void removeArmedPed(PedInstance *pPed);
 
     //! Return true if ped has escaped the map
-    bool hasEscaped(fs_knl::PedInstance *pPed);
+    bool hasEscaped(PedInstance *pPed);
     //! Indicate that the ped has escaped
-    void escape(fs_knl::PedInstance *pPed);
+    void escape(PedInstance *pPed);
 
     //! Search for an object of given nature and given position
     MapObject * findObjectWithNatureAtPos(int tilex, int tiley, int tilez,
@@ -349,12 +349,12 @@ public:
     };
 
     //! Check if a tile is blocking the line between originLoc and pTargetPosW
-    uint8_t checkBlockedByTile(const WorldPoint & originLoc, WorldPoint *pTargetPosW, bool updateLoc, double distanceMax, double *pFinalDest = NULL);
+    uint8_t checkBlockedByTile(const WorldPoint & originLoc, WorldPoint *pTargetPosW, bool updateLoc, double distanceMax, double *pFinalDest = nullptr);
     //! Check if an object is blocking the line between originLoc and pTargetPosW
     MapObject * checkBlockedByObject(WorldPoint * originLoc, WorldPoint * pTargetPosW,
         double *dist, const ShootableMapObject *pOrigin);
     //! Check if tile or object blocks the line between originLoc and pTarget
-    uint8_t checkIfBlockersInShootingLine(const WorldPoint & originLoc, const BlockerCriteria crits, 
+    uint8_t checkIfBlockersInShootingLine(const WorldPoint & originLoc, BlockerCriteria crits,
         ShootableMapObject **pTarget, WorldPoint *pTargetPosW = nullptr, double * distTo = nullptr);
     /*!
      * @brief Tells whether the observer has a clear line of sight to the target
@@ -438,7 +438,7 @@ protected:
     //! At the end of the mission calculate all stats
     void updateStats();
 
-protected:
+
 
     /*! List of all vehicles, cars and train.*/
     std::vector<Vehicle *> vehicles_;

@@ -128,6 +128,6 @@ class BoolTimer : public Timer {
  private:
     bool b_state_;
 };
-};
+}
 
 #endif  // UTILS_TIMER_H_

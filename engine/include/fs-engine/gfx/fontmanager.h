@@ -50,13 +50,13 @@ public:
     ~FontManager();
 
     //! Creates all fonts
-    void loadFonts(SpriteManager *pMenuSprites, fs_eng::Palette &menuPalette, bool loadIntroFont);
+    void loadFonts(SpriteManager *pMenuSprites, Palette &menuPalette, bool loadIntroFont);
 
     /*!
      * Returns the font used in menus.
      * \param size Size of the font
      */
-    MenuFont * getMenuFont(FontManager::EFontSize size) { return menuFonts_[size]; }
+    MenuFont * getMenuFont(EFontSize size) { return menuFonts_[size]; }
 
     /*!
      * Returns the font used in the gameplay menu.
@@ -77,10 +77,10 @@ private:
     MenuFont * createMenuFontForSize(SpriteManager *sprites, int darkOffset, int lightOffset,
             char base, const std::string& valid_chars);
 
-    void createGameFont(fs_eng::Palette &menuPalette);
+    void createGameFont(Palette &menuPalette);
     void createIntroFont();
 
-private:
+
     /*!
      * Menu fonts have different sizes.
      */

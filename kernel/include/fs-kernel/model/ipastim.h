@@ -98,16 +98,16 @@ public:
 
 private:
     static uint8_t clampByte(int v) {
-        return v < 0 ? 0 : (v > 255 ? 255 : static_cast<uint8_t>(v));
+        return v < 0 ? 0 : v > 255 ? 255 : static_cast<uint8_t>(v);
     }
     static uint8_t toPercent(uint8_t raw) {
-        return static_cast<uint8_t>((static_cast<int>(raw) * 100) / 255);
+        return static_cast<uint8_t>(static_cast<int>(raw) * 100 / 255);
     }
     static uint8_t toRaw(uint8_t percentage) {
-        return static_cast<uint8_t>((static_cast<int>(percentage) * 255) / 100);
+        return static_cast<uint8_t>(static_cast<int>(percentage) * 255 / 100);
     }
 
-private:
+
     //! Used to select colors when rendering / to pick the linked mod
     IPAType ipa_type_;
 

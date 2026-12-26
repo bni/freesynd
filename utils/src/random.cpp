@@ -29,7 +29,7 @@ int Random::next(int bound) {
         nextRaw();
         return 0;
     }
-    int16_t v = static_cast<int16_t>(nextRaw());
+    auto v = static_cast<int16_t>(nextRaw());
     // C++ % truncates toward zero, so the result takes the sign of the dividend.
     return static_cast<int>(v % static_cast<int>(static_cast<uint16_t>(bound)));
 }

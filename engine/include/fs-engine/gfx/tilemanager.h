@@ -76,7 +76,7 @@ public:
     //! Load the palette with the given id
     bool setPalette(int paletteId);
     //! Return the palette used by this tile manager
-    fs_eng::Palette & getPalette() { return palette_; }
+    Palette & getPalette() { return palette_; }
 
     //! Returns tile with the given index
     Tile * getTile(uint8_t index);
@@ -93,7 +93,7 @@ protected:
     //! Returns the good enum for the given data
     Tile::EType toTileType(uint8_t data);
 
-protected:
+
     //! Index in the palette for the transparent color
     static const int kTileColorKeyIndex;
     //! All the tiles in the game
@@ -101,7 +101,7 @@ protected:
     //! A texture that store the tileset
     std::unique_ptr<FSTexture> tilesTexture_;
     //! The palette used for the texture of tiles
-    fs_eng::Palette palette_;
+    Palette palette_;
 };
 
 }

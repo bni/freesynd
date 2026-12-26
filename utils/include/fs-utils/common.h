@@ -138,8 +138,8 @@ namespace fs_utl {
      */
     inline void boxify(int &left, int &width, int x1, int x2) {
         width = x1 < x2 ? x2 - x1 : x1 - x2;
-        left = (x1 < x2) ? x1 : x2;
+        left = x1 < x2 ? x1 : x2;
     }
-};
+}
 
 #endif

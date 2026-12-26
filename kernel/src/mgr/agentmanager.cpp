@@ -105,16 +105,16 @@ const char * const g_AgentNames[] = {
     "WELLESLEY",
     "WILD",
     "WILLIS",
-    0
+    nullptr
 };
-const int g_NumAgentNames = (sizeof(g_AgentNames) / sizeof(char *)) - 1; // minus one accounts for the NULL at the end of the names list
+const int g_NumAgentNames = sizeof(g_AgentNames) / sizeof(char *) - 1; // minus one accounts for the NULL at the end of the names list
 
 int const AgentManager::MAX_AGENT = 18;
 
 AgentManager::AgentManager() {
     nextName_ = 0;
     for (int i = 0; i != MAX_AGENT; ++i)
-        agents_.add(NULL);
+        agents_.add(nullptr);
 }
 
 void AgentManager::loadAgents() {
@@ -125,7 +125,7 @@ void AgentManager::destroy() {
     for (uint8_t i = 0; i != MAX_AGENT; ++i) {
         if (agents_.get(i)) {
             delete agents_.get(i);
-            agents_.setAt(i, NULL);
+            agents_.setAt(i, nullptr);
         }
     }
 
@@ -139,7 +139,7 @@ void AgentManager::reset(bool onlyWomen) {
 
     // Then recreate the first 8 available agents
     for (uint8_t i = 0; i < 8; i++) {
-        Agent * pAgent = new Agent(g_AgentNames[nextName_], onlyWomen ? true : ((i % 2) == 0));
+        auto pAgent = new Agent(g_AgentNames[nextName_], onlyWomen ? true : i % 2 == 0);
         pAgent->addWeapon(WeaponInstance::createInstance(pWeaponManager_->getWeapon(Weapon::Pistol)));
 
         agents_.setAt(i, pAgent);
@@ -153,11 +153,11 @@ void AgentManager::reset(bool onlyWomen) {
 
 void AgentManager::destroyAgentSlot(size_t squadSlot) {
     Agent *p_agent = squadMember(squadSlot);
-    setSquadMember(squadSlot, NULL);
-    for (uint8_t inc = 0; inc < AgentManager::MAX_AGENT; inc++) {
+    setSquadMember(squadSlot, nullptr);
+    for (uint8_t inc = 0; inc < MAX_AGENT; inc++) {
         if (agent(inc) == p_agent) {
             delete agents_.get(inc);
-            agents_.setAt(inc, NULL);
+            agents_.setAt(inc, nullptr);
             return;
         }
     }
@@ -165,10 +165,10 @@ void AgentManager::destroyAgentSlot(size_t squadSlot) {
 
 bool AgentManager::saveToFile(fs_utl::PortableFile &file) {
     file.write32(nextName_);
-    for (uint8_t i=0; i<AgentManager::MAX_AGENT; i++) {
+    for (uint8_t i=0; i<MAX_AGENT; i++) {
         Agent *pAgent = agents_.get(i);
         // This flag tells if there is an agent on this slot
-        file.write8b(pAgent != 0);
+        file.write8b(pAgent != nullptr);
         if (pAgent) {
             pAgent->saveToFile(file);
         }
@@ -185,11 +185,11 @@ bool AgentManager::saveToFile(fs_utl::PortableFile &file) {
 
 bool AgentManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v) {
     nextName_ = infile.read32();
-    for (uint8_t i=0; i<AgentManager::MAX_AGENT; i++) {
+    for (uint8_t i=0; i<MAX_AGENT; i++) {
         bool isAgent = infile.read8b();
         if (isAgent) {
             Agent *pAgent = agents_.get(i);
-            if (pAgent == NULL) {
+            if (pAgent == nullptr) {
                 // Create an empty agent
                 pAgent = new Agent("", true);
             }
@@ -299,7 +299,7 @@ bool AgentManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Form
                 }
             }
         } else {
-            setSquadMember(squadInd, NULL);
+            setSquadMember(squadInd, nullptr);
         }
     }
     return true;
@@ -308,19 +308,19 @@ bool AgentManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Form
 Agent* AgentManager::createAgent(bool onlyWomen)
 {
     for (uint8_t i = 0; i < MAX_AGENT; i++) {
-        if (agents_.get(i) == NULL) {
-            Agent * pAgent = new Agent(g_AgentNames[fs_utl::Random::nextU(g_NumAgentNames)],
-                onlyWomen ? true : ((fs_utl::Random::nextU(2)) == 0));
+        if (agents_.get(i) == nullptr) {
+            auto pAgent = new Agent(g_AgentNames[fs_utl::Random::nextU(g_NumAgentNames)],
+                onlyWomen ? true : fs_utl::Random::nextU(2) == 0);
             agents_.setAt(i, pAgent);
             return pAgent;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 void AgentManager::clearSquad() {
     for (size_t s=0; s<Squad::kMaxSlot; s++) {
-        a_squad_[s] = NULL;
+        a_squad_[s] = nullptr;
     }
 }
 

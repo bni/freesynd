@@ -65,9 +65,9 @@ public:
         kStateDoorOpening
     };
 
-public:
+
     static Static *loadInstance(uint8_t *data, uint16_t id, Map *pMap);
-    virtual ~Static() {}
+    virtual ~Static() = default;
 
     //! Return the type of statics
     StaticType type() { return type_; }
@@ -78,12 +78,12 @@ public:
 
 protected:
     Static(uint16_t anId, Map *pMap, StaticType aType) :
-            ShootableMapObject(anId, pMap, MapObject::kNatureStatic) {
+            ShootableMapObject(anId, pMap, kNatureStatic) {
         type_ = aType;
         orientation_ = kStaticOrientationNS;
     }
 
-protected:
+
     /*! Type of statics.*/
     StaticType type_;
     /*! Some statics can be displayed in 1 of 2 orientations : SW or SE.*/
@@ -95,8 +95,8 @@ protected:
  */
 class Door : public Static {
 public:
-    Door(uint16_t id, Map *pMap, uint16_t baseAnim, Static::StateDoors initialState);
-    virtual ~Door() {}
+    Door(uint16_t id, Map *pMap, uint16_t baseAnim, StateDoors initialState);
+    virtual ~Door() = default;
 
     void draw(const Point2D &screenPos) override;
 
@@ -106,7 +106,7 @@ protected:
 
     void setStateTo(StateDoors newState);
 
-protected:
+
     //! Id of the closed door animation
     uint16_t closedAnim_;
     //! Id of the closing door animation
@@ -125,7 +125,7 @@ protected:
 class LargeDoor : public Static {
 public:
     LargeDoor(uint16_t id, Map *pMap, uint16_t baseAnim);
-    virtual ~LargeDoor() {}
+    virtual ~LargeDoor() = default;
 
     void draw(const Point2D &screenPos) override;
 
@@ -135,7 +135,7 @@ protected:
 
     void setStateTo(StateDoors newState);
 
-protected:
+
     //! Id of the closed door animation (default animation)
     uint16_t closedAnim_;
     //! Id of the closing door animation
@@ -151,7 +151,7 @@ protected:
 class Tree : public Static {
 public:
     Tree(uint16_t id, Map *pMap, uint16_t baseAnim);
-    virtual ~Tree() {}
+    virtual ~Tree() = default;
 
     void draw(const Point2D &screenPos) override;
     
@@ -160,7 +160,7 @@ public:
 protected:
     void handleAnimationEnded() override;
 
-protected:
+
     uint16_t idleAnim_;
     uint16_t burningAnim_;
     uint16_t burntAnim_;
@@ -180,7 +180,7 @@ public:
     };
 
     WindowObj(uint16_t id, Map *pMap, StateWindows state, uint16_t anim);
-    virtual ~WindowObj() {}
+    virtual ~WindowObj() = default;
 
     void draw(const Point2D &screenPos) override;
     void handleHit(DamageToInflict &d) override;
@@ -188,7 +188,7 @@ public:
 protected:
     void handleAnimationEnded() override;
 
-protected:
+
     //! Animation for when window is breaking
     uint16_t breakingAnim_;
     //! After window wa broken, it is damaged
@@ -201,7 +201,7 @@ protected:
 class EtcObj : public Static {
 public:
     EtcObj(uint16_t id, Map *pMap, uint16_t baseAnim, StaticType type = smt_None);
-    virtual ~EtcObj() {}
+    virtual ~EtcObj() = default;
 
     void draw(const Point2D &screenPos) override;
 
@@ -215,7 +215,7 @@ protected:
 class NeonSign : public Static {
 public:
     NeonSign(uint16_t id, Map *pMap, uint16_t anim, uint16_t currentFrame);
-    virtual ~NeonSign() {}
+    virtual ~NeonSign() = default;
 
     void draw(const Point2D &screenPos) override;
 };
@@ -230,7 +230,7 @@ public:
 class Semaphore : public Static {
 public:
     Semaphore(uint16_t id, Map *pMap, uint16_t animationOffset);
-    virtual ~Semaphore() {}
+    virtual ~Semaphore() = default;
 
     void draw(const Point2D &screenPos) override;
 
@@ -239,7 +239,7 @@ public:
 protected:
     void doUpdateState(uint32_t elapsed) override;
 
-protected:
+
     //! Number of animations when semaphore is on
     static const uint16_t kSemaphoreMaxColorAnim;
     //! Offset for the damaged animation relative to the base animation
@@ -267,20 +267,20 @@ protected:
 class AnimWindow : public Static {
 public:
     AnimWindow(uint16_t id, Map *pMap, uint16_t anim);
-    virtual ~AnimWindow() {}
+    virtual ~AnimWindow() = default;
 
     void draw(const Point2D &screenPos) override;
 
     void playLightOffAnimation() {
-        animationPlayer_->play(animLigthOff_, 0, static_cast<uint32_t> (30000 + (fs_utl::Random::nextU(30000))));
+        animationPlayer_->play(animLigthOff_, 0, static_cast<uint32_t> (30000 + fs_utl::Random::nextU(30000)));
     }
 
     void playLightSwitchingAnimation() {
-        animationPlayer_->play(animLigthSwitching_, 0, static_cast<uint32_t> (1000 + (fs_utl::Random::nextU(1000))));
+        animationPlayer_->play(animLigthSwitching_, 0, static_cast<uint32_t> (1000 + fs_utl::Random::nextU(1000)));
     }
 
     void playShowPedAnimation() {
-        animationPlayer_->play(animShowPed_, 0, static_cast<uint32_t> (15000 + (fs_utl::Random::nextU(5000))));
+        animationPlayer_->play(animShowPed_, 0, static_cast<uint32_t> (15000 + fs_utl::Random::nextU(5000)));
     }
 
     void playedDisappearAnimation() {
@@ -288,7 +288,7 @@ public:
     }
 
     void playLightOnAnimation() {
-        animationPlayer_->play(animLightOn_, 0, static_cast<uint32_t> (30000 + (fs_utl::Random::nextU(30000))));
+        animationPlayer_->play(animLightOn_, 0, static_cast<uint32_t> (30000 + fs_utl::Random::nextU(30000)));
     }
 
 protected:

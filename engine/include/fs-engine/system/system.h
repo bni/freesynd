@@ -90,7 +90,7 @@ class System : public Singleton<System> {
 public:
     static std::unique_ptr<System> createSystem();
 
-    virtual ~System() {}
+    virtual ~System() = default;
 
     virtual void initialize(bool fullscreen) = 0;
 
@@ -118,27 +118,27 @@ public:
     virtual uint32_t getTicks() = 0;
 
     //! Draw a point on the screen at given position and color
-    virtual void drawPoint (Point2D start, fs_eng::FSColor color) = 0;
+    virtual void drawPoint (Point2D start, FSColor color) = 0;
     /**
      * Draw a vertical line with the given color
      */
-    virtual void drawVLine(Point2D start, int length, fs_eng::FSColor color) = 0;
+    virtual void drawVLine(Point2D start, int length, FSColor color) = 0;
     //! Draw a vertical dashed line with the given color
-    virtual void drawDashedVLine(Point2D start, int length, int dashLength, int dashOffset, fs_eng::FSColor color) = 0;
+    virtual void drawDashedVLine(Point2D start, int length, int dashLength, int dashOffset, FSColor color) = 0;
     /**
      * Draw a horizontal line with the given color
      */
-    virtual void drawHLine(Point2D start, int length, fs_eng::FSColor color) = 0;
+    virtual void drawHLine(Point2D start, int length, FSColor color) = 0;
     //! Draw a horizontal dashed line with the given color
-    virtual void drawDashedHLine(Point2D start, int length, int dashLength, int dashOffset, fs_eng::FSColor color) = 0;
+    virtual void drawDashedHLine(Point2D start, int length, int dashLength, int dashOffset, FSColor color) = 0;
     /**
      * Draw a line with the given color
      */
-    virtual void drawLine(Point2D start, Point2D end, fs_eng::FSColor color) = 0;
+    virtual void drawLine(Point2D start, Point2D end, FSColor color) = 0;
     /**
      * Draw a rectangle with the given color
      */
-    virtual void drawRect(Point2D pos, int width, int height, fs_eng::FSColor color) = 0;
+    virtual void drawRect(Point2D pos, int width, int height, FSColor color) = 0;
     /*!
      * @brief Draw a rect filled with the given color
      * @param pos Upper left corner position of the rect
@@ -146,7 +146,7 @@ public:
      * @param height Height of the rectangle
      * @param color Color to fill the rectangle
      */
-    virtual void drawFillRect(Point2D pos, int width, int height, fs_eng::FSColor color) = 0;
+    virtual void drawFillRect(Point2D pos, int width, int height, FSColor color) = 0;
 
     //! Returns the mouse pointer coordinates
     virtual uint32_t getMousePos(Point2D &point) = 0;
@@ -176,10 +176,10 @@ public:
 
     virtual int getKeyModState() = 0;
 
-    virtual bool isKeyModStatePressed(const int keyMod) = 0;
+    virtual bool isKeyModStatePressed(int keyMod) = 0;
 
     //! Returns true if the given key is currently held down (polled, not event-based)
-    virtual bool isKeyDown(fs_eng::FS_KeyCode key) const = 0;
+    virtual bool isKeyDown(FS_KeyCode key) const = 0;
 
     //! Call this method to activate the text event
     virtual void startReceiveText() = 0;
@@ -187,7 +187,7 @@ public:
     virtual void stopReceiveText() = 0;
 
     //! Return a pointer to the Audio system instance
-    fs_eng::Audio* getAudio() {return audio_.get();}
+    Audio* getAudio() {return audio_.get();}
 
     //! Create a FSTexture with the current system
     virtual std::unique_ptr<FSTexture> createTexture() = 0;
@@ -196,10 +196,10 @@ public:
      * Return the language based on the system preferences.
      * @return English is the default
      */
-    virtual fs_eng::FS_Lang getLanguageFromSystem() = 0;
+    virtual FS_Lang getLanguageFromSystem() = 0;
 
 protected:
-    std::unique_ptr<fs_eng::Audio> audio_;
+    std::unique_ptr<Audio> audio_;
 };
 }
 

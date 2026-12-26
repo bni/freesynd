@@ -84,10 +84,10 @@ bool App::doInitialize() {
         std::string cheatCodes(cliParam_.getCheatCodes());
         char *cheats = (char *)cheatCodes.c_str();
         char *token = strtok(cheats, ":");
-        while ( token != NULL ) {
+        while ( token != nullptr ) {
             LOG(Log::k_FLG_INFO, "Main", "main", ("Cheat code activated : %s", token))
             game_ctlr_->setCheatCode(token);
-            token = strtok(NULL, ":");
+            token = strtok(nullptr, ":");
         }
     }
 

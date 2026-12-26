@@ -43,9 +43,9 @@ WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
     if (angleDegrees <= 0.0)
         return targetLocW;
 
-    double dtx = (double)(targetLocW.x - originLocW.x);
-    double dty = (double)(targetLocW.y - originLocW.y);
-    double dtz = (double)(targetLocW.z - originLocW.z);
+    double dtx = targetLocW.x - originLocW.x;
+    double dty = targetLocW.y - originLocW.y;
+    double dtz = targetLocW.z - originLocW.z;
     double dist = sqrt(dtx * dtx + dty * dty + dtz * dtz);
     if (dist == 0.0)
         return targetLocW;
@@ -55,18 +55,18 @@ WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
     double angy = acos(dty / dist);
     double angz = acos(dtz / dist);
 
-    double setSign = (fs_utl::Random::nextU(100) < 50) ? -1.0 : 1.0;
-    double diffAng = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * setSign;
+    double setSign = fs_utl::Random::nextU(100) < 50 ? -1.0 : 1.0;
+    double diffAng = angle * (double)fs_utl::Random::nextU(100) / 200.0 * setSign;
     angx += diffAng;
     angle -= fabs(diffAng);
 
-    setSign = (fs_utl::Random::nextU(100) < 50) ? -1.0 : 1.0;
-    diffAng = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * setSign;
+    setSign = fs_utl::Random::nextU(100) < 50 ? -1.0 : 1.0;
+    diffAng = angle * (double)fs_utl::Random::nextU(100) / 200.0 * setSign;
     angy += diffAng;
     angle -= fabs(diffAng);
 
-    setSign = (fs_utl::Random::nextU(100) < 50) ? -1.0 : 1.0;
-    angz += (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * setSign;
+    setSign = fs_utl::Random::nextU(100) < 50 ? -1.0 : 1.0;
+    angz += angle * (double)fs_utl::Random::nextU(100) / 200.0 * setSign;
 
     WorldPoint deviatedLocW;
     deviatedLocW.x = std::max(0, originLocW.x + (int)(cos(angx) * dist));
@@ -91,7 +91,7 @@ WorldPoint computeHeadingDeviation(const WorldPoint &originLocW,
     int dy = targetLocW.y - originLocW.y;
     // Heading 0 = +y, 64 = +x, so (dx, dy) = step * (sin8, cos8); rotate the
     // horizontal vector by `offset` angle units with the 8.8 fixed-point tables.
-    const uint8_t angle = static_cast<uint8_t>(offset);
+    const auto angle = static_cast<uint8_t>(offset);
     const int s = trig::sin8(angle);
     const int c = trig::cos8(angle);
     WorldPoint deviatedLocW = targetLocW;
@@ -111,7 +111,7 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     // (its quantity field carries the impact count); one sprite is drawn, not
     // one per projectile.
     WorldPoint impactAnimPosW = dmg_.aimedLocW;
-    ShootableMapObject *pImpactAnimHit = NULL;
+    ShootableMapObject *pImpactAnimHit = nullptr;
 
     for (int i = 0; i < nbImpacts; ++i) {
         WorldPoint impactPosW = dmg_.aimedLocW;
@@ -126,10 +126,10 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
         crits.setBlocker = true;
         crits.maxr = dmg_.pWeapon->range();
         crits.pOrigin = dmg_.d_owner;
-        ShootableMapObject *pTargetHit = NULL;
+        ShootableMapObject *pTargetHit = nullptr;
         pMission->checkIfBlockersInShootingLine(dmg_.originLocW, crits, &pTargetHit, &impactPosW);
 
-        if (pTargetHit != NULL) {
+        if (pTargetHit != nullptr) {
             hitsByObject[pTargetHit] = hitsByObject[pTargetHit] + 1;
         }
         if (i == 0) {
@@ -143,7 +143,7 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
 
     // finally distribute damage
     std::map<ShootableMapObject *, int>::iterator it;
-    for (it = hitsByObject.begin(); it != hitsByObject.end(); it++) {
+    for (it = hitsByObject.begin(); it != hitsByObject.end(); ++it) {
         dmg_.dvalue = (*it).second * dmg_.pWeapon->getClass()->damagePerShot();
         // One hit per projectile: the target model applies the per-projectile
         // rules (e.g. a bullet costs one health point per penetrating projectile).
@@ -161,7 +161,7 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     // Original move_weapons (0x3a970): a ped offsets each projectile's heading by
     // the absolute deviation `15 - get_person_perception(p, 15)` in 0..255 angle
     // units (`random(dev) - dev/2`), horizontal only.
-    PedInstance *pShooter = dynamic_cast<PedInstance *>(dmg_.d_owner);
+    auto pShooter = dynamic_cast<PedInstance *>(dmg_.d_owner);
     if (pShooter != nullptr) {
         const int deviation = pShooter->getAccuracyDeviation();
         if (deviation <= 0)
@@ -183,7 +183,7 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     if (angle == 0)
         return;
 
-    angle *= (double)(69 + (fs_utl::Random::nextU(32))) / 100.0;
+    angle *= (double)(69 + fs_utl::Random::nextU(32)) / 100.0;
     int cx = originLocW.x;
     int cy = originLocW.y;
     int cz = originLocW.z;
@@ -191,15 +191,15 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     int tx = pImpactPosW->x;
     int ty = pImpactPosW->y;
     int tz = pImpactPosW->z;
-    double dtx = (double)(tx - cx);
-    double dty = (double)(ty - cy);
-    double dtz = (double)(tz - cz);
+    double dtx = tx - cx;
+    double dty = ty - cy;
+    double dtz = tz - cz;
     double dist_cur = 0.0;
     dist_cur = sqrt(dtx * dtx + dty * dty + dtz * dtz);
     if (dist_cur == 0.0)
         return;
 
-    angle /= (180.0 / fs_utl::kPI);
+    angle /= 180.0 / fs_utl::kPI;
     double angx = acos(dtx/dist_cur);
     double angy = acos(dty/dist_cur);
     double angz = acos(dtz/dist_cur);
@@ -207,7 +207,7 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     double set_sign = 1.0;
     if (fs_utl::Random::nextU(100) < 50)
         set_sign = -1.0;
-    double diff_ang = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * set_sign;
+    double diff_ang = angle * (double)fs_utl::Random::nextU(100) / 200.0 * set_sign;
     angx += diff_ang;
     angle -= fabs(diff_ang);
     int gtx = cx + (int)(cos(angx) * dist_cur);
@@ -215,7 +215,7 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     set_sign = 1.0;
     if (fs_utl::Random::nextU(100) < 50)
         set_sign = -1.0;
-    diff_ang = (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * set_sign;
+    diff_ang = angle * (double)fs_utl::Random::nextU(100) / 200.0 * set_sign;
     angy += diff_ang;
     angle -= fabs(diff_ang);
     int gty = cy + (int)(cos(angy) * dist_cur);
@@ -223,7 +223,7 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
     set_sign = 1.0;
     if (fs_utl::Random::nextU(100) < 50)
         set_sign = -1.0;
-    angz += (angle * (double)(fs_utl::Random::nextU(100)) / 200.0) * set_sign;
+    angz += angle * (double)fs_utl::Random::nextU(100) / 200.0 * set_sign;
 
     int gtz = cz + (int)(cos(angz) * dist_cur);
 
@@ -305,9 +305,9 @@ void InstantImpactShot::diffuseImpact(Mission *pMission, const WorldPoint &origi
  */
 void InstantImpactShot::createImpactAnimation(Mission *pMission, ShootableMapObject * pTargetHit, const WorldPoint impactPosW) {
     SFXObject::SfxType impactAnimId =
-        (pTargetHit != NULL ?
+        pTargetHit != nullptr ?
             dmg_.pWeapon->getClass()->impactAnims()->objectHit :
-            dmg_.pWeapon->getClass()->impactAnims()->groundHit);
+            dmg_.pWeapon->getClass()->impactAnims()->groundHit;
 
         if (impactAnimId != SFXObject::sfxt_Unknown) {
             auto sfx = std::make_unique<SFXObject>(pMission->map(), impactAnimId);
@@ -337,7 +337,7 @@ void Explosion::createExplosion(Mission *pMission, ShootableMapObject *pOwner, c
         dmg.pWeapon = dynamic_cast<WeaponInstance *>(pOwner);
     } else {
         // Else it can be car or an agent suicide
-        dmg.pWeapon = NULL;
+        dmg.pWeapon = nullptr;
     }
 
     dmg.d_owner = pOwner;
@@ -358,7 +358,7 @@ Explosion::Explosion(const DamageToInflict &dmg) : Shot(dmg) {
     } else {
         rngDmgAnim_ = SFXObject::sfxt_ExplosionFire;
     }
-};
+}
 
 /*!
  *
@@ -377,8 +377,8 @@ void Explosion::inflictDamage(Mission *pMission) {
         }
     }
 
-    for (std::vector<ShootableMapObject *>::iterator it = objInRangeLst.begin();
-        it != objInRangeLst.end(); it++)
+    for (auto it = objInRangeLst.begin();
+        it != objInRangeLst.end(); ++it)
     {
         ShootableMapObject *smo = *it;
         // distribute damage
@@ -396,7 +396,7 @@ void Explosion::inflictDamage(Mission *pMission) {
         pMission->addSfxObject(std::move(sfx));
     }
     // create the ring of fire around the origin of explosion
-    generateFlameWaves(pMission, &(dmg_.originLocW), dmg_.range);
+    generateFlameWaves(pMission, &dmg_.originLocW, dmg_.range);
 
     g_SoundMgr.play(fs_eng::EXPLOSION_BIG);
 }
@@ -422,7 +422,7 @@ void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, doubl
         if (fs_utl::Random::nextU(100) > 74)
             base_angle += angle_inc;
 
-        for (int j = 0; j < (4 << i); j++) {
+        for (int j = 0; j < 4 << i; j++) {
             double x = (double)(144 * i) * cos(base_angle);
             double y = (double)(144 * i) * sin(base_angle);
             base_angle += angle_inc;
@@ -434,7 +434,7 @@ void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, doubl
             uint8_t block_mask = pMission->checkBlockedByTile(*pOrigin, &flamePosW, true, dmg_rng);
             if (block_mask != 32) {
                 auto sfx = std::make_unique<SFXObject>(pMission->map(),
-                                                        rngDmgAnim_, true, 100 * (fs_utl::Random::nextU(16)));
+                                                        rngDmgAnim_, true, 100 * fs_utl::Random::nextU(16));
                 sfx->setPosition(flamePosW);
                 pMission->addSfxObject(std::move(sfx));
             }
@@ -457,7 +457,7 @@ void Explosion::getAllShootablesWithinRange(Mission *pMission,
     // Look at all peds alive, in range of explosion and not in a vehicle
     for (size_t i = 0; i < pMission->numPeds(); ++i) {
         PedInstance *p = pMission->ped(i);
-        if (p->isAlive() && p->isCloseTo(originLocW, dmg_.range) && p->inVehicle() == NULL) {
+        if (p->isAlive() && p->isCloseTo(originLocW, dmg_.range) && p->inVehicle() == nullptr) {
             WorldPoint pedPosW(p->position());
             if (pMission->checkBlockedByTile(originLocW, &pedPosW, false, dmg_.range) == 1) {
                 objInRangeVec.push_back(p);
@@ -504,7 +504,7 @@ ProjectileShot::ProjectileShot(const DamageToInflict &dmg) : Shot(dmg) {
     currentDistance_ = 0;
     lifeOver_ = false;
     drawImpact_ = false;
-    pShootableHit_ = NULL;
+    pShootableHit_ = nullptr;
 
     speed_ = dmg.pWeapon->getClass()->shotSpeed();
     // distance from origin of shoot to target on each axis
@@ -512,9 +512,9 @@ ProjectileShot::ProjectileShot(const DamageToInflict &dmg) : Shot(dmg) {
     targetLocW_.y = dmg.aimedLocW.y;
     targetLocW_.z = dmg.aimedLocW.z;
 
-    double diffx = (double)(targetLocW_.x - curPosW_.x);
-    double diffy = (double)(targetLocW_.y - curPosW_.y);
-    double diffz = (double)(targetLocW_.z - curPosW_.z);
+    double diffx = targetLocW_.x - curPosW_.x;
+    double diffy = targetLocW_.y - curPosW_.y;
+    double diffz = targetLocW_.z - curPosW_.z;
 
     double distanceToTarget  = sqrt(diffx * diffx + diffy * diffy + diffz * diffz);
     if (distanceToTarget != 0) {
@@ -555,7 +555,7 @@ bool ProjectileShot::moveProjectile(uint32_t elapsed, Mission *pMission) {
 
     // Distance crossed in the elapsed time
     double inc_dist = speed_ * (double)elapsed / 1000;
-    if ((currentDistance_ + inc_dist) > distanceMax_) {
+    if (currentDistance_ + inc_dist > distanceMax_) {
         // Projectile reached the maximum distance
         if (currentDistance_ > distanceMax_) {
             currentDistance_ = distanceMax_;
@@ -677,9 +677,9 @@ void GaussGunShot::drawTrace(Mission *pMission) {
     // distance between 2 animations
     double anim_d = 64;
 
-    double diffx = (double) (dmg_.originLocW.x - curPosW_.x);
-    double diffy = (double) (dmg_.originLocW.y - curPosW_.y);
-    double diffz = (double) (dmg_.originLocW.z - curPosW_.z);
+    double diffx =  dmg_.originLocW.x - curPosW_.x;
+    double diffy =  dmg_.originLocW.y - curPosW_.y;
+    double diffz =  dmg_.originLocW.z - curPosW_.z;
     double d = sqrt(diffx * diffx + diffy * diffy
         + diffz * diffz);
 
@@ -739,7 +739,7 @@ void FlamerShot::inflictDamage(Mission *pMission) {
     // it will be destroyed by the GameplayMenu loop
     pFlame_->forceEndofLife();
     pFlame_ = nullptr;
-    if (pShootableHit_ != NULL) {
+    if (pShootableHit_ != nullptr) {
         pShootableHit_->handleHit(dmg_);
         if (dmg_.pWeapon->owner()->isOurAgent()) {
             // we don't differentiate hitting a tree and a ped

@@ -82,7 +82,7 @@ private:
         kScenarioAttTileZ = 6
     };
 
-private:
+
     //! When loading missions, possibly adds some info to the data
     void hackMissions(int n, uint8_t *data);
     //! Convenient method to modify an specific attribute of a scenario
@@ -118,7 +118,7 @@ private:
     //! Export data for debug (will be moved in editor)
     void exportMissionData(LevelData::LevelDataAll &level_data, Mission *pMission);
 
-private:
+
     MapManager mapManager_;
 
 protected:

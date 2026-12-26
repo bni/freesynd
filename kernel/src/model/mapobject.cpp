@@ -97,9 +97,9 @@ void MapObject::setOffZ(int n)
 Point2D MapObject::addOffs(const Point2D &screenPos)
 {
     Point2D posWithOffs;
-    posWithOffs.x = (((pos_.ox - pos_.oy) * (fs_eng::Tile::kTileWidth / 2)) / 256) + screenPos.x;
-    posWithOffs.y = (((pos_.ox + pos_.oy) * (fs_eng::Tile::kTileHeight / 3)) / 256) + screenPos.y;
-    posWithOffs.y -= (pos_.oz * (fs_eng::Tile::kTileHeight / 3)) / 128;
+    posWithOffs.x = (pos_.ox - pos_.oy) * (fs_eng::Tile::kTileWidth / 2) / 256 + screenPos.x;
+    posWithOffs.y = (pos_.ox + pos_.oy) * (fs_eng::Tile::kTileHeight / 3) / 256 + screenPos.y;
+    posWithOffs.y -= pos_.oz * (fs_eng::Tile::kTileHeight / 3) / 128;
 
     return posWithOffs;
 }
@@ -136,7 +136,7 @@ void MapObject::setDirection(int posx, int posy, int * dir) {
     }
     int newDirection = trig::arctan(static_cast<int16_t>(posx),
         static_cast<int16_t>(posy));
-    if (dir == NULL)
+    if (dir == nullptr)
         dir_ = newDirection;
     else
         *dir = newDirection;
@@ -178,9 +178,9 @@ uint8_t MapObject::getDiscreteDirection(int numDirections) {
 
         if (directionIndex == 0) {
             // Handles circular transition between the last and first direction
-            if ((256 - halfSector) <= dir_ || (sectorCenter + halfSector) > dir_)
+            if (256 - halfSector <= dir_ || sectorCenter + halfSector > dir_)
                 break;
-        } else if ((sectorCenter - halfSector) <= dir_ && (sectorCenter + halfSector) > dir_) {
+        } else if (sectorCenter - halfSector <= dir_ && sectorCenter + halfSector > dir_) {
             break;
         }
 
@@ -270,22 +270,22 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
     double d_l[3];
     double d_h[3];
     if (inc_xyz[0] != 0) {
-        d_l[0] = ((double)(range_x_l - pStartPt->x)) / inc_xyz[0];
-        d_h[0] = ((double)(range_x_h - pStartPt->x)) / inc_xyz[0];
+        d_l[0] = (double)(range_x_l - pStartPt->x) / inc_xyz[0];
+        d_h[0] = (double)(range_x_h - pStartPt->x) / inc_xyz[0];
     } else {
         d_l[0] = 0.0;
         d_h[0] = 0.0;
     }
     if (inc_xyz[1] != 0) {
-        d_l[1] = ((double)(range_y_l - pStartPt->y)) / inc_xyz[1];
-        d_h[1] = ((double)(range_y_h - pStartPt->y)) / inc_xyz[1];
+        d_l[1] = (double)(range_y_l - pStartPt->y) / inc_xyz[1];
+        d_h[1] = (double)(range_y_h - pStartPt->y) / inc_xyz[1];
     } else {
         d_l[1] = 0.0;
         d_h[1] = 0.0;
     }
     if (inc_xyz[0] != 0) {
-        d_l[2] = ((double)(range_z_l - pStartPt->z)) / inc_xyz[2];
-        d_h[2] = ((double)(range_z_h - pStartPt->z)) / inc_xyz[2];
+        d_l[2] = (double)(range_z_l - pStartPt->z) / inc_xyz[2];
+        d_h[2] = (double)(range_z_h - pStartPt->z) / inc_xyz[2];
     } else {
         d_l[2] = 0.0;
         d_h[2] = 0.0;
@@ -464,7 +464,7 @@ void ShootableMovableMapObject::blockPathWith(MapObject *blocker, bool terminate
  * @return 
  */
 bool ShootableMovableMapObject::isBlockedBy(const MapObject *pObject) {
-    return (hold_on_.pathBlocker != nullptr && hold_on_.pathBlocker == pObject);
+    return hold_on_.pathBlocker != nullptr && hold_on_.pathBlocker == pObject;
 }
 
 //! Unblock the object

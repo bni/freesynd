@@ -75,6 +75,6 @@ protected:
     uint32_t timeElapsed_;
 };
 
-}; // end of namespace
+} // end of namespace
 
 #endif // KERNEL_MODEL_TIME_H

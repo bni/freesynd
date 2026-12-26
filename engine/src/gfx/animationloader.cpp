@@ -51,7 +51,7 @@ void OriginalFilesAnimationLoader::loadAnimations(AnimationManager &pAnimMgr) {
         e.off_x = fs_utl::READ_LE_INT16(elementStart + 2);
         e.off_y = fs_utl::READ_LE_INT16(elementStart + 4);
         e.flipped =
-            (fs_utl::READ_LE_UINT16(elementStart + 6)) != 0 ? true : false;
+            fs_utl::READ_LE_UINT16(elementStart + 6) != 0 ? true : false;
         e.nextElement = fs_utl::READ_LE_UINT16(elementStart + 8);
         assert(e.nextElement < size / kNbOf8bitsblockInElementStruct);
         pAnimMgr.addFrameElement(e);
@@ -105,7 +105,7 @@ void CustomFilesAnimationLoader::loadAnimations(AnimationManager &pAnimMgr) {
             continue;
         sscanf(line, "%i %i %i %c %lu", &element.sprite, &element.off_x,
             &element.off_y, &flipped, &element.nextElement);
-        element.flipped = (flipped == 'f');
+        element.flipped = flipped == 'f';
         pAnimMgr.addFrameElement(element);
     }
     

@@ -45,7 +45,7 @@ GameController::GameController() :
     agents_.setWeaponManager(&weaponMgr_);
 }
 
-GameController::~GameController() {}
+GameController::~GameController() = default;
 
 bool GameController::initialize() {
 
@@ -202,18 +202,18 @@ void GameController::handle_mission_end(fs_knl::Mission *p_mission) {
 
         // Make the next missions available
         Block &blk = g_Session.getSelectedBlock();
-        if (blk.next != NULL) {
+        if (blk.next != nullptr) {
             char s[50];
             strcpy(s, blk.next);
             char *token = strtok(s, ":");
-            while ( token != NULL ) {
+            while ( token != nullptr ) {
                 int id = atoi(token);
                 Block &next_blk = g_Session.getBlock(id);
                 if (next_blk.status == BLK_UNAVAIL) {
                     // Make available only if the mission is not already finished
                     next_blk.status = BLK_AVAIL;
                 }
-                token = strtok(NULL, ":");
+                token = strtok(nullptr, ":");
             }
         }
 
@@ -299,13 +299,13 @@ void GameController::simulate_enemy_moves() {
                 // randomly chose one of its countries
                 size_t m_pos = countryDist(session_->getRandomGenerator());
                 size_t i = 0;
-                for (std::list < int >::iterator it = blocks_per_synd[synd_from_id].begin();
-                        it != blocks_per_synd[synd_from_id].end(); it++) {
+                for (auto it = blocks_per_synd[synd_from_id].begin();
+                        it != blocks_per_synd[synd_from_id].end(); ++it) {
                     if (i == m_pos) {
                         // First check to see if mission hasn't already been shited before
                         bool is_in_list = false;
-                        for (std::list < int >::iterator used_it = used_block.begin();
-                                used_it != used_block.end(); used_it++) {
+                        for (auto used_it = used_block.begin();
+                                used_it != used_block.end(); ++used_it) {
                             if (*it == *used_it) {
                                 is_in_list = true;
                                 break;
@@ -435,7 +435,7 @@ bool GameController::loadGameFromFile(int fileSlot) {
         // Original game: 20 chars on screen, 20 written, 19 read.
         // v1.0: 25 characters.
         // v1.1: 31 characters.
-        slotName = infile.read_string((v == 0x0100) ? 25 : 31, true);
+        slotName = infile.read_string(v == 0x0100 ? 25 : 31, true);
 
         g_Session.loadFromFile(infile, v);
 

@@ -53,17 +53,17 @@ class SquadSelection {
             Iterator& operator=(const Iterator& other)
             {
                  idx_ = other.idx_;
-                 return(*this);
+                 return*this;
             }
 
             bool operator==(const Iterator& other)
             {
-                return(idx_ == other.idx_);
+                return idx_ == other.idx_;
             }
 
             bool operator!=(const Iterator& other)
             {
-                return(idx_ != other.idx_);
+                return idx_ != other.idx_;
             }
 
             /*!
@@ -78,7 +78,7 @@ class SquadSelection {
                         break;
                     }
                 }
-                return(*this);
+                return*this;
             }
 
             /*!
@@ -86,8 +86,8 @@ class SquadSelection {
              */
             Iterator& operator++(int)
             {
-                ++(*this);
-                return(*this);
+                ++*this;
+                return*this;
             }
 
             // Return a reference to the value in the node.  I do this instead
@@ -95,7 +95,7 @@ class SquadSelection {
           // node directly.
           fs_knl::PedInstance * operator*()
           {
-              return (pSel_->pSquad_->member(idx_));
+              return pSel_->pSquad_->member(idx_);
           }
 
           // Return the address of the value referred to.
@@ -132,7 +132,7 @@ class SquadSelection {
      * Returns the end of selection.
      */
     Iterator end() {
-       return(Iterator(4, NULL));
+       return Iterator(4, nullptr);
     }
 
     /*!
@@ -190,7 +190,7 @@ class SquadSelection {
     //! checks if leader must be changed
     void checkLeader(size_t agentNo);
 
- private:
+
     /*!
      * This field is seen as a field of bits. Each bit tells if
      * a slot is selected.

@@ -80,15 +80,15 @@ public:
     void delay(uint32_t msec) override;
     uint32_t getTicks() override;
 
-    void drawPoint (Point2D start, fs_eng::FSColor color) override;
-    void drawVLine(Point2D start, int length, fs_eng::FSColor color) override;
-    void drawHLine(Point2D start, int length, fs_eng::FSColor color) override;
-    void drawDashedVLine(Point2D start, int length, int dashLength, int dashOffset, fs_eng::FSColor color) override;
-    void drawDashedHLine(Point2D start, int length, int dashLength, int dashOffset, fs_eng::FSColor color) override;
+    void drawPoint (Point2D start, FSColor color) override;
+    void drawVLine(Point2D start, int length, FSColor color) override;
+    void drawHLine(Point2D start, int length, FSColor color) override;
+    void drawDashedVLine(Point2D start, int length, int dashLength, int dashOffset, FSColor color) override;
+    void drawDashedHLine(Point2D start, int length, int dashLength, int dashOffset, FSColor color) override;
 
-    void drawLine(Point2D start, Point2D end, fs_eng::FSColor color) override;
-    void drawRect(Point2D pos, int width, int height, fs_eng::FSColor color) override;
-    void drawFillRect(Point2D pos, int width, int height, fs_eng::FSColor color) override;
+    void drawLine(Point2D start, Point2D end, FSColor color) override;
+    void drawRect(Point2D pos, int width, int height, FSColor color) override;
+    void drawFillRect(Point2D pos, int width, int height, FSColor color) override;
 
     //! Returns the mouse pointer coordinates
     uint32_t getMousePos(Point2D &point) override;
@@ -113,7 +113,7 @@ public:
         return (keyModState_ & keyMod) != 0;
     }
 
-    bool isKeyDown(fs_eng::FS_KeyCode key) const override;
+    bool isKeyDown(FS_KeyCode key) const override;
 
     //! Call this method to activate the text event
     void startReceiveText() override;
@@ -123,13 +123,13 @@ public:
     std::unique_ptr<FSTexture> createTexture() override;
 
     //! @copydoc System::getLanguageFromSystem()
-    fs_eng::FS_Lang getLanguageFromSystem() override;
+    FS_Lang getLanguageFromSystem() override;
 
 protected:
     //! Creates a SDL window either for fullscreen or not
     SDL_Window * createWindow(bool fullscreen);
     //! Sets the opaque color used by the drawing primitives
-    void setDrawColor(fs_eng::FSColor color);
+    void setDrawColor(FSColor color);
     //! Loads the graphic file that contains the cursor sprites.
     bool loadCursorSprites();
 
@@ -142,7 +142,7 @@ protected:
     //! Transform a window-space point to game coordinates
     Point2D windowToGame(int x, int y) const;
 
-protected:
+
     /*! A constant that holds the cursor icon width and height.*/
     static const int kCursorWidth;
     /*! Cursor visibility.*/

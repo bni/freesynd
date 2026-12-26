@@ -49,9 +49,9 @@ class FliMenu;
  */
 class MenuFactory {
 public:
-    virtual ~MenuFactory() {}
+    virtual ~MenuFactory() = default;
     //! Create an instance of Menu corresponding to the given id 
-    Menu * createMenu(const int menuId);
+    Menu * createMenu(int menuId);
 
     //! Return true if there is an animation for the given menu
     virtual bool hasLeaveAnimation(int menuId);
@@ -66,9 +66,9 @@ public:
 
 protected:
     //! Create a menu for the component
-    virtual Menu * createCustomMenu(const int menuId) = 0;
+    virtual Menu * createCustomMenu(int menuId) = 0;
 
-protected:
+
     MenuManager *pManager_;
 };
 
@@ -103,9 +103,9 @@ public:
     void gotoMenu(int menuId);
 
     //! Return the color at given index for the current palette
-    void getColorFromMenuPalette(const int colorIndex, fs_eng::FSColor &color);
+    void getColorFromMenuPalette(int colorIndex, FSColor &color);
     //! Returns the palette for menus
-    fs_eng::Palette & getMenuPalette() { return menuPalette_; }
+    Palette & getMenuPalette() { return menuPalette_; }
 
     //! Displays the current menu
     void renderMenu();
@@ -118,7 +118,7 @@ public:
     void copyFromBackground(Point2D pos, int width, int height);
 
     //! Returns true if a menu is being displayed
-    bool showingMenu() { return current_ != NULL; }
+    bool showingMenu() { return current_ != nullptr; }
 
     void resetSinceMouseDown() {
         since_mouse_down_ = 0;
@@ -132,19 +132,19 @@ public:
     }
 
     //! Common colors for Menus : Dark green
-    fs_eng::FSColor kMenuColorDarkGreen;
+    FSColor kMenuColorDarkGreen;
     //! Common colors for Menus : Light green
-    fs_eng::FSColor kMenuColorLightGreen;
+    FSColor kMenuColorLightGreen;
     //! Common colors for Menus : white
-    fs_eng::FSColor kMenuColorWhite;
+    FSColor kMenuColorWhite;
     //! Common colors for Menus : grey
-    fs_eng::FSColor kMenuColorGrey;
+    FSColor kMenuColorGrey;
     //! Common colors for Menus : whiteblue
-    fs_eng::FSColor kMenuColorWhiteBlue;
+    FSColor kMenuColorWhiteBlue;
     //! Common colors for Menus : black
-    fs_eng::FSColor kMenuColorBlack;
+    FSColor kMenuColorBlack;
     //! Common colors for Menus : yellow
-    fs_eng::FSColor kMenuColorYellow;
+    FSColor kMenuColorYellow;
 
 protected:
     //! Returns a menu with the given id
@@ -162,7 +162,7 @@ private:
     //! Loads the palette used in menu sprites
     void loadMenuPalette();
 
-private:
+
     /** The menu factory.*/
     MenuFactory *pFactory_;
     /** The list of currently loaded menus.*/

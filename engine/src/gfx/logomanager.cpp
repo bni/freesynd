@@ -31,15 +31,15 @@
 
 namespace fs_eng {
 
-fs_eng::PaletteMenuColorIndex g_Colours[8] = { 
-    fs_eng::kMenuPaletteColorRed,
-    fs_eng::kMenuPaletteColorBlueGrey,
-    fs_eng::kMenuPaletteColorOrange, 
-    fs_eng::kMenuPaletteColorLightOrange,
-    fs_eng::kMenuPaletteColorYellow,
-    fs_eng::kMenuPaletteColorWhiteBlue,
-    fs_eng::kMenuPaletteColorLightBrown,
-    fs_eng::kMenuPaletteColorDarkBlue
+PaletteMenuColorIndex g_Colours[8] = {
+    kMenuPaletteColorRed,
+    kMenuPaletteColorBlueGrey,
+    kMenuPaletteColorOrange,
+    kMenuPaletteColorLightOrange,
+    kMenuPaletteColorYellow,
+    kMenuPaletteColorWhiteBlue,
+    kMenuPaletteColorLightBrown,
+    kMenuPaletteColorDarkBlue
  };
 
 const int LogoManager::kMaxColour = 8;
@@ -67,7 +67,7 @@ LogoManager::~LogoManager()
  * @param paletteColors Palette used for logos ie the menu palette
  * @throw InitializationFailedException if any problem during reading initialization
  */
-void LogoManager::loadLogos(const fs_eng::Palette &palette) {
+void LogoManager::loadLogos(const Palette &palette) {
     size_t fileSize;
 
     LOG(Log::k_FLG_GFX, "LogoManager", "loadLogos", ("Loading logos..."))
@@ -85,7 +85,7 @@ void LogoManager::loadLogos(const fs_eng::Palette &palette) {
     // there are 40 logos : so we use 64px height to get a power of 2
     const int textureHeight = 64;
     
-    uint8_t *logosBuffer = new uint8_t[textureWidth * textureWidth];
+    auto logosBuffer = new uint8_t[textureWidth * textureWidth];
     logoPositions_ = new Point2D*[numberLogo_];
 
     copyLogosPixelsToBuffer(data_all_logos_, logosBuffer);
@@ -123,10 +123,10 @@ void LogoManager::copyLogosPixelsToBuffer(const uint8_t *bigLogosData, uint8_t *
     for (int i=0; i < numberLogo_; i++) {
         // Coords in the destination surface
         int row = i / kNumOfLogosPerRow;
-        int col = i - (row * kNumOfLogosPerRow);
+        int col = i - row * kNumOfLogosPerRow;
 
         // start of the logo pixels in the destination surface (upper left corner of logo)
-        int logoOffsetDest = (col * kLogoBigWidth) + (row * kNumOfLogosPerRow * kLogoBigWidth * kLogoBigWidth);
+        int logoOffsetDest = col * kLogoBigWidth + row * kNumOfLogosPerRow * kLogoBigWidth * kLogoBigWidth;
         int logoOffsetSrc = i * kLogoBigWidth * kLogoBigWidth;
 
         // Copy pixels line by line
@@ -168,7 +168,7 @@ int LogoManager::numLogos()
  * @param big True to draw a 64x64 logo. Else it will be 32x32
  */
 void LogoManager::draw(Point2D pos, int logoId, int colorId, bool big) {
-    fs_eng::FSColor color;
+    FSColor color;
     if (colorId > kMaxColour || !logosTexture_->getColorFromPalette(g_Colours[colorId], color)) {
         FSERR(Log::k_FLG_GFX, "LogoManager", "draw", ("Could not get color at index %i", colorId))
         return;

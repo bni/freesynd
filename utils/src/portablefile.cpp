@@ -168,13 +168,13 @@ void PortableFile::write8b(bool value)
 
 void PortableFile::write_float(float value)
 {
-    uint32_t *u32 = (uint32_t *)&value;
+    auto u32 = (uint32_t *)&value;
     write32(*u32);
 }
 
 void PortableFile::write_double(double value)
 {
-    uint64_t *u64 = (uint64_t *)&value;
+    auto u64 = (uint64_t *)&value;
     write64(*u64);
 }
 
@@ -255,13 +255,13 @@ bool PortableFile::read8b()
 {
     uint8_t u8 = 0;
     f_.read((char *)&u8, 1);
-    return (u8 != 0);
+    return u8 != 0;
 }
 
 float PortableFile::read_float()
 {
     float value = 0.0;
-    uint32_t *u32 = (uint32_t *)&value;
+    auto u32 = (uint32_t *)&value;
     *u32 = read32();
     return value;
 }
@@ -269,7 +269,7 @@ float PortableFile::read_float()
 double PortableFile::read_double()
 {
     double value = 0.0;
-    uint64_t *u64 = (uint64_t *)&value;
+    auto u64 = (uint64_t *)&value;
     *u64 = read64();
     return value;
 }
@@ -281,7 +281,7 @@ std::string PortableFile::read_string()
     char buf[256];
     while (f_.good()) {
         f_.get(buf, 256, '\0');
-        size_t n = (size_t) f_.gcount();
+        auto n = (size_t) f_.gcount();
         value.append(buf, n);
         if (f_.peek() == '\0') {
             break;
@@ -296,7 +296,7 @@ std::string PortableFile::read_string(int length, bool strip_nul)
     std::string value;
     char buf[256];
     while (f_.good() && length) {
-        int n = (length < 256) ? length : 256;
+        int n = length < 256 ? length : 256;
         f_.read(buf, n);
         length -= n;
         value.append(buf, (uint32_t)f_.gcount());
@@ -315,4 +315,4 @@ std::string PortableFile::read_string(int length, bool strip_nul)
     return value;
 }
 
-};
+}

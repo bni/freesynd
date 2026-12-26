@@ -69,7 +69,7 @@ protected:
     //! Loads the mod from file
     Mod *loadMod(Mod::EModType mt, Mod::EModVersion ver);
 
-protected:
+
     /*! This vector is used to store necessary but unavailable mods until there
      * are made available.*/
     std::vector<Mod *> preFetch_;

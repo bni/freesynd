@@ -44,7 +44,7 @@ public:
     //! Create a 32bits texture with streaming access
     bool createStreamingTexture(int width, int height) override;
     //! @copydoc FSTexture::updateStreamingTexture()
-    bool updateStreamingTexture(const uint8_t *pixels, const fs_eng::Palette &colorPalette) override;
+    bool updateStreamingTexture(const uint8_t *pixels, const Palette &colorPalette) override;
 
     //! Creates a texure to be used as a render target
     void createRenderTargetTexture(int width, int height) override;
@@ -56,13 +56,13 @@ public:
     //! Create a texture from the surface (a palette should have been defined first)
     bool loadTextureFromSurface() override;
     //! Return the color from the palette at given index
-    bool getColorFromPalette(const int index, fs_eng::FSColor& color) override;
+    bool getColorFromPalette(int index, FSColor& color) override;
     //! @copydoc FSTexture::setPalette()
-    bool setPalette(const fs_eng::Palette &palette) override;
+    bool setPalette(const Palette &palette) override;
     //! @copydoc FSTexture::setColorInPalette()
-    void setColorInPalette(int index, fs_eng::FSColor color) override;
+    void setColorInPalette(int index, FSColor color) override;
     //! @copydoc FSTexture::setColorModulation()
-    void setColorModulation( fs_eng::FSColor color ) override;
+    void setColorModulation( FSColor color ) override;
 
 private:
     //! Deallocates surface
@@ -71,7 +71,7 @@ private:
     //! Deallocates texture
     void freeTexture();
 
-private:
+
     //! The renderer is necessary to manipulate SDL_Texture and use graphic acceleration
     SDL_Renderer *pRenderer_;
     //! This surface is loaded from original file and used for storing palette

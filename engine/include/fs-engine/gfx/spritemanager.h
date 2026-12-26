@@ -66,15 +66,15 @@ public:
     void clear();
 
     //! Loads sprites from the given files
-    void loadSprites(const std::string &tabFile, const std::string &datFile, const fs_eng::Palette &palette);
+    void loadSprites(const std::string &tabFile, const std::string &datFile, const Palette &palette);
     //! Returns true if this manager has loaded files
     bool loaded() { return spriteCount_ != 0; }
     //! Returns the number of loaded sprites
     int spriteCount() { return spriteCount_; }
 
     //! Change the palette
-    bool setPalette(const fs_eng::Palette &newPalette);
-    void setColorModulation( fs_eng::FSColor color ) { spritesetTexture_->setColorModulation(color); }
+    bool setPalette(const Palette &newPalette);
+    void setColorModulation( FSColor color ) { spritesetTexture_->setColorModulation(color); }
 
     //! Return the sprite at given index
     Sprite *sprite(int spriteNum);
@@ -87,7 +87,7 @@ public:
 protected:
     
     //! Load sprites from the given files
-    bool loadSprites(const uint8_t * tabData, const uint8_t * spriteData, const fs_eng::Palette &palette);
+    bool loadSprites(const uint8_t * tabData, const uint8_t * spriteData, const Palette &palette);
     //! Sort tab entries from the tab file by height then width
     void readAndSortTabEntries(const uint8_t * tabData, std::list<SpriteTabEntry>& spriteList);
     //! Read a sprite pixels and copy those pixels at the right location in the sprite set buffer
@@ -95,7 +95,7 @@ protected:
     //! Compute the location where to place the sprite in the buffer
     void getInsertPoint(Sprite &sprite, std::stack<SpriteInsert> &spriteStack);
 
-protected:
+
     //! The list of sprites
     Sprite *sprites_;
     //! Total number of sprites

@@ -103,10 +103,10 @@ public:
 
 protected:
     //! loads the animation to play. Subclass can alter the loaded animation
-    virtual void loadAnimation(const uint16_t mapObjectAnimationId, uint32_t newMaxPlayTime);
+    virtual void loadAnimation(uint16_t mapObjectAnimationId, uint32_t newMaxPlayTime);
     //! Reset the player
     void reset();
-protected:
+
     //! List of registered animations
     std::vector<MapObjectAnimation> animations_;
     //! Flag to track is animation should be updated

@@ -60,7 +60,7 @@ protected:
 
     void onResearchEndEvent(fs_knl::ResearchEndEvent *pEvt);
 
-protected:
+
     enum ETab {
         TAB_MODS = 0,
         TAB_EQUIPS = 1

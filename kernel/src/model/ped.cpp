@@ -56,13 +56,13 @@ const uint32_t PedInstance::kCriminalGroupId = 6;
 const int PedInstance::kAgentMaxSpeedWithOverweight = 64;
 
 PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, int maxSpeed) :
-    ShootableMovableMapObject(anId, pMap, MapObject::kNaturePed, maxSpeed),
+    ShootableMovableMapObject(anId, pMap, kNaturePed, maxSpeed),
     type_(pedType),
     in_vehicle_(nullptr),
     baseMaxSpeed_(maxSpeed),
     state_(kPedActionStateStanding),
     obj_group_id_(0),
-    owner_(NULL),
+    owner_(nullptr),
     adrenaline_(IPAStim::Adrenaline),
     perception_(IPAStim::Perception),
     intelligence_(IPAStim::Intelligence)
@@ -79,13 +79,13 @@ PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, 
     speedStat_ = 0x20;
 
     behaviour_.setOwner(this);
-    currentAction_ = NULL;
-    defaultAction_ = NULL;
-    altAction_ = NULL;
-    pUseWeaponAction_ = NULL;
+    currentAction_ = nullptr;
+    defaultAction_ = nullptr;
+    altAction_ = nullptr;
+    pUseWeaponAction_ = nullptr;
     panicImmuned_ = false;
     totalPersuasionPoints_ = 0;
-    pSelectedWeaponBeforeMedikit_ = NULL;
+    pSelectedWeaponBeforeMedikit_ = nullptr;
 }
 
 PedInstance::~PedInstance() {
@@ -109,7 +109,7 @@ bool PedInstance::isImmunedToPanic() {
     return panicImmuned_ || isInVehicle() || isPersuaded();
 }
 
-void PedInstance::synchDrawnAnimWithActionState(void) {
+void PedInstance::synchDrawnAnimWithActionState() {
     switch (state_) {
         case kPedActionStateStanding:
         case kPedActionStateWalking:
@@ -140,14 +140,14 @@ void PedInstance::goToState(PedActionState as, bool forceSync) {
             state_ = kPedActionStateStanding;
             break;
         case kPedActionStateWalking:
-            state_ = (state_ == kPedActionStateStandingFiring) ?
+            state_ = state_ == kPedActionStateStandingFiring ?
                 kPedActionStateWalkingFiring : kPedActionStateWalking;
             break;
         case kPedActionStateHit:
             state_ = kPedActionStateHit;
             break;
         case kPedActionStateFiring:
-            state_ = (state_ == kPedActionStateWalking) ?
+            state_ = state_ == kPedActionStateWalking ?
                 kPedActionStateWalkingFiring : kPedActionStateStandingFiring;
             break;
         case kPedActionStatePickUp:
@@ -178,14 +178,14 @@ void PedInstance::leaveState(PedActionState as) {
         case kPedActionStateStanding:
             break;
         case kPedActionStateWalking:
-            state_ = (state_ == kPedActionStateWalkingFiring) ?
+            state_ = state_ == kPedActionStateWalkingFiring ?
                 kPedActionStateStandingFiring : kPedActionStateStanding;
             break;
         case kPedActionStateHit:
             state_ = kPedActionStateStanding;
             break;
         case kPedActionStateFiring:
-            state_ = (state_ == kPedActionStateWalkingFiring) ?
+            state_ = state_ == kPedActionStateWalkingFiring ?
                 kPedActionStateWalking : kPedActionStateStanding;
             break;
         case kPedActionStatePickUp:
@@ -414,7 +414,7 @@ void PedInstance::doUpdateState(uint32_t elapsed) {
     executeAction(elapsed, mission);
 
     // cannot shoot if ped is doing something exlusive
-    if (currentAction_ == NULL || !currentAction_->isExclusive()) {
+    if (currentAction_ == nullptr || !currentAction_->isExclusive()) {
         executeUseWeaponAction(elapsed, mission);
     }
 }
@@ -495,7 +495,7 @@ MovementAction *PedInstance::findAltAction(Action::ActionType type) {
 }
 
 void PedInstance::stopAutonomousBurst() {
-    FireWeaponAction *pFire =
+    auto pFire =
         dynamic_cast<FireWeaponAction *>(findAltAction(Action::kActTypeFire));
     if (pFire != nullptr) {
         pFire->stopBurst(this);
@@ -503,7 +503,7 @@ void PedInstance::stopAutonomousBurst() {
 }
 
 void PedInstance::loseAim() {
-    AimAction *pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
+    auto pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
     if (pAim == nullptr || pAim->isAiming()) {
         return;
     }
@@ -551,7 +551,7 @@ void PedInstance::hostileDisengage() {
     setNextStatePerson(kPersonStateGuardArea);
     combatStatus_ = 2;  // disengaging
     // The current shot cannot be interrupted: the wait starts once it is over.
-    WaitAction *pWait = new WaitAction(WaitAction::kWaitWeapon);
+    auto pWait = new WaitAction(WaitAction::kWaitWeapon);
     pWait->setWarnBehaviour(true);
     addMovementAction(pWait, false);
 }
@@ -565,7 +565,7 @@ void PedInstance::hostileResumeDefaultActions() {
 void PedInstance::hostileTick(uint32_t elapsed, Mission *pMission) {
     // Former PlayerHostileBehaviourComponent::execute, now the GUARD_AREA /
     // FOLLOW_AND_ATTACK state handler (folded into the state dispatcher).
-    AimAction *pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
+    auto pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
     if (pAim != nullptr) {
         pAim->elapse(elapsed);
     }
@@ -634,7 +634,7 @@ void PedInstance::policeTick(uint32_t elapsed, Mission *pMission) {
         if (!foundNewTarget && !isCurrentActionFromSource(Action::kActionDefault)) {
             deselectWeapon();
             setCurrentActionWithSource(Action::kActionDefault);
-            policeStatus_ = (pMission->numArmedPeds() != 0) ? 1 : 0;
+            policeStatus_ = pMission->numArmedPeds() != 0 ? 1 : 0;
         }
     }
 }
@@ -656,7 +656,7 @@ void PedInstance::policeEvent(const Behaviour::BehaviourEvent &event) {
         if (policeStatus_ == 2 && targetPerson() == event.pCtxt) {
             policeStatus_ = 3;  // pending end of follow
             stopShooting();
-            WaitAction *pWait = new WaitAction(WaitAction::kWaitWeapon, 1500);
+            auto pWait = new WaitAction(WaitAction::kWaitWeapon, 1500);
             pWait->setWarnBehaviour(true);
             addMovementAction(pWait, false);
         } else if (policeStatus_ == 1) {
@@ -665,7 +665,7 @@ void PedInstance::policeEvent(const Behaviour::BehaviourEvent &event) {
         break;
     case Behaviour::kBehvEvtActionEnded: {
         auto *pType = static_cast<Action::ActionType *>(event.pCtxt);
-        policeStatus_ = (*pType == Action::kActTypeWait) ? 4 : 1;
+        policeStatus_ = *pType == Action::kActTypeWait ? 4 : 1;
         break;
     }
     default:
@@ -676,11 +676,11 @@ void PedInstance::policeEvent(const Behaviour::BehaviourEvent &event) {
 void PedInstance::policeEjectionFromVehicle(PedInstance *pPed, void *pCtxt) {
     pPed->destroyAllActions(true);
     pPed->addToDefaultActions(new WalkToDirectionAction());
-    PedInstance *pShooter = static_cast<PedInstance *>(pCtxt);
+    auto pShooter = static_cast<PedInstance *>(pCtxt);
     pPed->setDirectionTowardObject(*pShooter);
     // Add a walk action just to get away from the vehicle so that the ped can
     // shoot without being blocked by the vehicle.
-    WalkToDirectionAction *outOfCarAction = new WalkToDirectionAction();
+    auto outOfCarAction = new WalkToDirectionAction();
     outOfCarAction->setMaxDistanceToWalk(20);
     outOfCarAction->setWarnBehaviour(true);
     pPed->addMovementAction(outOfCarAction, true);
@@ -842,7 +842,7 @@ void PedInstance::agentCoverTeammate(PedInstance *pHitMember) {
 void PedInstance::agentTick(uint32_t elapsed, Mission *pMission) {
     // Former PlayerAgentBehaviourComponent::execute.
     if (targetPerson() != nullptr) {
-        AimAction *pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
+        auto pAim = dynamic_cast<AimAction *>(findAltAction(Action::kActTypeAim));
         if (pAim != nullptr) {
             pAim->elapse(elapsed);
         }
@@ -878,12 +878,12 @@ void PedInstance::agentEvent(const Behaviour::BehaviourEvent &event) {
     if (event.evtType != Behaviour::kBehvEvtHit || isDead() || isInVehicle()) {
         return;
     }
-    ShootableMapObject *pShooter = static_cast<ShootableMapObject *>(event.pCtxt);
+    auto pShooter = static_cast<ShootableMapObject *>(event.pCtxt);
     if (pShooter == nullptr) {
         return;
     }
-    if (pShooter->nature() == MapObject::kNaturePed) {
-        PedInstance *pShooterPed = static_cast<PedInstance *>(pShooter);
+    if (pShooter->nature() == kNaturePed) {
+        auto pShooterPed = static_cast<PedInstance *>(pShooter);
         if (isThreat(pShooterPed)) {
             agentSetAggressorAndWarnNetwork(pShooterPed);
         }
@@ -913,7 +913,7 @@ void PedInstance::handleSelectedWeaponHasNoAmmo() {
     if (isPersuaded()) {
         // we should be able to suspend as by default it should be a follow action
         currentAction_->suspend(this);
-        PutdownWeaponAction *pDrop = new PutdownWeaponAction(0);
+        auto pDrop = new PutdownWeaponAction(0);
         pDrop->setWarnBehaviour(true);
         //
         pDrop->link(currentAction_);
@@ -929,9 +929,9 @@ void PedInstance::handleSelectedWeaponHasNoAmmo() {
             // Use another energy shield
             selectMedikitOrShield(Weapon::EnergyShield);
         } else if (pDeselectedWeapon->isInstanceOf(Weapon::MediKit)) {
-            if (pSelectedWeaponBeforeMedikit_ != NULL) {
+            if (pSelectedWeaponBeforeMedikit_ != nullptr) {
                 selectWeapon(pSelectedWeaponBeforeMedikit_);
-                pSelectedWeaponBeforeMedikit_ = NULL;
+                pSelectedWeaponBeforeMedikit_ = nullptr;
             }
         }
     }
@@ -944,16 +944,16 @@ void PedInstance::handleSelectedWeaponHasNoAmmo() {
  * - weapon is usable (ie a shooting weapon or a medikit)
  */
 bool PedInstance::canAddUseWeaponAction(WeaponInstance *pWeapon) {
-    if (currentAction_ != NULL && currentAction_->isExclusive()) {
+    if (currentAction_ != nullptr && currentAction_->isExclusive()) {
         return false;
     }
 
-    if (pUseWeaponAction_ != NULL) {
+    if (pUseWeaponAction_ != nullptr) {
         return false;
     }
 
-    WeaponInstance *pWi = pWeapon != NULL ? pWeapon : selectedWeapon();
-    return pWi != NULL && pWi->usesAmmo() && pWi->ammoRemaining() > 0;
+    WeaponInstance *pWi = pWeapon != nullptr ? pWeapon : selectedWeapon();
+    return pWi != nullptr && pWi->usesAmmo() && pWi->ammoRemaining() > 0;
 }
 
 bool PedInstance::isFiringAutonomously() {
@@ -996,7 +996,7 @@ void PedInstance::stopPersuadedPedsShooting() {
  */
 void PedInstance::updateShootingTarget(const WorldPoint &aimedPt) {
     if (pUseWeaponAction_->type() == Action::kActTypeShoot) {
-        ShootAction *pShoot = dynamic_cast<ShootAction *>(pUseWeaponAction_);
+        auto pShoot = dynamic_cast<ShootAction *>(pUseWeaponAction_);
         pShoot->setAimedAt(aimedPt);
     }
 }
@@ -1058,7 +1058,7 @@ void PedInstance::commitSuicide() {
         dit.dtype = kDmgTypeBullet;
         dit.d_owner = this;
         // force damage value to agent health so he's killed at once
-        dit.dvalue = PedInstance::kAgentMaxHealth;
+        dit.dvalue = kAgentMaxHealth;
 
         handleHit(dit);
     }
@@ -1102,7 +1102,7 @@ void PedInstance::showPath(int scrollX, int scrollY, fs_eng::FSColor color) {
     pMap_->tileToScreenPoint(pos_, &pedScPt);
     pedScPt.y = pedScPt.y - pos_.tz * fs_eng::Tile::kTileHeight/3 + fs_eng::Tile::kTileHeight/3;
 
-    for (std::list<TilePoint>::iterator it = dest_path_.begin();
+    for (auto it = dest_path_.begin();
             it != dest_path_.end(); ++it) {
         TilePoint & d = *it;
         Point2D pathSp;
@@ -1315,7 +1315,7 @@ void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * pre
         playStandOrWalkAnimation();
         break;
     case Weapon::MediKit:
-        if (previousWeapon != NULL &&
+        if (previousWeapon != nullptr &&
             previousWeapon->getClass()->canShoot() &&
             previousWeapon->ammoRemaining() > 0) {
             pSelectedWeaponBeforeMedikit_ = previousWeapon;
@@ -1333,10 +1333,10 @@ void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * pre
     }
 
     if (type_ != kPedTypePolice || isPersuaded()) {
-        if ((previousWeapon == NULL || !previousWeapon->canShoot()) && selectedWeapon()->canShoot()) {
+        if ((previousWeapon == nullptr || !previousWeapon->canShoot()) && selectedWeapon()->canShoot()) {
             // alert if the ped shows a shooting weapon and either was not holding anything or a non shooting weapon
             EventManager::fire<ShootingWeaponSelectedEvent>(this, true);
-        } else if (previousWeapon != NULL && previousWeapon->canShoot() && !selectedWeapon()->canShoot()) {
+        } else if (previousWeapon != nullptr && previousWeapon->canShoot() && !selectedWeapon()->canShoot()) {
             // or alert if ped go from a shooting weapon to a no shooting weapon like the persuadotron
             EventManager::fire<ShootingWeaponSelectedEvent>(this, false);
         }
@@ -1392,7 +1392,7 @@ WeaponInstance * PedInstance::dropWeapon(uint8_t index) {
  *
  */
 void PedInstance::dropAllWeapons() {
-    while (weapons_.size()) {
+    while (!weapons_.empty()) {
         WeaponInstance *w = dropWeapon(0);
 
         // randomizing location for drop
@@ -1493,12 +1493,12 @@ bool PedInstance::takeDamage(DamageToInflict &damage) {
  * \param d Damage description
  */
 void PedInstance::handleHit(DamageToInflict &d) {
-    if (canTakeAction(fs_knl::Action::kActTypeHit)) {
+    if (canTakeAction(Action::kActTypeHit)) {
         insertHitAction(d);
 
         // Alert behaviour
         if (hasHostileCombat() && d.d_owner != nullptr
-                && d.d_owner->nature() == MapObject::kNaturePed) {
+                && d.d_owner->nature() == kNaturePed) {
             hostileHitBy(static_cast<PedInstance *>(d.d_owner));
         }
         behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit, d.d_owner);
@@ -1627,7 +1627,7 @@ void PedInstance::updateAllIPA(uint32_t elapsed) {
 
 void PedInstance::adjustBarLevels() {
     // Original adjust_bar_levels (0x2fae0).
-    uint8_t counter = static_cast<uint8_t>(ipaCounter_ + 1);
+    auto counter = static_cast<uint8_t>(ipaCounter_ + 1);
     ipaCounter_ = counter;
     // A very low adrenaline effect makes the shared counter wrap every 8 ticks.
     if (adrenaline_.effect256() < 10) {
@@ -1662,9 +1662,9 @@ int PedInstance::getPersonStat(int v, int base, int cur) {
         return 0;
     }
     if (diff < 0) {
-        return base == 0 ? 0 : (v * diff) / base;
+        return base == 0 ? 0 : v * diff / base;
     }
-    return (v * diff) / (255 - base);
+    return v * diff / (255 - base);
 }
 
 int PedInstance::getPersonAdrenaline(int v) const {
@@ -1698,7 +1698,7 @@ int PedInstance::getPersonSpeed(int arg, int flags, int legsBits,
         int base = 10000 * (legsBits >> 3) + 1000 - weaponsWeight;
         if (base < 0) {
             // Overloaded: reduce the speed stat before the adrenaline scaling.
-            effectiveArg = ((1000 - std::abs(base)) * arg) / 1000;
+            effectiveArg = (1000 - std::abs(base)) * arg / 1000;
             if (effectiveArg < 0x10) {
                 effectiveArg = 0x10;
             }
@@ -1738,7 +1738,7 @@ int PedInstance::movementStep() {
     if (isOurAgent()) {
         speedStat = 0x28 + (getLegsModBits() >> 3) * 8;
     }
-    int flags = (type_ == kPedTypeAgent) ? 0x1002 : 0;
+    int flags = type_ == kPedTypeAgent ? 0x1002 : 0;
     return getPersonSpeed(speedStat, flags, getLegsModBits(),
         weaponsInWeight(), adrenaline_.dependency256(),
         adrenaline_.effect256());
@@ -1772,7 +1772,7 @@ bool PedInstance::gotoPointStep(Mission *pMission, const WorldPoint &destW, int 
     int heading = movement::getAngle(dx, dy);
     if (!movement::canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), forcePoint1)) {
-        uint8_t newHeading = static_cast<uint8_t>(heading);
+        auto newHeading = static_cast<uint8_t>(heading);
         movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
         heading = newHeading;
     }
@@ -1813,7 +1813,7 @@ int PedInstance::stepAlongHeading(Mission *pMission, int heading, int maxStep) {
     const bool forcePoint1 = walkProbeUsesPoint1();
     if (!movement::canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), forcePoint1)) {
-        uint8_t newHeading = static_cast<uint8_t>(heading);
+        auto newHeading = static_cast<uint8_t>(heading);
         movement::quickDecideOnHugDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), newHeading, forcePoint1);
         heading = newHeading;
@@ -1836,7 +1836,7 @@ void PedInstance::stepToward(Mission *pMission, const WorldPoint &destW, int hug
     const bool forcePoint1 = walkProbeUsesPoint1();
     if (!movement::canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), forcePoint1)) {
-        uint8_t newHeading = static_cast<uint8_t>(heading);
+        auto newHeading = static_cast<uint8_t>(heading);
         movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
         heading = newHeading;
     }
@@ -1882,7 +1882,7 @@ float PedInstance::applyLoadPenalty(float speed) {
     int weight_inv = getInventoryWeight();
 
     if (weight_inv > weight_max) {
-        if ((weight_inv / weight_max) > 1)
+        if (weight_inv / weight_max > 1)
             return static_cast<float>(kAgentMaxSpeedWithOverweight);
         return speed / 2;
     }
@@ -1934,7 +1934,7 @@ void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldP
     if (d == 0)
         return;
 
-    double maxr = (double) pWeaponClass->range();
+    double maxr =  pWeaponClass->range();
     if (d >= maxr) {
         // weapon's range is less than the distance to aimed point
         // so compute new aimed point that is clipped by the range
@@ -2105,7 +2105,7 @@ uint16_t PedInstance::getRequiredPointsToPersuade(PedType aType) {
  */
 bool PedInstance::canPersuade(PedInstance *pOtherPed, const int persuadotronRange) {
     Action *pAction = pOtherPed->currentAction();
-    if (pAction != NULL && pAction->type() == Action::kActTypeHit) {
+    if (pAction != nullptr && pAction->type() == Action::kActTypeHit) {
         // cannot persuade a ped if he's currently being hit
         return false;
     }
@@ -2160,7 +2160,7 @@ void PedInstance::addPersuaded(PedInstance *p) {
  * @param p The PedInstance to remove
  */
 void PedInstance::removePersuaded(PedInstance *p) {
-    std::set <PedInstance *>::iterator it =  persuadedSet_.find(p);
+    auto it =  persuadedSet_.find(p);
     if (it != persuadedSet_.end())
         persuadedSet_.erase(it);
 }
@@ -2175,14 +2175,14 @@ void PedInstance::removePersuaded(PedInstance *p) {
 void PedInstance::updatePersuadedRelations(Squad *pSquad) {
     if (isPersuaded()) {
         owner_->removePersuaded(this);
-        owner_ = NULL;
+        owner_ = nullptr;
     } else if (isOurAgent()) {
         // our agent is dead, assign all persuaded to another living agent
         for (uint8_t i = 0; i < Squad::kMaxSlot; ++i) {
             PedInstance *pAgent = pSquad->member(i);
             if (pAgent && pAgent->isAlive()) {
                 while(!persuadedSet_.empty()) {
-                    std::set <PedInstance *>::iterator it = persuadedSet_.begin();
+                    auto it = persuadedSet_.begin();
                     PedInstance *pPed = *it;
                     persuadedSet_.erase(it);
                     pPed->setNewOwner(pAgent);
@@ -2195,15 +2195,15 @@ void PedInstance::updatePersuadedRelations(Squad *pSquad) {
 
 void PedInstance::informPersuadedToEnterVehicle(Vehicle *pVehicle) {
     ;
-    for (std::set <PedInstance *>::iterator it = persuadedSet_.begin();
-        it != persuadedSet_.end(); it++) {
+    for (auto it = persuadedSet_.begin();
+        it != persuadedSet_.end(); ++it) {
             (*it)->behaviour().handleBehaviourEvent(Behaviour::kBehvEvtEnterVehicle, pVehicle);
     }
 }
 
 void PedInstance::dropPersuadedFromCar(Vehicle *pCar) {
-    for (std::set <PedInstance *>::iterator it = persuadedSet_.begin();
-        it != persuadedSet_.end(); it++) {
+    for (auto it = persuadedSet_.begin();
+        it != persuadedSet_.end(); ++it) {
             pCar->dropPassenger(*it);
             // default action is to follow owner
             (*it)->setCurrentActionWithSource(Action::kActionDefault);

@@ -36,7 +36,7 @@ namespace fs_eng {
 AppContext::AppContext() {
     fullscreen_ = false;
     playIntro_ = true;
-    language_ = NULL;
+    language_ = nullptr;
     soundVolume_ = 0;
     scaleFactor_ = 0;
 }
@@ -44,7 +44,7 @@ AppContext::AppContext() {
 AppContext::~AppContext() {
     if (language_) {
         delete language_;
-        language_ = NULL;
+        language_ = nullptr;
     }
 }
 
@@ -152,16 +152,16 @@ void AppContext::readLanguage(const int languageId) {
         
     switch (languageId) {
     case 1:
-        curr_language_ = fs_eng::FRENCH;
+        curr_language_ = FRENCH;
         break;
     case 2:
-        curr_language_ = fs_eng::ITALIAN;
+        curr_language_ = ITALIAN;
         break;
     case 3:
-        curr_language_ = fs_eng::GERMAN;
+        curr_language_ = GERMAN;
         break;
     case 4:
-        curr_language_ = fs_eng::ENGLISH;
+        curr_language_ = ENGLISH;
         break;
     default: // In this case, we use the OS locale to define the language
         curr_language_ = g_System.getLanguageFromSystem();
@@ -169,13 +169,13 @@ void AppContext::readLanguage(const int languageId) {
     }
 
     switch (curr_language_) {
-        case fs_eng::FRENCH:
+        case FRENCH:
             filename = "lang/french.lng";
             break;
-        case fs_eng::ITALIAN:
+        case ITALIAN:
             filename = "lang/italian.lng";
             break;
-        case fs_eng::GERMAN:
+        case GERMAN:
             filename = "lang/german.lng";
             break;
         default:
@@ -186,7 +186,7 @@ void AppContext::readLanguage(const int languageId) {
     try {
         language_ = new ConfigFile(fs_utl::File::getRevoltDataFullPath(filename));
     } catch (...) {
-        language_ = NULL;
+        language_ = nullptr;
         throw InitializationFailedException(std::format("Unable to load language file : {}", filename));
     }
 }

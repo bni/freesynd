@@ -147,12 +147,11 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Fix build warnings. Use CLion MCP to fix static anlysis warnings.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 
 ## Wild ideas
-* Multiplayer. American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
+* American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.

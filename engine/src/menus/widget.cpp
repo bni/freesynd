@@ -90,7 +90,7 @@ void MenuText::updateText(const char *text, bool resolve) {
         // Erase the # caracter
         lbl.erase(0, 1);
         // and looks for the message in the langage file
-        g_Ctx.getMessage(lbl.c_str(), lbl);
+        g_Ctx.getMessage(lbl, lbl);
     }
     text_ = lbl;
 
@@ -133,7 +133,7 @@ void MenuText::setTextFormated(const char * format, ...) {
         // Erase the # caracter
         lbl.erase(0, 1);
         // and looks for the message in the langage file
-        g_Ctx.getMessage(lbl.c_str(), lbl);
+        g_Ctx.getMessage(lbl, lbl);
     }
 
     va_start(list, format);
@@ -167,10 +167,10 @@ void MenuText::draw() {
 
 bool ActionWidget::isMouseOver(Point2D point) {
 
-    return (point.x > x_  &&
+    return point.x > x_  &&
             point.x < x_ + width_ &&
             point.y >= y_ &&
-            point.y < y_ + height_);
+            point.y < y_ + height_;
 }
 
 void ActionWidget::setWidgetEnabled(bool enabled) {
@@ -185,8 +185,8 @@ Option::Option(Menu *peer, int x, int y, int width, int height, const char *text
         : ActionWidget(peer, x, y, width, height, visible),
           text_(peer, x, y, width - 4, text, pFont, false, true, centered) {
     to_ = to;
-    darkWidget_ = NULL;
-    lightWidget_ = NULL;
+    darkWidget_ = nullptr;
+    lightWidget_ = nullptr;
     hotKeyCode_ = kKeyCode_Unknown;
 
     // If button label contains a '&' character, then the next
@@ -220,7 +220,7 @@ Option::Option(Menu *peer, int x, int y, int width, int height, const char *text
             utf8::append(codePoint, newText);
         } catch (const utf8::invalid_utf8& exc) {
             LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-            continue;
+
         }
     }
     text_.setText(newText.c_str());
@@ -231,7 +231,7 @@ Option::Option(Menu *peer, int x, int y, int width, int height, const char *text
 
     // Position the button text in the middle of height
     // add 1 pixel to height to compensate lost of division
-    text_.setLocation(text_.getX(), y_ + (height_ / 2) - (text_.getHeight() / 2) + 1);
+    text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2 + 1);
 
     if (darkWidgetId != 0) {
         darkWidget_ = peer->menuSprites().sprite(darkWidgetId);
@@ -252,9 +252,9 @@ Option::~Option() {
 void Option::draw() {
     int x = x_;
 
-    if (text_.isHighlighted() && lightWidget_ != NULL) {
+    if (text_.isHighlighted() && lightWidget_ != nullptr) {
         getPeer()->menuSprites().drawSprite(lightWidget_->id(), x, y_, false, true);
-    } else if (darkWidget_ != NULL) {
+    } else if (darkWidget_ != nullptr) {
         getPeer()->menuSprites().drawSprite(darkWidget_->id(), x, y_, false, true);
     }
 
@@ -267,12 +267,12 @@ void Option::draw() {
  */
 void Option::executeAction() {
     if (getPeer() && this->isVisible()) {
-        getPeer()->handleAction({getId(), NULL});
+        getPeer()->handleAction({getId(), nullptr});
     }
 
     if (to_ != Menu::kMenuIdNoMenu) {
         getPeer()->getMenuManager()->gotoMenu(to_);
-        return;
+
     }
 }
 
@@ -296,8 +296,8 @@ void Group::addButton(ToggleAction *pAction) {
 }
 
 void Group::selectButton(int id) {
-    for (std::list < ToggleAction * >::iterator it = actions_.begin();
-         it != actions_.end(); it++) {
+    for (auto it = actions_.begin();
+         it != actions_.end(); ++it) {
         ToggleAction *pAction = *it;
 
         if (pAction->getId() != id ) {
@@ -345,7 +345,7 @@ void ToggleAction::handleSelectionAquire() {
 ListBox::ListBox(Menu *peer, int x, int y, int width, int height, MenuFont *pFont, bool visible) :
         ActionWidget(peer, x, y, width, height, visible) {
     focusedLine_ = -1;
-    pModel_ = NULL;
+    pModel_ = nullptr;
     pFont_ = pFont;
 }
 
@@ -372,9 +372,9 @@ void ListBox::handleModelChanged() {
 //! Draw the widget on screen
 void ListBox::draw() {
     int i=0;
-    for (std::list < std::string >::iterator it = labels_.begin();
-         it != labels_.end(); it++, i++) {
-             pFont_->drawText(getX(), getY() + i * 12, (*it), focusedLine_ == i);
+    for (auto it = labels_.begin();
+         it != labels_.end(); ++it, i++) {
+             pFont_->drawText(getX(), getY() + i * 12, *it, focusedLine_ == i);
     }
 }
 
@@ -434,7 +434,7 @@ TeamListBox::TeamListBox(Menu *peer, int x, int y, int width, int height, MenuFo
 
 TeamListBox::~TeamListBox() {
     delete pTitle_;
-    pTitle_ = NULL;
+    pTitle_ = nullptr;
 }
 
 //! Draw the widget on screen
@@ -445,9 +445,9 @@ void TeamListBox::draw() {
     g_System.drawFillRect({xUnderline_, yUnderline_}, lUnderline_, 2, getPeer()->getMenuManager()->kMenuColorLightGreen);
 
     int i=0;
-    for (std::list < std::string >::iterator it = labels_.begin();
-         it != labels_.end(); it++, i++) {
-             if ((*it).size() != 0) {
+    for (auto it = labels_.begin();
+         it != labels_.end(); ++it, i++) {
+             if (!(*it).empty()) {
                  for (int ln=0; ln<4; ln++) {
                      if (squadLines_[ln] ==  i) {
                         char tmp[5];
@@ -456,7 +456,7 @@ void TeamListBox::draw() {
                         break;
                      }
                  }
-                 pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 12, (*it), focusedLine_ == i);
+                 pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 12, *it, focusedLine_ == i);
              } else {
                  pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 12, emptyLbl_, focusedLine_ == i);
              }
@@ -503,11 +503,11 @@ TextField::TextField(Menu *peer, int x, int y, int width, int height,
 
     // Position the button text in the middle of height
     // add 1 pixel to height to compensate lost of division
-    text_.setLocation(text_.getX(), y_ + (height_ / 2) - (text_.getHeight() / 2) + 1);
+    text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2 + 1);
     isDisplayEmpty_ = displayEmpty;
     caretPosition_ = 0;
     caretScreenPos_.y = text_.getY() + text_.getFont()->textHeight(true);
-    getPeer()->getMenuManager()->getColorFromMenuPalette(fs_eng::kMenuPaletteColorLightGreen, caretColor_);
+    getPeer()->getMenuManager()->getColorFromMenuPalette(kMenuPaletteColorLightGreen, caretColor_);
     isInEdition_ = false;
     maxSize_ = maxSize;
 }
@@ -521,7 +521,7 @@ TextField::~TextField() {
  * already drawn on the background image.
  */
 void TextField::draw() {
-    if (!isInEdition_ && isDisplayEmpty_ && text_.getText().size() == 0) {
+    if (!isInEdition_ && isDisplayEmpty_ && text_.getText().empty()) {
         text_.getFont()->drawText(getX(), text_.getY(), emptyLbl_, false);
     } else {
         text_.draw();
@@ -571,7 +571,7 @@ void TextField::handleBackSpace() {
 
             } catch (const utf8::invalid_utf8& exc) {
                 LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-                continue;
+
             }
         }
         setText(newText.c_str());
@@ -599,7 +599,7 @@ void TextField::handleDelete() {
 
         } catch (const utf8::invalid_utf8& exc) {
             LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-            continue;
+
         }
     }
     setText(newText.c_str());
@@ -626,7 +626,7 @@ void TextField::handleCharacter(FS_Key key) {
 
         } catch (const utf8::invalid_utf8& exc) {
             LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-            continue;
+
         }
     }
     // Add the new character
@@ -640,7 +640,7 @@ void TextField::handleCharacter(FS_Key key) {
             currentPos++;
         } catch (const utf8::invalid_utf8& exc) {
             LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-            continue;
+
         }
     }
 
@@ -717,7 +717,7 @@ void TextField::handleMouseDown(Point2D point, [[maybe_unused]] int button) {
                 currentPos++;
             } catch (const utf8::invalid_utf8& exc) {
                 LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-                continue;
+
             }
         }
     }
@@ -748,7 +748,7 @@ void TextField::drawCaret() {
 
         } catch (const utf8::invalid_utf8& exc) {
             LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-            continue;
+
         }
     }
 

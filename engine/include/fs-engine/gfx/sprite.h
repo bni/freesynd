@@ -134,7 +134,7 @@ public:
 private:
     int ceil8(int v);
     
-private:
+
     //! Id of the sprite. This is the order in the tab file
     size_t id_;
     //! Width of the sprite

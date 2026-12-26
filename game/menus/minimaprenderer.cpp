@@ -68,8 +68,8 @@ void BriefMinimapRenderer::initMinimapLocation() {
     int maxx = pBriefing_->minimap()->max_x();
     int maxy = pBriefing_->minimap()->max_y();
 
-    for (int x = 0; x < maxx && (!found); x++) {
-        for (int y = 0; y < maxy && (!found); y++) {
+    for (int x = 0; x < maxx && !found; x++) {
+        for (int y = 0; y < maxy && !found; y++) {
             if (pBriefing_->getMinimapOverlay(x, y) == fs_knl::MiniMap::kOverlayOurAgent) {
                 // We found a tile with an agent on it
                 // stop searching and memorize position
@@ -81,8 +81,8 @@ void BriefMinimapRenderer::initMinimapLocation() {
     }
 
     int halftiles = mm_maxtile_ / 2;
-    world_.tx = (world_.tx < halftiles) ? 0 : (world_.tx - halftiles + 1);
-    world_.ty = (world_.ty < halftiles) ? 0 : (world_.ty - halftiles + 1);
+    world_.tx = world_.tx < halftiles ? 0 : world_.tx - halftiles + 1;
+    world_.ty = world_.ty < halftiles ? 0 : world_.ty - halftiles + 1;
 
     clipMinimapToRightAndDown();
 }
@@ -91,13 +91,13 @@ void BriefMinimapRenderer::initMinimapLocation() {
  *
  */
 void BriefMinimapRenderer::clipMinimapToRightAndDown() {
-    if ((world_.tx + mm_maxtile_) >= pBriefing_->minimap()->max_x()) {
+    if (world_.tx + mm_maxtile_ >= pBriefing_->minimap()->max_x()) {
         // We assume that map size in tiles (p_mission_->mmax_x_)
         // is bigger than the minimap size (mm_maxtile_)
         world_.tx = pBriefing_->minimap()->max_x() - mm_maxtile_;
     }
 
-    if ((world_.ty + mm_maxtile_) >= pBriefing_->minimap()->max_y()) {
+    if (world_.ty + mm_maxtile_ >= pBriefing_->minimap()->max_y()) {
         // We assume that map size in tiles (p_mission_->mmax_y_)
         // is bigger than the minimap size (mm_maxtile_)
         world_.ty = pBriefing_->minimap()->max_y() - mm_maxtile_;
@@ -191,9 +191,9 @@ void BriefMinimapRenderer::scrollDown() {
  * \param palette the palette for colors
  */
 void BriefMinimapRenderer::render(const fs_eng::Palette & palette) {
-    for (int tx = world_.tx; tx < (world_.tx + mm_maxtile_); tx++) {
+    for (int tx = world_.tx; tx < world_.tx + mm_maxtile_; tx++) {
         int xc = topLeftCornerPos_.x + (tx - world_.tx) * pixpertile_;
-        for (int ty = world_.ty; ty < (world_.ty + mm_maxtile_); ty++) {
+        for (int ty = world_.ty; ty < world_.ty + mm_maxtile_; ty++) {
             uint8_t c = pBriefing_->getMinimapOverlay(tx, ty);
             switch (c) {
                 case 0: // a basic tile
@@ -222,7 +222,7 @@ GamePlayMinimapRenderer::GamePlayMinimapRenderer(const Point2D &screenPos) : Min
     mm_timer_weap(300, false), mm_timer_ped(260, false),
     mm_timer_signal(250), minimapTexture_(g_System.createTexture()),
     circleTexture_(g_System.createTexture()) {
-    p_mission_ = NULL;
+    p_mission_ = nullptr;
     handleClearSignal();
 
     EventManager::listen<fs_knl::ObjectiveEndedEvent>(this, &GamePlayMinimapRenderer::onObjectiveEndedEvent);
@@ -343,7 +343,7 @@ void GamePlayMinimapRenderer::initCircleTexture(const fs_eng::Palette & palette)
         // start of the sprite pixels in the destination surface (upper left corner of logo)
         int offsetDest1 = circle * (kCircleSpriteSize +1);
         // start of the sprite for the second version of the circle
-        int offsetDest2 = circle * (kCircleSpriteSize + 1) + (kCircleTextureWidth*kCircleSpriteSize) + kCircleTextureWidth;
+        int offsetDest2 = circle * (kCircleSpriteSize + 1) + kCircleTextureWidth*kCircleSpriteSize + kCircleTextureWidth;
 
         // Copy pixels
         for (int j=0; j < kCircleSpriteSize; j++) {
@@ -396,7 +396,7 @@ void GamePlayMinimapRenderer::updateWorldPosition() {
         // we're too close of the top border -> stop moving along X axis
         world_.tx = 0;
         world_.ox = 0;
-    } else if ((tp.tx + halfSize) >= p_mission_->mmax_x_) {
+    } else if (tp.tx + halfSize >= p_mission_->mmax_x_) {
         // we're too close of the bottom border -> stop moving along X axis
         world_.tx = p_mission_->mmax_x_ - mm_maxtile_;
         world_.ox = 0;
@@ -408,7 +408,7 @@ void GamePlayMinimapRenderer::updateWorldPosition() {
     if (tp.ty < halfSize) {
         world_.ty = 0;
         world_.oy = 0;
-    } else if ((tp.ty + halfSize) >= p_mission_->mmax_y_) {
+    } else if (tp.ty + halfSize >= p_mission_->mmax_y_) {
         world_.ty = p_mission_->mmax_y_ - mm_maxtile_;
         world_.oy = 0;
     } else {
@@ -484,11 +484,11 @@ bool GamePlayMinimapRenderer::handleTick(uint32_t elapsed) {
             int maxPx = mm_maxtile_ * pixpertile_;
             int signalRadius2 = signalRadius_ * signalRadius_;
             // Distance to the top right corner
-            int dist1 = (maxPx - signalPos.x )* (maxPx - signalPos.x ) + (signalPos.y )* (signalPos.y );
+            int dist1 = (maxPx - signalPos.x )* (maxPx - signalPos.x ) + signalPos.y * signalPos.y ;
             // Distance to the top left corner
-            int dist2 = (signalPos.x )* (signalPos.x ) + (signalPos.y )* (signalPos.y );
+            int dist2 = signalPos.x * signalPos.x  + signalPos.y * signalPos.y ;
             // Distance to the bottom left corner
-            int dist3 = (signalPos.x )* (signalPos.x ) + (maxPx - signalPos.y )* (maxPx - signalPos.y );
+            int dist3 = signalPos.x * signalPos.x  + (maxPx - signalPos.y )* (maxPx - signalPos.y );
             // Distance to the bottom left corner
             int dist4 = (maxPx - signalPos.x )* (maxPx - signalPos.x ) + (maxPx - signalPos.y )* (maxPx - signalPos.y );
             // All four corners of the minimap must be inside the circle to stop growing
@@ -512,8 +512,8 @@ bool GamePlayMinimapRenderer::handleTick(uint32_t elapsed) {
 Point2D GamePlayMinimapRenderer::mapToScreenPosition(const fs_knl::TilePoint &mapPosition) {
     return 
         {
-             ((mapPosition.tx - world_.tx) * pixpertile_) + ((mapPosition.ox - world_.ox) / (256 / pixpertile_)),
-             ((mapPosition.ty - world_.ty) * pixpertile_) + ((mapPosition.oy - world_.oy) / (256 / pixpertile_))};
+             (mapPosition.tx - world_.tx) * pixpertile_ + (mapPosition.ox - world_.ox) / (256 / pixpertile_),
+             (mapPosition.ty - world_.ty) * pixpertile_ + (mapPosition.oy - world_.oy) / (256 / pixpertile_)};
 }
 
 /*!
@@ -523,10 +523,10 @@ Point2D GamePlayMinimapRenderer::mapToScreenPosition(const fs_knl::TilePoint &ma
 fs_knl::TilePoint GamePlayMinimapRenderer::minimapToMapPoint(const Point2D & minimapPt) {
     fs_knl::TilePoint pt;
     // I'm not sure this code is correct
-    int tx = (minimapPt.x) / pixpertile_;
-    int ty = (minimapPt.y) / pixpertile_;
-    int ox = (minimapPt.x) % pixpertile_;
-    int oy = (minimapPt.y) % pixpertile_;
+    int tx = minimapPt.x / pixpertile_;
+    int ty = minimapPt.y / pixpertile_;
+    int ox = minimapPt.x % pixpertile_;
+    int oy = minimapPt.y % pixpertile_;
 
     pt.tx = tx + world_.tx;
     pt.ty = ty + world_.ty;
@@ -585,7 +585,7 @@ void GamePlayMinimapRenderer::drawVehicles(const fs_eng::Palette & palette) {
                 drawPedCircle(screenPos, 0);
 
             } else {
-                int vehicle_size = (zoom_ == ZOOM_X1) ? 2 : 4;
+                int vehicle_size = zoom_ == ZOOM_X1 ? 2 : 4;
                 /* int px = mapToMiniMapX(tx + 1, p_vehicle->offX()) - vehicle_size / 2;
                 int py = mapToMiniMapY(ty + 1, p_vehicle->offY()) - vehicle_size / 2; */
 
@@ -696,8 +696,8 @@ void GamePlayMinimapRenderer::drawPedCircle(const Point2D &screenPos, int type) 
  * @param color Color to draw the point
  */
 void GamePlayMinimapRenderer::drawPixel (const Point2D &point, fs_eng::FSColor color) {
-        if (point.x > 0 && point.x < (kMiniMapSizePx) && 
-            point.y > 0 && point.y < (kMiniMapSizePx)) {
+        if (point.x > 0 && point.x < kMiniMapSizePx &&
+            point.y > 0 && point.y < kMiniMapSizePx) {
             g_System.drawPoint(point, color);
         }
     }
@@ -723,8 +723,8 @@ void GamePlayMinimapRenderer::drawSignalCircle(const Point2D &signalPos, const f
     }
 
     for (int f = 1-signalRadius_, ddFx = 0, ddFy = -(signalRadius_<<1), x = 0, y = signalRadius_; x<y; ) {
-        if (f>=0) { f+=(ddFy+=2); --y; }
-        ++x; ++(f+=(ddFx+=2));
+        if (f>=0) { f+=ddFy+=2; --y; }
+        ++x; ++(f+=ddFx+=2);
         if (x!=y+1) {
             const int x1 = signalPos.x-y,
                     x2 = signalPos.x+y,

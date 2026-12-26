@@ -67,7 +67,7 @@ protected:
     //! Convenience methode to read a word in the briefing text
     bool read_next_word(std::string & brief, std::string & line);
 
-protected:
+
     /*!
      * Index of the first line in the briefing text to display
      */

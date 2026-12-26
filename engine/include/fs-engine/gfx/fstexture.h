@@ -32,11 +32,11 @@ namespace fs_eng {
 class FSTexture {
 public:
 
-    virtual ~FSTexture() {}
+    virtual ~FSTexture() = default;
     //! Create a 32bits texture with streaming access
     virtual bool createStreamingTexture(int width, int height) = 0;
     //! Update the pixels in the texture with the given pixels index and a palette
-    virtual bool updateStreamingTexture(const uint8_t *pixels, const fs_eng::Palette &colorPalette) = 0;
+    virtual bool updateStreamingTexture(const uint8_t *pixels, const Palette &colorPalette) = 0;
     //! Create a texture to draw on it
     virtual void createRenderTargetTexture(int width, int height) = 0;
     //! Set this texture to be the render target.
@@ -54,13 +54,13 @@ public:
     //! Render the full texture at 0,0 on screen with the given destination size
     virtual void renderFullTextureStrech(int width, int height) = 0;
     //! Return the color stored at given index in the palette store in this texture
-    virtual bool getColorFromPalette(const int index, fs_eng::FSColor& color) = 0;
+    virtual bool getColorFromPalette(int index, FSColor& color) = 0;
     //! Set a new palette for a existing surface.
-    virtual bool setPalette(const fs_eng::Palette &palette) = 0;
+    virtual bool setPalette(const Palette &palette) = 0;
     //! Set a color in the palette
-    virtual void setColorInPalette(int index, fs_eng::FSColor color) = 0;
+    virtual void setColorInPalette(int index, FSColor color) = 0;
     //! Set the color for color modulation
-    virtual void setColorModulation( fs_eng::FSColor color ) = 0;
+    virtual void setColorModulation( FSColor color ) = 0;
 };
 
 }

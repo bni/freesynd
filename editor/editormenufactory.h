@@ -37,7 +37,7 @@ protected:
      * @param menuId A menu ID
      * @return null if menu ID is unknown
      */
-    fs_eng::Menu * createCustomMenu(const int menuId) override;
+    fs_eng::Menu * createCustomMenu(int menuId) override;
 
     //! Return the name of the animation to play before showing a menu
     const char* getShowAnimation(int menuId) override;

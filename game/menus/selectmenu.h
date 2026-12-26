@@ -50,7 +50,7 @@ protected:
     void handleMouseMotion(Point2D point, uint32_t state) override;
     void handleMouseUp(Point2D point, int button) override;
     bool handleMouseDown(Point2D point, int button) override;
-    void handleClickOnAgentSelector(const size_t agent_no, int button);
+    void handleClickOnAgentSelector(size_t agent_no, int button);
 
     void updateClock();
     //! Draws a focus around the selected agent picture
@@ -66,7 +66,7 @@ protected:
     void showItemList();
     void updateSelectedWeapon();
 
-protected:
+
     enum ETab {
         TAB_MODS = 0,
         TAB_EQUIPS = 1,

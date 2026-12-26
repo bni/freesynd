@@ -89,7 +89,7 @@ enum InGameSample {
  */
 class Sound {
 public:
-    virtual ~Sound() {}
+    virtual ~Sound() = default;
     virtual void play(int channel, int loops = 0) const = 0;
     virtual void stop(int channel) const  = 0;
     virtual bool setVolume(int volume)  = 0;

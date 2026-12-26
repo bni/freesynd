@@ -82,7 +82,7 @@ SoundManager::SoundManager():tabentry_startoffset_(58), tabentry_offset_(32)
     disabled_ = false;
 }
 
-SoundManager::~SoundManager() {}
+SoundManager::~SoundManager() = default;
 
 Sound *SoundManager::soundFromInGame(size_t sample)
 {
@@ -174,7 +174,7 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
         // Samples with size < 144 are bogus
         if (soundsize > 144) {
             sounds.push_back(audio_->createSound());
-            uint8_t *sample = new uint8_t[soundsize];
+            auto sample = new uint8_t[soundsize];
             memcpy(sample, soundData, soundsize);
             // patching wrong sample rate
             if (sounds.size() == 13)
@@ -200,7 +200,7 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
 
 bool SoundManager::canUseAudio() {
     return !disabled_ &&
-            audio_ != NULL &&
+            audio_ != nullptr &&
             audio_->isInitialized();
 }
 

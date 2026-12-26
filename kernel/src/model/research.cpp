@@ -222,8 +222,8 @@ bool Research::saveToFile(fs_utl::PortableFile &file) {
     // Progression points
     file.write32(progressList_.size());
 
-    for (std::list < ProgressPoint >::iterator it = progressList_.begin();
-            it != progressList_.end(); it++) {
+    for (auto it = progressList_.begin();
+            it != progressList_.end(); ++it) {
         ProgressPoint pt = *it;
         file.write_float(pt.percentage);
         file.write16(pt.hours);

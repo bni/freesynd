@@ -43,45 +43,45 @@ SFXObject::SFXObject(Map *pMap, SfxType type, bool drawable, uint32_t addShow) :
     setDrawable(drawable);
     
     switch(type) {
-        case SFXObject::sfxt_Unknown:
+        case sfxt_Unknown:
             FSERR(Log::k_FLG_UI, "SFXObject", "SFXObject", ("Sfx object of type Unknown created"));
             sfx_life_over_ = true;
             break;
-        case SFXObject::sfxt_BulletHit:
+        case sfxt_BulletHit:
             animationId_ = animationPlayer_->addAnimation(382);
             break;
-        case SFXObject::sfxt_FlamerFire:
+        case sfxt_FlamerFire:
             animationId_ = animationPlayer_->addAnimation(383, fs_eng::kAnimationModeLoop, 12);
             break;
-        case SFXObject::sfxt_Smoke:
+        case sfxt_Smoke:
             animationId_ = animationPlayer_->addAnimation(244);
             break;
-        case SFXObject::sfxt_Fire_LongSmoke:
+        case sfxt_Fire_LongSmoke:
             // point of impact for laser
             animationId_ = animationPlayer_->addAnimation(389);
             break;
-        case SFXObject::sfxt_ExplosionFire:
+        case sfxt_ExplosionFire:
             animationId_ = animationPlayer_->addAnimation(390, fs_eng::kAnimationModeSingle, 6);
             break;
-        case SFXObject::sfxt_ExplosionBall:
+        case sfxt_ExplosionBall:
             animationId_ = animationPlayer_->addAnimation(391, fs_eng::kAnimationModeSingle, 6);
             break;
-        case SFXObject::sfxt_LargeFire:
+        case sfxt_LargeFire:
             animationId_ = animationPlayer_->addAnimation(243, fs_eng::kAnimationModeLoop, 8, 3000 + addShow);
             break;
-        case SFXObject::sfxt_SelArrow:
+        case sfxt_SelArrow:
             animationId_ = animationPlayer_->addAnimation(601, fs_eng::kAnimationModeSingle, 6);
             break;
-        case SFXObject::sfxt_AgentFirst:
+        case sfxt_AgentFirst:
             animationId_ = animationPlayer_->addAnimation(1951, fs_eng::kAnimationModeLoop, 4);
             break;
-        case SFXObject::sfxt_AgentSecond:
+        case sfxt_AgentSecond:
             animationId_ = animationPlayer_->addAnimation(1952, fs_eng::kAnimationModeLoop, 4);
             break;
-        case SFXObject::sfxt_AgentThird:
+        case sfxt_AgentThird:
             animationId_ = animationPlayer_->addAnimation(1953, fs_eng::kAnimationModeLoop, 4);
             break;
-        case SFXObject::sfxt_AgentFourth:
+        case sfxt_AgentFourth:
             animationId_ = animationPlayer_->addAnimation(1954, fs_eng::kAnimationModeLoop, 4);
             break;
     }
@@ -92,10 +92,10 @@ void SFXObject::draw(const Point2D &screenPos) {
 }
 
 void SFXObject::doUpdateState(uint32_t elapsed) {
-    if (type_ == SFXObject::sfxt_ExplosionBall) {
+    if (type_ == sfxt_ExplosionBall) {
         int z = pos_.tz * 128 + pos_.oz;
         // 250 per sec
-        z += ((elapsed + elapsed_left_) >> 2);
+        z += (elapsed + elapsed_left_) >> 2;
         elapsed_left_ = elapsed &3;
         if (z > (pMap_->maxTz() - 1) * 128)
             z = (pMap_->maxTz() - 1) * 128;
@@ -115,7 +115,7 @@ void SFXObject::handleAnimationEnded() {
  *
  */
 void SFXObject::correctZ(int mapMaxZ) {
-    if (type_ == SFXObject::sfxt_ExplosionBall) {
+    if (type_ == sfxt_ExplosionBall) {
         int z = pos_.tz * 128 + pos_.oz;
         z += 512;
 

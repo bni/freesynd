@@ -261,9 +261,9 @@ private:
     int getDaysBeforeChange(Status_Pop status, int tax);
 
     //! Returns new population number
-    int getNewPopulation(const int defaultPop, int currPop);
+    int getNewPopulation(int defaultPop, int currPop);
 
-private:
+
     int logo_;
     //! the ID of the color for the logo
     int logo_colour_;

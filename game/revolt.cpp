@@ -128,7 +128,7 @@ int main(int argc, char *argv[]) {
 #ifdef _WIN32
     srand(GetTickCount());
 #else
-    srand((unsigned) time(NULL));
+    srand((unsigned) time(nullptr));
 #endif
     
     App app;

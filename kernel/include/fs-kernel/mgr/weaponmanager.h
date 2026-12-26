@@ -82,7 +82,7 @@ protected:
     //! Loads the weapon from file
     Weapon *loadWeapon(Weapon::WeaponType wt);
 
-protected:
+
     std::vector<Weapon *> all_game_weapons_;
     /*! This vector is used to store necessary but unavailable weapons until they
      * are made available.*/

@@ -35,7 +35,7 @@ FliMenu::FliMenu(MenuManager *m, int menuId, int parentId) : Menu(m, menuId, par
 {
     fliIndex_ = 0;
     playingFli_ = false;
-    isCachable_ = (menuId == Menu::kMenuIdFliTransition);
+    isCachable_ = menuId == kMenuIdFliTransition;
     currSubTitle_ = "";
     isFrameLoaded_ = false;
 }
@@ -167,7 +167,7 @@ bool FliMenu::handleTick(uint32_t elapsed)
                         }
                     }
                     // Draw subtitle
-                    if (desc.evtList[i].subtitle != NULL) {
+                    if (desc.evtList[i].subtitle != nullptr) {
                         if (strlen(desc.evtList[i].subtitle)) {
                             getMessage(desc.evtList[i].subtitle, currSubTitle_);
                         } else {
@@ -200,7 +200,7 @@ void FliMenu::handleRender()
         fliPlayer_.renderFrame();
     }
 
-    if (currSubTitle_.size() != 0) {
+    if (!currSubTitle_.empty()) {
         menu_manager_->fonts().introFont()->drawText(10, 360, currSubTitle_, true);
     }
 }
@@ -251,7 +251,7 @@ void FliMenu::handleLeave()
     // If this is the animation between two screen
     // we save the last frame that will serve as the background 
     // for the menu
-    if (id_ == Menu::kMenuIdFliTransition) {
+    if (id_ == kMenuIdFliTransition) {
         menu_manager_->preSaveBackground();
         fliPlayer_.renderFrame();
         menu_manager_->postSaveBackground();

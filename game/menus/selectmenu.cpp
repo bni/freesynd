@@ -39,15 +39,15 @@ using fs_eng::FontManager;
 const int SelectMenu::kSegmentSize = 8;
 
 SelectMenu::SelectMenu(fs_eng::MenuManager * m):
-        fs_eng::Menu(m, fs_game_menus::kMenuIdSelect, fs_game_menus::kMenuIdBrief, true),
+        Menu(m, fs_game_menus::kMenuIdSelect, fs_game_menus::kMenuIdBrief, true),
         cur_agent_(0), timerSelector_(250), dashOffset_(0), sel_all_(false) {
     cursorOnShow_ = kMenuCursor;
     
     tab_ = TAB_EQUIPS;
-    pSelectedWeap_ = NULL;
+    pSelectedWeap_ = nullptr;
     pSelectedWInstance_ = nullptr;
-    pSelectedMod_ = NULL;
-    weapon_dragged_ = NULL;
+    pSelectedMod_ = nullptr;
+    weapon_dragged_ = nullptr;
 
     addStatic(85, 35, 545, "#SELECT_TITLE", FontManager::SIZE_4, false);
     txtTimeId_ = addStatic(500, 9, "", FontManager::SIZE_2, true);       // Time
@@ -111,7 +111,7 @@ void SelectMenu::drawAgentSelector(Point2D pos) {
 void SelectMenu::drawAgent()
 {
     fs_knl::Agent *selected = g_gameCtrl.agents().squadMember(cur_agent_);
-    if (selected == NULL)
+    if (selected == nullptr)
         return;
 
     int torso, arms, legs;
@@ -203,10 +203,10 @@ void SelectMenu::drawAgent()
     Point2D pos[8];
     fs_knl::WeaponInstance * draw_weapons[8];
     for (uint8_t i = 0; i < 8; ++i) {
-        draw_weapons[i] = NULL;
+        draw_weapons[i] = nullptr;
     }
     for (uint8_t j = 0, k = 0; j < 2; ++j) {
-        for (uint8_t i = 0; i < 4 && (j * 4u + i < selected->numWeapons()); ++i)
+        for (uint8_t i = 0; i < 4 && j * 4u + i < selected->numWeapons(); ++i)
         {
             fs_knl::WeaponInstance *wi = selected->weapon(j * 4u + i);
             if (wi == weapon_dragged_ && menu_manager_->isMouseDragged()) {
@@ -285,14 +285,14 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     y += 12;
     snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->cost());
     getMenuFont(FontManager::SIZE_1)->drawText(x, y,
-        getMessage("SELECT_WPN_COST").c_str(), true);
+        getMessage("SELECT_WPN_COST"), true);
     getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
     y += 12;
 
     if (pSelectedWeap_->usesAmmo()) {
         snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->ammoCapacity());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
-            getMessage("SELECT_WPN_AMMO").c_str(), true);
+            getMessage("SELECT_WPN_AMMO"), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
         y += 12;
     }
@@ -300,7 +300,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     if (pSelectedWeap_->range() > 0) {
         snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->range());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
-            getMessage("SELECT_WPN_RANGE").c_str(), true);
+            getMessage("SELECT_WPN_RANGE"), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
         y += 12;
     }
@@ -308,7 +308,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     if (pSelectedWeap_->usesAmmo()) {
         snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->ammoCost());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
-            getMessage("SELECT_WPN_SHOT").c_str(), true);
+            getMessage("SELECT_WPN_SHOT"), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
         y += 12;
     }
@@ -319,7 +319,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
 
             snprintf(tmp, sizeof(tmp), ":%d", rldCost);
             getMenuFont(FontManager::SIZE_1)->drawText(x, y,
-                getMessage("SELECT_WPN_RELOAD").c_str(), true);
+                getMessage("SELECT_WPN_RELOAD"), true);
             getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
             y += 12;
         }
@@ -441,7 +441,7 @@ void SelectMenu::handleLeave() {
     tab_ = TAB_EQUIPS;
     cur_agent_ = 0;
     sel_all_ = false;
-    weapon_dragged_ = NULL;
+    weapon_dragged_ = nullptr;
 }
 
 /*!
@@ -490,8 +490,8 @@ void SelectMenu::handleMouseUp(Point2D point, int button)
 {
     if (button == 3) {  // End of drag & drop weapon instance
         fs_knl::Agent *selected = g_gameCtrl.agents().squadMember(cur_agent_);
-        if (selected == NULL)
-            weapon_dragged_ = NULL;
+        if (selected == nullptr)
+            weapon_dragged_ = nullptr;
         if (weapon_dragged_) {
             size_t target;
             bool hasClickedOnTarget = false;
@@ -521,7 +521,7 @@ void SelectMenu::handleMouseUp(Point2D point, int button)
                 selected->removeWeapon(weapon_dragged_);
                 reciever->addWeapon(weapon_dragged_);
 
-                pSelectedWeap_ = NULL;
+                pSelectedWeap_ = nullptr;
                 pSelectedWInstance_ = nullptr;
                 showItemList();
             } else {
@@ -529,7 +529,7 @@ void SelectMenu::handleMouseUp(Point2D point, int button)
                 selected->addWeapon(weapon_dragged_);
                 showItemList();
             }
-            weapon_dragged_ = NULL;
+            weapon_dragged_ = nullptr;
         }
     }
 }
@@ -562,13 +562,13 @@ bool SelectMenu::handleMouseDown(Point2D point, int button)
         if (point.x >= 366 && point.x < 366 + 4 * 32
             && point.y >= 308 && point.y < 308 + 2 * 32)
         {
-            size_t newId = static_cast<size_t>((point.x - 366) / 32 + ((point.y - 308) / 32) * 4);
+            auto newId = static_cast<size_t>((point.x - 366) / 32 + (point.y - 308) / 32 * 4);
             if (newId < selected->numWeapons())
             {
                 // The user has actually selected a weapon from the inventory :
                 // 1/ selects the EQUIPS toggle button
                 tab_ = TAB_EQUIPS;
-                pSelectedMod_ = NULL;
+                pSelectedMod_ = nullptr;
                 selectToggleAction(equipButId_);
                 // 2/ computes the id of the selected weapon and selects it
                 newId++;
@@ -636,8 +636,8 @@ void SelectMenu::showModWeaponPanel() {
 }
 
 void SelectMenu::showItemList() {
-    pSelectedMod_ = NULL;
-    pSelectedWeap_ = NULL;
+    pSelectedMod_ = nullptr;
+    pSelectedWeap_ = nullptr;
     pSelectedWInstance_ = nullptr;
     getOption(cancelButId_)->setVisible(false);
     getOption(reloadButId_)->setVisible(false);
@@ -672,8 +672,8 @@ void SelectMenu::handleAction(const ActionDesc &action)
         showItemList();
     } else if (action.id == pTeamLBox_->getId()) {
         // get the selected agent from the team listbox
-        std::pair<int, void *> * pPair = static_cast<std::pair<int, void *> *> (action.ctx);
-        fs_knl::Agent *pNewAgent = static_cast<fs_knl::Agent *> (pPair->second);
+        auto pPair = static_cast<std::pair<int, void *> *> (action.ctx);
+        auto pNewAgent = static_cast<fs_knl::Agent *> (pPair->second);
 
         bool found = false;
         // check if selected agent is already part of the mission squad
@@ -695,11 +695,11 @@ void SelectMenu::handleAction(const ActionDesc &action)
         }
 
     } else if (action.id == pModsLBox_->getId()) {
-        std::pair<int, void *> * pPair = static_cast<std::pair<int, void *> *> (action.ctx);
+        auto pPair = static_cast<std::pair<int, void *> *> (action.ctx);
         pSelectedMod_ = static_cast<fs_knl::Mod *> (pPair->second);
         showModWeaponPanel();
     } else if (action.id == pWeaponsLBox_->getId()) {
-        std::pair<int, void *> * pPair = static_cast<std::pair<int, void *> *> (action.ctx);
+        auto pPair = static_cast<std::pair<int, void *> *> (action.ctx);
         pSelectedWeap_ = static_cast<fs_knl::Weapon *> (pPair->second);
         showModWeaponPanel();
     } else if (action.id == cancelButId_) {
@@ -772,7 +772,7 @@ void SelectMenu::updateSelectedWeapon() {
     if (pSelectedWInstance_ != nullptr) {
 
         fs_knl::Agent *selected = g_gameCtrl.agents().squadMember(cur_agent_);
-        if (selected == NULL) {
+        if (selected == nullptr) {
             tab_ = TAB_EQUIPS;
             showItemList();
             return;

@@ -31,7 +31,7 @@ AnimationPlayer::AnimationPlayer() : spentTime_(0) {
     reset();
 }
 
-AnimationPlayer::~AnimationPlayer() {}
+AnimationPlayer::~AnimationPlayer() = default;
 
 /*!
  * Adds a new animation.
@@ -106,7 +106,7 @@ void AnimationPlayer::loadAnimation(const uint16_t mapObjectAnimationId, uint32_
  */
 bool AnimationPlayer::handleTick(uint32_t elapsed) {
     if (isPlaying_) {
-        bool maxTimeReached = (currentAnimation_.maxPlayTime != 0) ?
+        bool maxTimeReached = currentAnimation_.maxPlayTime != 0 ?
                                 spentTime_.update(elapsed) : false;
         // This is the time to display one frame in milliseconds
         uint32_t frameTics = 1000 / currentAnimation_.framePerSec;

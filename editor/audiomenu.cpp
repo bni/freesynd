@@ -91,7 +91,7 @@ void AudioMenu::handleAction(const ActionDesc &action) {
             updateSoundGameLabel();
         }
     } else if (action.id == idButtonSoundGameUp_) {
-        if (currentSoundGame_ < (maxNbSoundGame_)) {
+        if (currentSoundGame_ < maxNbSoundGame_) {
             ++currentSoundGame_;
             updateSoundGameLabel();
         }
@@ -101,7 +101,7 @@ void AudioMenu::handleAction(const ActionDesc &action) {
             updateSoundIntroLabel();
         }
     } else if (action.id == idButtonSoundIntroUp_) {
-        if (currentSoundIntro_ < (maxNbSoundGame_)) {
+        if (currentSoundIntro_ < maxNbSoundGame_) {
             ++currentSoundIntro_;
             updateSoundIntroLabel();
         }

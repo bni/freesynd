@@ -90,7 +90,7 @@ public:
 protected:
     bool isAudioInitialized();
 
-protected:
+
     //! store the current loaded file
     MusicFile currentFile_;
     /*!
@@ -102,7 +102,7 @@ protected:
     Audio* audio_;
 };
 
-};
+}
 
 #define g_MusicMgr   fs_eng::MusicManager::singleton()
 

@@ -46,10 +46,10 @@ void WeaponManager::destroy() {
 
 WeaponManager::~WeaponManager() {
     destroy();
-    for (std::vector<Weapon *>::iterator it = all_game_weapons_.begin();
-        it != all_game_weapons_.end();it++)
+    for (auto it = all_game_weapons_.begin();
+        it != all_game_weapons_.end();++it)
     {
-        delete (*it);
+        delete *it;
     }
     all_game_weapons_.clear();
 
@@ -110,8 +110,8 @@ void WeaponManager::enableWeapon(Weapon::WeaponType wt) {
     Weapon *pWeapon = getWeapon(wt);
 
     // removes it from cache
-    for (std::vector < Weapon * >::iterator it = preFetch_.begin();
-         it != preFetch_.end(); it++) {
+    for (auto it = preFetch_.begin();
+         it != preFetch_.end(); ++it) {
              if (pWeapon == *it) {
                 preFetch_.erase(it);
                 break;
@@ -144,10 +144,10 @@ Weapon * WeaponManager::getWeapon(Weapon::WeaponType wt) {
     }
 
     // Weapon was not found so loads it
-    Weapon *pWeapon = NULL;
+    Weapon *pWeapon = nullptr;
 
-    for (std::vector<Weapon *>::iterator it = all_game_weapons_.begin();
-        it != all_game_weapons_.end();it++)
+    for (auto it = all_game_weapons_.begin();
+        it != all_game_weapons_.end();++it)
     {
         if ((*it)->getType() == wt) {
             pWeapon = *it;
@@ -179,7 +179,7 @@ Weapon * WeaponManager::getAvailable(Weapon::WeaponType wpn) {
     }
 
     // No weapon of that type has been found
-    return NULL;
+    return nullptr;
 }
 
 void WeaponManager::getAvailable(uint32_t dmg_type, std::vector <Weapon *> &wpns)
@@ -206,7 +206,7 @@ Weapon * WeaponManager::loadWeapon(Weapon::WeaponType wt) {
         return new Weapon(wt, conf);
     } catch (...) {
         FSERR(Log::k_FLG_IO, "WeaponManager", "loadWeapon", ("File %s cannot be read", filename.c_str()))
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -285,8 +285,8 @@ bool WeaponManager::checkDmgTypeCanShootStrict(uint32_t dmg, bool &can_shoot)
     bool found = false;
     can_shoot = false;
 
-    for (std::vector<Weapon *>::iterator it = all_game_weapons_.begin();
-        it != all_game_weapons_.end();it++)
+    for (auto it = all_game_weapons_.begin();
+        it != all_game_weapons_.end();++it)
     {
         if ((*it)->dmgType() == dmg) {
             found = true;
@@ -303,8 +303,8 @@ bool WeaponManager::checkDmgTypeCanShootNonStrict(uint32_t dmg, bool &can_shoot)
     bool found = false;
     can_shoot = false;
 
-    for (std::vector<Weapon *>::iterator it = all_game_weapons_.begin();
-        it != all_game_weapons_.end();it++)
+    for (auto it = all_game_weapons_.begin();
+        it != all_game_weapons_.end();++it)
     {
         if (((*it)->dmgType() & dmg) != 0) {
             found = true;

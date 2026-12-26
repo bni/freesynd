@@ -29,7 +29,7 @@
  * Default constructor.
  */
 SquadSelection::SquadSelection() {
-    pSquad_ = NULL;
+    pSquad_ = nullptr;
     selected_agents_ = 0;
     leader_ = 0;
 }
@@ -94,7 +94,7 @@ bool SquadSelection::selectAgent(size_t agentNo, bool addToGroup) {
             leader_ = agentNo;
         }
 
-        return (oldSelection != selected_agents_);
+        return oldSelection != selected_agents_;
     }
 
     return false;
@@ -124,12 +124,12 @@ void SquadSelection::selectAllAgents(bool b_selectAll) {
         // Select all agents
         for (size_t i = fs_knl::Squad::kSlot1; i < fs_knl::Squad::kMaxSlot; i++) {
             if (isAgentSelectable(i)) {
-                selected_agents_ |= (1 << i);
+                selected_agents_ |= 1 << i;
             }
         }
     } else {
         // Deselect all except leader
-        selected_agents_ = (1 << leader_);
+        selected_agents_ = 1 << leader_;
     }
 }
 
@@ -164,13 +164,13 @@ void SquadSelection::checkLeader(size_t agentNo) {
  */
 void SquadSelection::deselectWeaponOfSameCategory(fs_knl::Weapon *pWeaponFromLeader) {
     bool categoryShooting = pWeaponFromLeader->canShoot();
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it) {
+    for (Iterator it = begin(); it != end(); ++it) {
         fs_knl::PedInstance *pAgent = *it;
         fs_knl::WeaponInstance *pWeaponToDeselect = pAgent->selectedWeapon();
-        if (pWeaponToDeselect != NULL) {
+        if (pWeaponToDeselect != nullptr) {
             if (pAgent == leader() ||
                 (categoryShooting && pWeaponToDeselect->getClass()->canShoot()) ||
-                (pWeaponToDeselect->isInstanceOf(pWeaponFromLeader->getType()))) {
+                pWeaponToDeselect->isInstanceOf(pWeaponFromLeader->getType())) {
                 pAgent->stopUsingWeapon();
                 pAgent->deselectWeapon();
             }
@@ -188,7 +188,7 @@ void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelect
     fs_knl::PedInstance *pLeader = leader();
     fs_knl::WeaponInstance *pLeaderWeapon = pLeader->weapon(weapon_idx);
 
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it)
+    for (Iterator it = begin(); it != end(); ++it)
     {
         fs_knl::PedInstance *ped = *it;
         ped->stopUsingWeapon();
@@ -211,7 +211,7 @@ void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelect
  * false to set as the only action.
  */
 void SquadSelection::pickupWeapon(fs_knl::WeaponInstance *pWeapon, bool addAction) {
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it)
+    for (Iterator it = begin(); it != end(); ++it)
     {
         fs_knl::PedInstance *pAgent = *it;
         // Agent has space in inventory
@@ -230,7 +230,7 @@ void SquadSelection::pickupWeapon(fs_knl::WeaponInstance *pWeapon, bool addActio
  * \param pPed The ped to follow
  */
 void SquadSelection::followPed(fs_knl::PedInstance *pPed) {
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it)
+    for (Iterator it = begin(); it != end(); ++it)
     {
         fs_knl::PedInstance *pAgent = *it;
         if (!pAgent->inVehicle()) { // Agent must not be in a vehicle
@@ -249,7 +249,7 @@ void SquadSelection::followPed(fs_knl::PedInstance *pPed) {
  * false to set as the only action.
  */
 void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addAction) {
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it)
+    for (Iterator it = begin(); it != end(); ++it)
     {
         fs_knl::PedInstance *pAgent = *it;
 
@@ -257,7 +257,7 @@ void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addActi
             // First stop the car
             if (pVehicle->speed() != 0) {
                 pVehicle->clearDestination();
-                fs_knl::GenericCar *pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
+                auto pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
                 pCar->getDriver()->destroyAllActions();
             }
 
@@ -283,13 +283,13 @@ void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addActi
  */
 void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt, bool addAction) {
     size_t i=0;
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it, i++) {
+    for (Iterator it = begin(); it != end(); ++it, i++) {
         fs_knl::PedInstance *pAgent = *it;
         fs_knl::Vehicle *pVehicle = pAgent->inVehicle();
         if (pVehicle) {
             if (pVehicle->isCar()) {
                 // Agent must be the driver of the car
-                fs_knl::GenericCar *pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
+                auto pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
                 fs_knl::TilePoint finalDest = mapPt;
                 
                 if (pCar->isDriver(pAgent) && pAgent->map()->adjustClickOnRoad(finalDest)) {
@@ -314,7 +314,7 @@ void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt, bool addAction) {
  * \param aimedLocW Where the agent must shoot
  */
 void SquadSelection::shootAt(const fs_knl::WorldPoint &aimedLocW) {
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it) {
+    for (Iterator it = begin(); it != end(); ++it) {
         fs_knl::PedInstance *pAgent = *it;
         pAgent->addActionShootAt(aimedLocW);
     }
@@ -325,7 +325,7 @@ void SquadSelection::shootAt(const fs_knl::WorldPoint &aimedLocW) {
  * are pushed to the maximum.
  */
 void SquadSelection::triggerPanicMode() {
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it) {
+    for (Iterator it = begin(); it != end(); ++it) {
         (*it)->triggerPanicMode();
     }
 }
@@ -338,7 +338,7 @@ void SquadSelection::triggerPanicMode() {
  * \return bool
  */
 bool SquadSelection::isTargetInRange(fs_knl::Mission *pMission, fs_knl::ShootableMapObject *pTarget) {
-    for (SquadSelection::Iterator it = begin(); it != end(); ++it) {
+    for (Iterator it = begin(); it != end(); ++it) {
         if ((*it)->isArmed()) {
             fs_knl::WorldPoint shooterPosW((*it)->position());
             shooterPosW.z += (*it)->sizeZ() >> 1;
@@ -346,7 +346,7 @@ bool SquadSelection::isTargetInRange(fs_knl::Mission *pMission, fs_knl::Shootabl
 
             fs_knl::Mission::BlockerCriteria crits;
             crits.maxr = pWeapon->range();
-            crits.pOrigin = (*it);
+            crits.pOrigin = *it;
             uint8_t blockRes = pMission->checkIfBlockersInShootingLine(shooterPosW, crits, &pTarget);
 
             if (blockRes == 1) {

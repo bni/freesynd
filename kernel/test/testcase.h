@@ -243,7 +243,7 @@ private:
     //! Creates a ped as the PedManager does when loading a mission
     fs_knl::PedInstance *createPed(fs_knl::PedInstance::PedType type, bool isOurAgent, int tx, int ty);
 
-private:
+
     fs_eng::AppContext appCtx_;
     SilentSoundManager soundMgr_;
     OneFrameAnimationManager animMgr_;

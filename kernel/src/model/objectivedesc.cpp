@@ -82,7 +82,7 @@ ObjPersuade::ObjPersuade(MapObject * pMapObject) : TargetObjective(pMapObject) {
  * \param pMission
  */
 void ObjPersuade::doEvaluate([[maybe_unused]] Mission *pMission) {
-    PedInstance *p = static_cast<PedInstance *>(p_target_);
+    auto p = static_cast<PedInstance *>(p_target_);
     if (p->isDead())
     {
         // Target is dead -> mission is failed
@@ -102,7 +102,7 @@ ObjAssassinate::ObjAssassinate(MapObject * pMapObject) : TargetObjective(pMapObj
  * \param pMission
  */
 void ObjAssassinate::doEvaluate(Mission *pMission) {
-    PedInstance *p = static_cast<PedInstance *>(p_target_);
+    auto p = static_cast<PedInstance *>(p_target_);
     if (p->isDead()) {
         // Target is dead -> objective is completed
         endObjective(true);
@@ -121,11 +121,11 @@ ObjProtect::ObjProtect(MapObject * pMapObject) : TargetObjective(pMapObject) {
  * \param pMission
  */
 void ObjProtect::doEvaluate([[maybe_unused]] Mission *pMission) {
-    PedInstance *p = static_cast<PedInstance *>(p_target_);
+    auto p = static_cast<PedInstance *>(p_target_);
     if (p->isDead()) {
         // Target is dead -> objective is failed
         endObjective(false);
-    } else if(p->currentAction() == NULL) {
+    } else if(p->currentAction() == nullptr) {
         // Ped has finished all his actions
         endObjective(true);
     }
@@ -145,7 +145,7 @@ ObjDestroyVehicle::ObjDestroyVehicle(MapObject * pVehicle) : TargetObjective(pVe
  * \param pMission
  */
 void ObjDestroyVehicle::doEvaluate([[maybe_unused]] Mission *pMission) {
-    Vehicle *pVehicle = static_cast<Vehicle *>(p_target_);
+    auto pVehicle = static_cast<Vehicle *>(p_target_);
 
     if (pVehicle->isDead()) {
         endObjective(true);
@@ -166,7 +166,7 @@ ObjUseVehicle::ObjUseVehicle(MapObject * pVehicle) : TargetObjective(pVehicle) {
  * \param pMission
  */
 void ObjUseVehicle::doEvaluate([[maybe_unused]] Mission *pMission) {
-    GenericCar *pVehicle = static_cast<GenericCar *>(p_target_);
+    auto pVehicle = static_cast<GenericCar *>(p_target_);
 
     if (pVehicle->isDead()) {
         endObjective(false);
@@ -193,7 +193,7 @@ ObjTakeWeapon::ObjTakeWeapon(MapObject * pWeapon) : TargetObjective(pWeapon) {
  * \param pMission
  */
 void ObjTakeWeapon::doEvaluate([[maybe_unused]] Mission *pMission) {
-    WeaponInstance *pWeapon = static_cast<WeaponInstance *>(p_target_);
+    auto pWeapon = static_cast<WeaponInstance *>(p_target_);
 
     if (pWeapon->isDead()) {
         endObjective(false);
@@ -241,8 +241,8 @@ ObjEvacuate::ObjEvacuate(int x, int y, int z, std::vector <PedInstance *> &lstOf
         LocationObjective(x, y, z) {
     msg = g_Ctx.getMessage("GOAL_EVACUATE");
     // Copy all peds in the local list
-    for (std::vector<PedInstance *>::iterator it_p = lstOfPeds.begin();
-            it_p != lstOfPeds.end(); it_p++)
+    for (auto it_p = lstOfPeds.begin();
+            it_p != lstOfPeds.end(); ++it_p)
     {
         pedsToEvacuate.push_back(*it_p);
     }

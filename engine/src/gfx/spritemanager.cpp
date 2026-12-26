@@ -69,7 +69,7 @@ void SpriteManager::clear()
     if (sprites_)
         delete[] sprites_;
 
-    sprites_ = NULL;
+    sprites_ = nullptr;
     spriteCount_ = 0;
 }
 
@@ -81,7 +81,7 @@ void SpriteManager::clear()
  * \throw InitializationFailedException if any problem during loading
  *
  */
-void SpriteManager::loadSprites(const std::string &tabFile, const std::string &datFile, const fs_eng::Palette &palette) {
+void SpriteManager::loadSprites(const std::string &tabFile, const std::string &datFile, const Palette &palette) {
     size_t size = 0, tabSize = 0;
     uint8_t *data, *tabData;
 
@@ -118,7 +118,7 @@ void SpriteManager::loadSprites(const std::string &tabFile, const std::string &d
  * \return true if sprites have been loaded
  *
  */
-bool SpriteManager::loadSprites(const uint8_t * tabData, const uint8_t * spriteData, const fs_eng::Palette &palette) {
+bool SpriteManager::loadSprites(const uint8_t * tabData, const uint8_t * spriteData, const Palette &palette) {
     assert(tabData);
     assert(spriteData);
 
@@ -127,7 +127,7 @@ bool SpriteManager::loadSprites(const uint8_t * tabData, const uint8_t * spriteD
     readAndSortTabEntries(tabData, spriteList);
 
     sprites_ = new Sprite[spriteCount_];
-    uint8_t *spriteBuffer = new uint8_t[textureWidth_ * textureWidth_];
+    auto spriteBuffer = new uint8_t[textureWidth_ * textureWidth_];
     
     // This stack is used to track sprites inserted in a line
     std::stack<SpriteInsert> spriteStack;
@@ -271,7 +271,7 @@ void SpriteManager::getInsertPoint(Sprite &sprite, std::stack<SpriteInsert> &spr
  * @param newPalette The new palette to set
  * @return 
  */
-bool SpriteManager::setPalette(const fs_eng::Palette &newPalette) {
+bool SpriteManager::setPalette(const Palette &newPalette) {
     if (spritesetTexture_->setPalette(newPalette)) {
         return spritesetTexture_->loadTextureFromSurface();
     }
@@ -282,7 +282,7 @@ Sprite *SpriteManager::sprite(int spriteNum)
 {
     if (spriteNum >= spriteCount_) {
         FSERR(Log::k_FLG_IO, "SpriteManager", "sprite", ("spriteNum %d is out of bound!\n", spriteNum))
-        return NULL;
+        return nullptr;
     }
     return &sprites_[spriteNum];
 }

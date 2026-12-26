@@ -29,8 +29,8 @@ void SequenceModel::addModelListener(ModelListener *pListener) {
 }
 
 void SequenceModel::removeModelListener(ModelListener *pListener) {
-    for (std::list < ModelListener * >::iterator it = listeners_.begin();
-         it != listeners_.end(); it++) {
+    for (auto it = listeners_.begin();
+         it != listeners_.end(); ++it) {
              if (pListener == *it) {
                  listeners_.erase(it);
                  return;
@@ -39,8 +39,8 @@ void SequenceModel::removeModelListener(ModelListener *pListener) {
 }
 
 void SequenceModel::fireModelChanged() {
-    for (std::list < ModelListener * >::iterator it = listeners_.begin();
-         it != listeners_.end(); it++) {
+    for (auto it = listeners_.begin();
+         it != listeners_.end(); ++it) {
              (*it)->handleModelChanged();
     }
 }
