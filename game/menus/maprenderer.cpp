@@ -25,10 +25,14 @@
 
 #include "menus/maprenderer.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "fs-engine/gfx/tilemanager.h"
 #include "fs-engine/system/system.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/vehicle.h"
+#include "fs-kernel/model/sfxobject.h"
 #include "fs-kernel/model/squad.h"
 #include "fs-kernel/mgr/agentmanager.h"
 
@@ -36,6 +40,15 @@
 #include "fs-engine/config.h"
 
 const int MapRenderer::kGameplayPanelWidth = 128;
+
+/*!
+ * Broad draw log used to identify which object/animation is drawn where.
+ * Enabled at runtime by setting the FS_DEBUG_DRAW environment variable.
+ */
+static bool debugDrawEnabled() {
+    static const bool enabled = std::getenv("FS_DEBUG_DRAW") != nullptr;
+    return enabled;
+}
 
 /*!
  * Initialize the renderer and centers on the leader of the selection.
@@ -283,7 +296,28 @@ int MapRenderer::drawObjectsOnTile(const fs_knl::TilePoint & tilePos, const Poin
         ObjectToDraw *pObj = it->second;
         objectsByTile_.erase(it);
         while(pObj != nullptr) {
-            pObj->getObject()->draw(screenPos);
+            fs_knl::MapObject *pMapObj = pObj->getObject();
+            if (debugDrawEnabled()) {
+                const fs_knl::TilePoint &tp = pMapObj->position();
+                if (pMapObj->is(fs_knl::MapObject::kNatureVehicle)) {
+                    auto *pVehicle = static_cast<fs_knl::Vehicle *>(pMapObj);
+                    printf("[DRAW] Vehicle id=%u vtype=0x%02x anim=%u base=%u frame=%u dir=0x%02x tile=(%d,%d,%d) screen=(%d,%d)\n",
+                        pMapObj->id(), pVehicle->getType(), pMapObj->currentAnimationId(),
+                        pMapObj->currentAnimationBase(), pMapObj->currentAnimationFrame(),
+                        pMapObj->direction() & 0xff, tp.tx, tp.ty, tp.tz, screenPos.x, screenPos.y);
+                } else if (auto *pSfx = dynamic_cast<fs_knl::SFXObject *>(pMapObj)) {
+                    printf("[DRAW] SFX id=%u stype=%d anim=%u base=%u frame=%u tile=(%d,%d,%d) screen=(%d,%d)\n",
+                        pMapObj->id(), (int) pSfx->sfxType(), pMapObj->currentAnimationId(),
+                        pMapObj->currentAnimationBase(), pMapObj->currentAnimationFrame(),
+                        tp.tx, tp.ty, tp.tz, screenPos.x, screenPos.y);
+                } else {
+                    printf("[DRAW] %s id=%u anim=%u base=%u frame=%u dir=0x%02x tile=(%d,%d,%d) screen=(%d,%d)\n",
+                        pMapObj->natureName(), pMapObj->id(), pMapObj->currentAnimationId(),
+                        pMapObj->currentAnimationBase(), pMapObj->currentAnimationFrame(),
+                        pMapObj->direction() & 0xff, tp.tx, tp.ty, tp.tz, screenPos.x, screenPos.y);
+                }
+            }
+            pMapObj->draw(screenPos);
             ObjectToDraw *pNext = pObj->getNext();
             pool_.releaseResource(pObj);
             pObj = pNext;

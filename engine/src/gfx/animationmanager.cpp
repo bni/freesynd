@@ -23,11 +23,22 @@
 
 #include "fs-engine/gfx/animationmanager.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
 #include "fs-engine/enginecommon.h"
 
 namespace fs_eng {
+
+/*!
+ * Broad animation draw log, enabled at runtime with the FS_DEBUG_DRAW env var.
+ */
+static bool debugDrawEnabled() {
+    static const bool enabled = std::getenv("FS_DEBUG_DRAW") != nullptr;
+    return enabled;
+}
 
 const size_t AnimationManager::kAnimSpritesTextureWidth = 1024;
 
@@ -135,6 +146,17 @@ bool AnimationManager::drawFrame(uint16_t animId, int frameId, const Point2D &sc
     }
 
     GameSpriteFrameElement *e = &elements_[f->firstElement];
+    if (debugDrawEnabled()) {
+        printf("[ANIM] anim=%u frame=%d pos=(%d,%d) sprites=[", animId, frameId, screenPos.x, screenPos.y);
+        GameSpriteFrameElement *dbg = e;
+        while (1) {
+            printf("%u%s", dbg->sprite, dbg->nextElement == 0 ? "" : ",");
+            if (dbg->nextElement == 0)
+                break;
+            dbg = &elements_[dbg->nextElement];
+        }
+        printf("]\n");
+    }
     while (1) {
         spritesManager_.drawSprite(e->sprite, screenPos.x + e->off_x, screenPos.y + e->off_y, e->flipped);
         if (e->nextElement == 0)

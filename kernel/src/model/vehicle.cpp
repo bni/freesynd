@@ -62,13 +62,12 @@ void Vehicle::draw(const Point2D &screenPos)
     if (posWithOffs.x < 90 && posWithOffs.y < fs_eng::kScreenHeight)
         return;
 
-    //offset anim depends on direction
-    // for regular animation there is an empty animation between
-    // each animation so we skip one out of 2
-    uint16_t offsetAnim = getDiscreteDirection(4);
-    if (animationPlayer_->isCurrentAnimation(regularAnimation_)) {
-        offsetAnim *= 2;
-    }
+    // The original `move_vehicles` (0x39890) selects the animation as
+    // `base + directionIndex`, where the direction index depends on the
+    // vehicle sub-type (2, 4 or 8 isometric directions). The port used to
+    // double the 4-direction offset, which picked burning/burnt frames for
+    // regular directions (e.g. the train head drew a flaming locomotive).
+    uint16_t offsetAnim = directionIndexForOrientation(direction(), directionCount_);
     animationPlayer_->draw(posWithOffs, offsetAnim);
 }
 
@@ -122,10 +121,56 @@ bool Vehicle::containsOurAgents() {
 }
 
 /*!
+ * Number of isometric directions used by a vehicle sub-type, from the
+ * original `move_vehicles` (0x39890) vtable `vtable_397d8`.
+ */
+uint8_t Vehicle::directionCountForType(uint8_t type) {
+    switch (type) {
+        // 8-direction vehicles (vtable entries: 1,2 / 13,14 / 17,18 / 28,29 / 36,37 / 40,41)
+        case 0x01:
+        case 0x02:
+        case 0x0d:
+        case 0x0e:
+        case 0x11:
+        case 0x12:
+        case 0x1c:
+        case 0x1d:
+        case 0x24:
+        case 0x25:
+        case 0x28:
+        case 0x29:
+            return 8;
+        // 2-direction vehicles (vtable entries: 9,10 / 11 / 12)
+        case 0x09:
+        case 0x0a:
+        case 0x0b:
+        case 0x0c:
+            return 2;
+        // remaining vehicle sub-types use 4 directions
+        default:
+            return 4;
+    }
+}
+
+/*!
+ * Faithful direction index of the original `move_vehicles` (0x39890).
+ * The original computes `(orientation + halfSector) / sectorSize & (n - 1)`
+ * with a 0x20 sector for 8 directions and a 0x40 sector otherwise.
+ */
+uint8_t Vehicle::directionIndexForOrientation(int orientation, uint8_t numDirections) {
+    if (numDirections == 8) {
+        return static_cast<uint8_t>(((orientation + 0x10) >> 5) & 0x7);
+    }
+    return static_cast<uint8_t>(((orientation + 0x20) >> 6) & (numDirections - 1));
+}
+
+/*!
  * Initialize the animations to use for this vehicle
  * @param baseSpriteAnimationId the base animation id to use
+ * @param directionCount number of isometric directions of the vehicle type
  */
-void Vehicle::setAnimations(uint16_t baseSpriteAnimationId) {
+void Vehicle::setAnimations(uint16_t baseSpriteAnimationId, uint8_t directionCount) {
+    directionCount_ = directionCount;
     regularAnimation_ = animationPlayer_->addAnimation(baseSpriteAnimationId);
 
     burningAnimation_ = 

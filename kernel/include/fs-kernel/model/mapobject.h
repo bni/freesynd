@@ -274,6 +274,16 @@ public:
         animationPlayer_->resetAnimation();
     }
 
+    /**
+     * @name Debug helpers (used by the map renderer draw log)
+     */
+    ///@{
+    //! Return the id of the animation currently played by this object
+    uint16_t currentAnimationId() { return animationPlayer_->currentAnimationId(); }
+    //! Return the base animation id currently played by this object
+    uint16_t currentAnimationBase() { return animationPlayer_->currentAnimationBase(); }
+    //! Return the rank of the frame currently displayed
+    uint8_t currentAnimationFrame() { return animationPlayer_->currentFrame(); }
     ///@}
 
     /**

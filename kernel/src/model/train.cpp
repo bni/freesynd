@@ -129,14 +129,20 @@ bool TrainHead::doMove([[maybe_unused]] uint32_t elapsed)
     const int ydist = std::abs((dest.y >> 8) - (cursor.y >> 8));
 
     int dist;
+    // The movement heading is kept separate from the loco sprite orientation
+    // (`dir_`): the original `person_goto_in_vehicle` (0x37110) stores the
+    // heading in `vehicle[0x29]` and never touches the sprite orientation
+    // `vehicle[0x1a]`, which comes from the level data. This keeps the two
+    // locomotives of a train facing their own way.
+    uint8_t moveAngle;
     if (xdist > ydist) {
         // East/west: face the destination on x, centre y on 0x80.
-        setDirection(movement::getAngle(dest.x - cursor.x, 0));
+        moveAngle = static_cast<uint8_t>(movement::getAngle(dest.x - cursor.x, 0));
         cursor.y = movement::centerBlock(cursor.y, 0x80);
         dist = xdist;
     } else {
         // North/south: face the destination on y, centre x on 0x80.
-        setDirection(movement::getAngle(0, dest.y - cursor.y));
+        moveAngle = static_cast<uint8_t>(movement::getAngle(0, dest.y - cursor.y));
         cursor.x = movement::centerBlock(cursor.x, 0x80);
         dist = ydist;
     }
@@ -163,7 +169,7 @@ bool TrainHead::doMove([[maybe_unused]] uint32_t elapsed)
     }
 
     if (step > 0) {
-        movement::gotoAngle(cursor, step, static_cast<uint8_t>(dir_));
+        movement::gotoAngle(cursor, step, moveAngle);
     }
     changeTrainAndPassengersPosition(cursor.x - startPos.x,
                                      cursor.y - startPos.y);

@@ -95,6 +95,11 @@ public:
 
     uint16_t currentAnimationId() { return currentAnimationId_; }
 
+    //! Return the rank of the frame currently displayed
+    uint8_t currentFrame() const { return frame_; }
+    //! Return the base animation id currently loaded
+    uint16_t currentAnimationBase() const { return currentAnimation_.framesAnimation; }
+
     // Draw the current animation at given position
     void draw(const Point2D &screenPos, uint16_t animOffset);
 

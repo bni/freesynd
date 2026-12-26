@@ -692,9 +692,18 @@ void MissionManager::createVehicles(const LevelData::LevelDataAll &level_data, D
 Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, uint16_t id, Map *pMap) {
 
     int hp = fs_utl::READ_LE_INT16(gamdata.health);
-    int dir = gamdata.orientation >> 5;
 
-    uint16_t cur_anim = fs_utl::READ_LE_UINT16(gamdata.index_current_anim) - dir;
+    // The original `move_vehicles` (0x39890) selects the animation as
+    // `base + directionIndex`, the direction index depending on the vehicle
+    // sub-type (2, 4 or 8 isometric directions). The level stores the
+    // animation matching the vehicle's loaded orientation, so normalize it
+    // back to the direction-0 base animation. The sprite orientation of a
+    // vehicle is independent from its movement heading (see TrainHead::doMove).
+    uint8_t directionCount = Vehicle::directionCountForType(gamdata.sub_type);
+    uint8_t directionIndex = Vehicle::directionIndexForOrientation(
+        gamdata.orientation, directionCount);
+
+    uint16_t cur_anim = fs_utl::READ_LE_UINT16(gamdata.index_current_anim) - directionIndex;
     bool playBurnAnimation = false;
 
     Vehicle *pVehicle = nullptr;
@@ -718,9 +727,10 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
 
         switch (gamdata.sub_type) {
             case 0x04:
-                // large armored damaged
-                // it is actually base animation and they have 8 directions
-                cur_anim = cur_anim - 12 + (dir >> 1);
+                // The level stores the burnt large-armored base animation
+                // (sub-type 4); the port rebuilds the burnt animation from the
+                // normal base (base + 12), so step back to the normal base.
+                cur_anim = cur_anim - 12;
                 playBurnAnimation = true;
                 pVehicle->setStartHealth(0);
                 pVehicle->setHealth(-1);
@@ -760,7 +770,7 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
         LOG(Log::k_FLG_GAME, "MissionManager","createVehicleInstance", (" - field unknown 4 %u", gamdata.unkn4))
         LOG(Log::k_FLG_GAME, "MissionManager","createVehicleInstance", (" - field unknown 6 %u", gamdata.unkn6))
 
-        pVehicle->setAnimations(cur_anim);
+        pVehicle->setAnimations(cur_anim, directionCount);
         pVehicle->playAnimation(playBurnAnimation ? 
                                     pVehicle->burntAnimation() : pVehicle->regularAnimation());
     }

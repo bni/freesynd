@@ -90,8 +90,23 @@ public:
 
     /*!
      * @brief Build vehicle animations using the base animation.
+     * @param baseSpriteAnimationId The direction-0 animation id
+     * @param directionCount Number of isometric directions this vehicle type has
      */
-    void setAnimations(uint16_t baseSpriteAnimationId);
+    void setAnimations(uint16_t baseSpriteAnimationId, uint8_t directionCount = 4);
+
+    /*!
+     * Number of isometric directions used by a vehicle sub-type, from the
+     * original `move_vehicles` (0x39890) vtable `vtable_397d8`.
+     */
+    static uint8_t directionCountForType(uint8_t type);
+
+    /*!
+     * Faithful direction index of the original `move_vehicles` (0x39890):
+     *   n == 8 : ((orientation + 0x10) / 0x20) & 7
+     *   n <= 4 : ((orientation + 0x20) / 0x40) & (n - 1)
+     */
+    static uint8_t directionIndexForOrientation(int orientation, uint8_t numDirections);
 
 protected:
     void doUpdateState([[maybe_unused]] uint32_t elapsed) override;
@@ -106,6 +121,8 @@ protected:
     uint16_t burningAnimation_;
     //! Animation used after the vehicle has finished burning
     uint16_t burntAnimation_;
+    //! Number of isometric directions this vehicle type uses (2, 4 or 8)
+    uint8_t directionCount_ = 4;
 
 private:
     /*! Type of vehicle.*/

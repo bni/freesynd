@@ -61,6 +61,8 @@ public:
 
     //! Return true if object can be destroyed
     bool sfxLifeOver() { return sfx_life_over_; }
+    //! Return the type of this SfxObject (see SFXObject::SfxType)
+    SfxType sfxType() const { return type_; }
     //! Used to force the end of object
     void forceEndofLife() { sfx_life_over_ = true; }
 
