@@ -147,7 +147,6 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* New high res icon for current Mac/Windows/Linux. .svg, .icns, .png, .ico
 * Fix build warnings. Use CLion MCP to fix static anlysis warnings.
 * American Revolt support.
 

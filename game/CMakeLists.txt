@@ -124,8 +124,25 @@ if (APPLE)
 	)
 
 elseif (WIN32)
+    # Embed the application icon in the executable's resources.
+    set(ICON_PATH "${CMAKE_SOURCE_DIR}/resources/icons/sword.ico")
+    configure_file(
+        "${CMAKE_SOURCE_DIR}/resources/icons/revolt.rc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/revolt.rc" @ONLY)
+    target_sources(revolt PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/revolt.rc")
+
     install (TARGETS revolt DESTINATION .)
 else ()
+    # Linux/BSD: install the icon following the freedesktop hicolor theme
+    # plus a .desktop entry so desktop environments can display it.
+    foreach (size 48 128 256 512)
+        install (FILES "${CMAKE_SOURCE_DIR}/resources/icons/linux/${size}x${size}/sword.png"
+                 DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps"
+                 RENAME revolt.png)
+    endforeach ()
+    install (FILES "${CMAKE_SOURCE_DIR}/resources/revolt.desktop"
+             DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+
     # We use the default installation directory
     install (TARGETS revolt DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
 endif ()

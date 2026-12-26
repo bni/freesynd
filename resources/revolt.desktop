@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Revolt
+GenericName=Strategy Game
+Comment=Cross-platform, GPLed reimplementation of the classic Bullfrog game Syndicate
+Exec=revolt
+Icon=revolt
+Terminal=false
+Categories=Game;StrategyGame;
+Keywords=syndicate;strategy;revolt;

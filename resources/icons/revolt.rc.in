@@ -1,0 +1,9 @@
+// Windows resource script for the Revolt executable.
+//
+// Generated from resources/icons/revolt.rc.in by CMake (@ICON_PATH@ is
+// substituted with the absolute path to the generated sword.ico).
+#include <windows.h>
+
+// The application icon that Explorer, the taskbar and Alt-Tab display.
+#define IDI_REVOLT 101
+IDI_REVOLT ICON DISCARDABLE "@ICON_PATH@"
