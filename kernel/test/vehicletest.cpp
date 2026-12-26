@@ -34,6 +34,26 @@ TEST_CASE( "Vehicle", "[kernel][vehicle]" ) {
         REQUIRE( cut.burntAnimation() == 2 );
     }
 
+    SECTION( "Burning and burnt offsets follow the vehicle sub-type (move_vehicles 0x39890)") {
+        // 8-direction cars: the fire animation is 8 frames after the regular
+        // base (its own 4 direction variants), the burnt one 12 after.
+        cut.setAnimations(2);
+        REQUIRE( cut.burningAnimationOffset() == 8 );
+        REQUIRE( cut.burntAnimationOffset() == 12 );
+
+        // 4-direction train head: +4 / +8
+        fs_knl::TrainHead pTrainHead(3, fs_knl::Vehicle::kVehicleTypeTrainHead,
+                                     nullptr, 100, false, 4);
+        REQUIRE( pTrainHead.burningAnimationOffset() == 4 );
+        REQUIRE( pTrainHead.burntAnimationOffset() == 8 );
+
+        // 2-direction train body: +2 / +4
+        fs_knl::TrainBody pTrainBody(4, fs_knl::Vehicle::kVehicleTypeTrainBody,
+                                     nullptr, 100, false);
+        REQUIRE( pTrainBody.burningAnimationOffset() == 2 );
+        REQUIRE( pTrainBody.burntAnimationOffset() == 4 );
+    }
+
     SECTION( "Bullets and lasers do not damage a vehicle, fire does") {
         cut.setStartHealth(100, true);
 

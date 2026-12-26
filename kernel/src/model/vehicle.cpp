@@ -169,15 +169,45 @@ uint8_t Vehicle::directionIndexForOrientation(int orientation, uint8_t numDirect
  * @param baseSpriteAnimationId the base animation id to use
  * @param directionCount number of isometric directions of the vehicle type
  */
+uint16_t Vehicle::burningAnimationOffset() const {
+    switch (type_) {
+        case kVehicleTypeTrainHead:  // 0x05
+        case 0x06:                   // train head variant
+            return 4;
+        case kVehicleTypeTrainBody:  // 0x09
+        case 0x0a:
+        case 0x0b:
+        case 0x0c:
+            return 2;
+        default:
+            return 8;
+    }
+}
+
+uint16_t Vehicle::burntAnimationOffset() const {
+    switch (type_) {
+        case kVehicleTypeTrainHead:  // 0x05
+        case 0x06:                   // train head variant
+            return 8;
+        case kVehicleTypeTrainBody:  // 0x09
+        case 0x0a:
+        case 0x0b:
+        case 0x0c:
+            return 4;
+        default:
+            return 12;
+    }
+}
+
 void Vehicle::setAnimations(uint16_t baseSpriteAnimationId, uint8_t directionCount) {
     directionCount_ = directionCount;
     regularAnimation_ = animationPlayer_->addAnimation(baseSpriteAnimationId);
 
-    burningAnimation_ = 
-        animationPlayer_->addAnimation(baseSpriteAnimationId + 8,
+    burningAnimation_ =
+        animationPlayer_->addAnimation(baseSpriteAnimationId + burningAnimationOffset(),
                                        fs_eng::kAnimationModeLoop, 8, 10000);
 
-    burntAnimation_ = animationPlayer_->addAnimation(baseSpriteAnimationId + 12);
+    burntAnimation_ = animationPlayer_->addAnimation(baseSpriteAnimationId + burntAnimationOffset());
 }
 
 void Vehicle::handleAnimationEnded() {

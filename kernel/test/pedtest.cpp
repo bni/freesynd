@@ -317,15 +317,18 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.speed() == scaledIPA(50, cut.adrenaline(), true) );
         }
 
-        SECTION ("Guards and non-agents keep fixed capabilities") {
+        SECTION ("A guard has no perception range and no reaction timer") {
             fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
-            REQUIRE( guard.getPerceptionRange() == 1500 );
+            // fn_S_PERSON_GUARD_AREA (0x33120) only scans when a weapon is held,
+            // so an unarmed guard detects nothing (the range is 0), and it fires
+            // through person_use_weapon without an aim or reaction delay.
+            REQUIRE( guard.getPerceptionRange() == 0 );
             REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
             REQUIRE( guard.getScanInterval() == 0 );
-            REQUIRE( guard.getAutonomousReactionDelay() == 800 );
+            REQUIRE( guard.getAutonomousReactionDelay() == 0 );
             setHighestIPA(guard, IPAStim::Intelligence);
             setHighestAdrenaline(guard);
-            REQUIRE( guard.getPerceptionRange() == 1500 );
+            REQUIRE( guard.getPerceptionRange() == 0 );
             REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
 
             // A civilian's speed does not depend on IPA; its shot deviation does,

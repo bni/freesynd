@@ -596,6 +596,15 @@ public:
     void removePersuaded(PedInstance *p);
     //! Method called when an agent persuads this ped
     void handlePersuadedBy(PedInstance *pAgent);
+
+    /*!
+     * @brief Copies the owner's IPA effect levels onto this persuaded ped.
+     *
+     * Original fn_S_PERSON_PERSUADED (0x33370): a persuaded ped copies its
+     * owner's adrenaline (0x49), intelligence (0x4d) and perception (0x51)
+     * effect levels every tick, so it shares the owner's drug boosts.
+     */
+    void adoptOwnerStats();
     //! Change the owner of the ped
     void setNewOwner(PedInstance *pPed);
     //!

@@ -1,4 +1,4 @@
-# Revolt - Remaster of [Syndicate (1993)](https://en.wikipedia.org/wiki/Syndicate_(1993_video_game))
+# Revolt - [Syndicate (1993)](https://en.wikipedia.org/wiki/Syndicate_(1993_video_game)) remaster
 
 ![Screenshot](screenshot.png)
 

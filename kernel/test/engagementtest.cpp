@@ -46,6 +46,8 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         // The agent starts far from the guard
         PedInstance *pAgent = scenario.addPlayerAgent(30, 30);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // An unarmed guard never scans (fn_S_PERSON_GUARD_AREA only scans a held weapon).
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
         scenario.advance(400);
 
         // The original person_intel sensor runs every tick, so the guard notices
@@ -63,6 +65,7 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 7, 10);
         // The faithful detection range comes from the best held weapon.
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
 
         scenario.advance(MissionScenario::kTickDuration);
         REQUIRE( pEnemyAgent->trackedThreats().contains(pAgent) );
@@ -74,6 +77,8 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pMiddleAgent = scenario.addPlayerAgent(10, 13);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // GUARD_AREA (0x33120) uses the Perception-scaled best weapon range.
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Uzi);
 
         scenario.advance(MissionScenario::kTickDuration);
 
@@ -92,8 +97,8 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
 
         scenario.advance(320);
 
-        // The agent is 5120 units away: within the 6144 of the long-range rifle,
-        // beyond the 1500 of a guard's perception and the 1280 of the pistol
+        // The agent is 5120 units away: within the Perception-scaled 6144 of
+        // the long-range rifle, beyond the Perception-scaled 1280 of a pistol
         REQUIRE( pGuard->trackedThreats().contains(pAgent) );
         REQUIRE_FALSE( pOtherGuard->trackedThreats().contains(pAgent) );
     }
@@ -122,6 +127,7 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
     SECTION( "a solid wall hides a threat") {
         PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 8, 5);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
 
         // Without a wall, the guard sees the nearby agent.
         scenario.advance(320);
@@ -135,7 +141,8 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
     }
     SECTION( "a ped between two peds blocks the line of sight") {
         PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
-        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 9, 5);
+        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 8, 5);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
 
         // Without anyone between, the guard sees the agent.
         scenario.advance(320);
@@ -182,7 +189,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
     SECTION( "a guard engages the nearest player agent, not the first in squad order") {
-        PedInstance *pFarAgent = scenario.addPlayerAgent(15, 12);
+        PedInstance *pFarAgent = scenario.addPlayerAgent(13, 12);
         PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
@@ -210,7 +217,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
 
     SECTION( "a guard whose target leaves the tracked threats engages the first remaining tracked threat") {
         PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
-        PedInstance *pOtherAgent = scenario.addPlayerAgent(10, 15);
+        PedInstance *pOtherAgent = scenario.addPlayerAgent(10, 13);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
         scenario.advance(320);
@@ -224,7 +231,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
     }
 
     SECTION( "a guard keeps its target while it is tracked") {
-        PedInstance *pAgent = scenario.addPlayerAgent(15, 10);
+        PedInstance *pAgent = scenario.addPlayerAgent(13, 10);
         PedInstance *pSecondAgent = scenario.addPlayerAgent(30, 30);
         PedInstance *pThirdAgent = scenario.addPlayerAgent(30, 32);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
@@ -242,26 +249,25 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         REQUIRE( targetOf(pGuard) == pAgent );
     }
 
-    SECTION( "a guard with no tracked threat left finishes its shot, puts its weapon away and resumes its default actions") {
+    SECTION( "a guard with no tracked threat left finishes its burst, puts its weapon away and resumes its default actions") {
         PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
         pGuard->addToDefaultActions(new fs_knl::WaitAction(fs_knl::WaitAction::kWaitTime, 100000));
         pGuard->setCurrentActionWithSource(fs_knl::Action::kActionDefault);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Uzi);
 
-        // The guard spots the agent at 320 ms, aims for 2 s, then fires a burst of at least 500 ms
-        scenario.advance(2400);
+        // The guard fires at once and its burst lasts at least 500 ms
+        scenario.advance(320);
         REQUIRE( targetOf(pGuard) == pAgent );
         REQUIRE( pGuard->isUsingWeapon() );
 
-        // The agent leaves before the next scan, at 2700 ms
+        // The agent leaves before the next scan
         pAgent->setPosition(TilePoint(30, 30, MissionScenario::kWalkLevel));
         scenario.advance(320);
         REQUIRE( targetOf(pGuard) == nullptr );
-        REQUIRE( pGuard->isUsingWeapon() );
 
-        // The burst lasts at most 2 s, then the guard waits its autonomous reaction
-        // delay of 800 ms plus the Uzi reload time of 100 ms
+        // The burst lasts at most 2 s, then the guard puts its weapon away and
+        // resumes its default actions.
         scenario.advance(2800);
         REQUIRE_FALSE( pGuard->isUsingWeapon() );
         REQUIRE_FALSE( pGuard->isArmed() );
@@ -324,8 +330,8 @@ TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
 
     SECTION( "an aggressor within the perception range leads the tracked threats and is engaged first") {
         PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
-        // 1280 units away: within the 1500 of a guard's perception
-        PedInstance *pAgent = scenario.addPlayerAgent(15, 10);
+        // 768 units away: within the guard's Perception-scaled pistol range (1024)
+        PedInstance *pAgent = scenario.addPlayerAgent(13, 10);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         scenario.advance(320);
@@ -412,7 +418,7 @@ TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
 
     SECTION( "a forgotten aggressor within the detection range stays tracked as an ordinary threat") {
         PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
-        PedInstance *pAgent = scenario.addPlayerAgent(15, 12);
+        PedInstance *pAgent = scenario.addPlayerAgent(13, 12);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         scenario.advance(320);
@@ -664,13 +670,34 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
         requireDelay(advanceUntilShot(scenario, pEnemyAgent), 1600);
     }
 
-    SECTION( "a guard with a pistol aims for 2000 ms before its first shot") {
+    SECTION( "a guard with a pistol fires as soon as it spots its target (GUARD_AREA has no aiming delay)") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
 
         advanceUntilEngaged(scenario, pGuard, pAgent);
 
-        requireDelay(advanceUntilShot(scenario, pGuard), 2000);
+        // Original fn_S_PERSON_GUARD_AREA (0x33120) calls person_use_weapon
+        // (0x31ec0) on the tick the enemy enters the arc: the state goes straight
+        // to USE_WEAPON. Only the action chain takes a couple of game loops.
+        REQUIRE( advanceUntilShot(scenario, pGuard) <= 3 * MissionScenario::kTickDuration );
+    }
+
+    SECTION( "a hit does not delay a guard: it fires again right after the recoil") {
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
+        advanceUntilEngaged(scenario, pGuard, pAgent);
+        advanceUntilShot(scenario, pGuard);
+
+        scenario.hit(pGuard, pAgent);
+        uint32_t recoilTime = 0;
+        while (pGuard->isState(fs_knl::kPedActionStateHit) || recoilTime == 0) {
+            scenario.advance(MissionScenario::kTickDuration);
+            recoilTime += MissionScenario::kTickDuration;
+        }
+
+        // No aim to restart: the next shot follows the fire animation.
+        REQUIRE( advanceUntilShot(scenario, pGuard) <= 3 * MissionScenario::kTickDuration );
     }
 
     SECTION( "an enemy agent with Brain V3 and no drug fires a pistol every 1100 ms on the same target, without aiming again") {
@@ -720,83 +747,6 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
         REQUIRE( calmTime - stimulatedTime <= calmDelay + MissionScenario::kTickDuration );
     }
 
-    SECTION( "a hit after the aim starts a new aim once the recoil is over") {
-        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        advanceUntilEngaged(scenario, pGuard, pAgent);
-        advanceUntilShot(scenario, pGuard);
-
-        // Without the hit, the guard would fire again 1400 ms after its shot
-        scenario.hit(pGuard, pAgent);
-        uint32_t recoilTime = 0;
-        while (pGuard->isState(fs_knl::kPedActionStateHit) || recoilTime == 0) {
-            scenario.advance(MissionScenario::kTickDuration);
-            recoilTime += MissionScenario::kTickDuration;
-        }
-
-        requireDelay(advanceUntilShot(scenario, pGuard), 2000);
-    }
-
-    SECTION( "a hit during an automatic burst ends it and starts a new aim once the recoil is over") {
-        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.giveWeapon(pGuard, fs_knl::Weapon::Uzi);
-        advanceUntilEngaged(scenario, pGuard, pAgent);
-        advanceUntilShot(scenario, pGuard);
-
-        // Without the hit, the burst would go on with a shot every 280 ms for at least 500 ms
-        scenario.hit(pGuard, pAgent);
-        uint32_t elapsed = 0;
-        while (pGuard->isState(fs_knl::kPedActionStateHit) || elapsed == 0) {
-            scenario.advance(MissionScenario::kTickDuration);
-            elapsed += MissionScenario::kTickDuration;
-        }
-
-        requireDelay(advanceUntilShot(scenario, pGuard), 2000);
-    }
-
-    SECTION( "a hit during an aim neither restarts nor pauses it") {
-        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        advanceUntilEngaged(scenario, pGuard, pAgent);
-        scenario.advance(1000);
-
-        scenario.hit(pGuard, pAgent);
-
-        // The guard fires at the end of its 2000 ms aim, the recoil included
-        requireDelay(advanceUntilShot(scenario, pGuard), 1000);
-    }
-
-    SECTION( "a guard under sustained Uzi fire still gets to fire") {
-        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        advanceUntilEngaged(scenario, pGuard, pAgent);
-        // The aim starts at the next game loop
-        scenario.advance(MissionScenario::kTickDuration);
-        fs_knl::WeaponInstance *pPistol = pGuard->selectedWeapon();
-        const int ammo = pPistol->ammoRemaining();
-
-        // A hit every 280 ms, the fire rate of the Uzi: the guard spends a large
-        // part of its aim in recoil
-        uint32_t elapsed = MissionScenario::kTickDuration;
-        while (pPistol->ammoRemaining() == ammo && elapsed < 5000) {
-            if (elapsed % 280 == 0) {
-                scenario.hit(pGuard, pAgent);
-            }
-            scenario.advance(MissionScenario::kTickDuration);
-            elapsed += MissionScenario::kTickDuration;
-        }
-
-        // The aim ends 2000 ms after it started: the guard fires then, or at the
-        // end of the recoil in progress, before the next hit
-        REQUIRE( elapsed >= 2000 );
-        REQUIRE( elapsed <= 2000 + 280 );
-    }
-
     SECTION( "an autonomous burst lasts between 0.5 and 2 s, fires at the weapon's fire rate, and is followed by the delay between two shots") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
@@ -841,19 +791,6 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
         }
     }
 
-    SECTION( "a change of target starts a new aim") {
-        PedInstance *pFirstAgent = addSturdyPlayerAgent(scenario, 12, 10);
-        PedInstance *pSecondAgent = addSturdyPlayerAgent(scenario, 10, 13);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        advanceUntilEngaged(scenario, pGuard, pFirstAgent);
-        advanceUntilShot(scenario, pGuard);
-
-        // Without a new aim, the guard would fire again 1400 ms after its shot
-        pFirstAgent->setPosition(TilePoint(30, 30, MissionScenario::kWalkLevel));
-        advanceUntilEngaged(scenario, pGuard, pSecondAgent);
-
-        requireDelay(advanceUntilShot(scenario, pGuard), 2000);
-    }
 }
 
 /*!
@@ -926,7 +863,9 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
 
-        scenario.hit(pAgent, pGuard);
+        // Disarm the guard after the hit: with the faithful immediate guard fire
+        // (and no reaction timer) it would otherwise keep the agent in recoil.
+        hitThenDisarm(scenario, pAgent, pGuard);
         advanceThroughRecoil(scenario, pAgent);
 
         // The aim starts once the recoil is over: 800 ms with Arms V3 and a pistol
@@ -1369,7 +1308,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         REQUIRE( pCivilian->selectedWeapon()->ammoRemaining() == ammo - 1 );
     }
 
-    SECTION( "a persuaded ped with a pistol fires at most every 800 ms, whatever its own Reactivity") {
+    SECTION( "a persuaded ped fires at its owner's cadence, whatever its own Reactivity") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pCivilian = addArmedPersuadedPed(scenario, PedInstance::kPedTypeCivilian,
             12, 11, pAgent, fs_knl::Weapon::Pistol);
@@ -1381,10 +1320,15 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
         const fs_knl::WorldPoint aimedLocW(TilePoint(10, 10, MissionScenario::kWalkLevel));
 
-        // Each persuaded ped is told to fire at every game loop, as its persuader would
+        // A persuaded ped has no timer of its own (fn_S_PERSON_PERSUADED 0x33370):
+        // it fires with its owner. Both follow the same cadence however different
+        // their own Reactivity would be.
+        const uint32_t ownerDelay = static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
+        REQUIRE( pCivilian->getAutonomousReactionDelay() == static_cast<int>(ownerDelay) );
+        REQUIRE( pEnemyAgent->getAutonomousReactionDelay() == static_cast<int>(ownerDelay) );
         const std::vector<PedInstance *> persuaded = {pCivilian, pEnemyAgent};
         std::vector<std::vector<uint32_t>> shots(persuaded.size());
-        for (uint32_t elapsed = 0; elapsed < 4000; elapsed += MissionScenario::kTickDuration) {
+        for (uint32_t elapsed = 0; elapsed < 3 * ownerDelay; elapsed += MissionScenario::kTickDuration) {
             std::vector<int> ammo;
             for (PedInstance *pPed : persuaded) {
                 ammo.push_back(pPed->selectedWeapon()->ammoRemaining());
@@ -1398,11 +1342,10 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
             }
         }
 
-        // Persuaded reaction delay of 200 ms for both, with no reload term
         REQUIRE( shots[0].size() >= 3 );
         REQUIRE( shots[1] == shots[0] );
         for (size_t i = 1; i < shots[0].size(); i++) {
-            requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], 200);
+            requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], ownerDelay);
         }
     }
     SECTION( "a persuaded ped with an automatic weapon fires at its fire rate during its persuader's bursts") {
@@ -1547,6 +1490,7 @@ TEST_CASE( "Peds in vehicles", "[kernel][scenario][engagement]" ) {
     SECTION( "after leaving the vehicle, a guard tracks threats again from its next scan") {
         PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
         fs_knl::GenericCar *pCar = scenario.addCar(10, 10);
         pCar->setDriver(pGuard);
         scenario.advance(1000);
@@ -1675,10 +1619,12 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         // An unarmed guard next to the member never hits it
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
+        // Unarmed so that it does not shoot the member before the scripted hit
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         advanceUntilShot(scenario, pMember);
         REQUIRE( agentTargetOf(pMember) == pNearest );
 
+        scenario.giveWeapon(pAggressor, fs_knl::Weapon::Pistol);
         hitThenDisarm(scenario, pHitMember, pAggressor);
 
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
@@ -1769,10 +1715,12 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
+        // Unarmed so that it does not shoot the member before the scripted hit
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         advanceUntilShot(scenario, pMember);
         REQUIRE( agentTargetOf(pMember) == pNearest );
 
+        scenario.giveWeapon(pAggressor, fs_knl::Weapon::Pistol);
         hitThenDisarm(scenario, pHitAgent, pAggressor);
         scenario.advance(400);
 
@@ -1788,10 +1736,12 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
+        // Unarmed so that it does not shoot the agent before the scripted hit
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         advanceUntilShot(scenario, pAgent);
         REQUIRE( agentTargetOf(pAgent) == pNearest );
 
+        scenario.giveWeapon(pAggressor, fs_knl::Weapon::Pistol);
         hitThenDisarm(scenario, pHitMember, pAggressor);
         scenario.advance(400);
 
@@ -1927,7 +1877,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
         PedInstance *pMember2 = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        PedInstance *pNearGuard = addArmedSturdyGuard(scenario, 13, 11);
+        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
         PedInstance *pFarGuard = addUnarmedSturdyGuard(scenario, 15, 11);
         scenario.advance(240);
         PedInstance *pEngagingNear = agentTargetOf(pMember1) == pNearGuard ? pMember1 : pMember2;
@@ -1935,6 +1885,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pEngagingNear) == pNearGuard );
         REQUIRE( agentTargetOf(pEngagingFar) == pFarGuard );
 
+        scenario.giveWeapon(pNearGuard, fs_knl::Weapon::Pistol);
         hitThenDisarm(scenario, pEngagingFar, pNearGuard);
 
         REQUIRE( agentTargetOf(pEngagingFar) == pNearGuard );
@@ -1948,13 +1899,14 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
         PedInstance *pMember2 = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        PedInstance *pNearGuard = addArmedSturdyGuard(scenario, 13, 11);
+        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
         PedInstance *pFarGuard = addUnarmedSturdyGuard(scenario, 15, 11);
         scenario.advance(240);
         PedInstance *pEngagingNear = agentTargetOf(pMember1) == pNearGuard ? pMember1 : pMember2;
         PedInstance *pEngagingFar = pEngagingNear == pMember1 ? pMember2 : pMember1;
         REQUIRE( agentTargetOf(pEngagingFar) == pFarGuard );
 
+        scenario.giveWeapon(pNearGuard, fs_knl::Weapon::Pistol);
         hitThenDisarm(scenario, pHitMember, pNearGuard);
 
         REQUIRE( agentTargetOf(pEngagingFar) == pNearGuard );

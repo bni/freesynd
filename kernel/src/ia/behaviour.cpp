@@ -137,6 +137,10 @@ PersuadedBehaviourComponent::PersuadedBehaviourComponent():
 }
 
 void PersuadedBehaviourComponent::execute(const Behaviour::BehaviourParam &param) {
+    // Original fn_S_PERSON_PERSUADED (0x33370) copies the owner's IPA effect
+    // levels every tick.
+    param.pPed->adoptOwnerStats();
+
     if (status_ == kPersuadStatusInitializing) {
         param.pPed->destroyAllActions(true);
         // set follow owner as new default action

@@ -102,6 +102,22 @@ public:
     static uint8_t directionCountForType(uint8_t type);
 
     /*!
+     * Frame offset of the burning animation, from the direction-0 regular base.
+     * Original `move_vehicles` (0x39890) / `vtable_397d8`: the fire animation
+     * sits 8 frames after the regular base for the 8-direction cars (it has its
+     * own 4 direction variants), 4 for the 4-direction train head and 2 for the
+     * 2-direction train body.
+     */
+    uint16_t burningAnimationOffset() const;
+
+    /*!
+     * Frame offset of the burnt animation, from the direction-0 regular base.
+     * Original `move_vehicles` (0x39890) / `vtable_397d8`: 12 for the cars, 8
+     * for the train head and 4 for the train body.
+     */
+    uint16_t burntAnimationOffset() const;
+
+    /*!
      * Faithful direction index of the original `move_vehicles` (0x39890):
      *   n == 8 : ((orientation + 0x10) / 0x20) & 7
      *   n <= 4 : ((orientation + 0x20) / 0x40) & (n - 1)

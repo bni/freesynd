@@ -1019,10 +1019,6 @@ void PedInstance::retargetShooting(PedInstance *pTarget) {
 
 /*!
  * Returns the mean time between two shoots.
- * When a ped has shot, it takes time to shoot again : time to reload
- * the weapon + ped's reaction time. For agents, the reaction time is
- * the Arms baseline moved by the Adrenaline intensity; a persuaded ped has a fixed
- * reaction time, whatever its own Reactivity. The reload time never changes.
  * \param pWeapon The weapon used to shoot
  * \return Time to wait
  */
@@ -1030,7 +1026,8 @@ int PedInstance::getTimeBetweenShoots([[maybe_unused]] WeaponInstance *pWeapon) 
     // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0): the cadence is the
     // `person[0x2c] = 50 - get_person_adrenlin(50)` tick timer (state 0xd,
     // WAIT_FOR_TIME). The fire animation is waited separately by the ShootAction;
-    // the weapon's `reloadTime` is not part of the original cadence.
+    // the weapon's `reloadTime` is not part of the original cadence. A persuaded
+    // ped has no timer of its own: it follows its owner (getAutonomousReactionDelay).
     return getAutonomousReactionDelay();
 }
 
@@ -2003,14 +2000,21 @@ int PedInstance::getAccuracyDeviation() const {
 }
 
 int PedInstance::getPerceptionRange() const {
+    const int weaponRange = bestShootingWeaponRange();
     if (type_ != kPedTypeAgent) {
-        return capability::kGuardPerceptionRange;
+        // Original fn_S_PERSON_GUARD_AREA (0x33120): the guard computes the
+        // range in tiles (`data_5a6c2[sub_type] >> 8`), scales it by Perception
+        // and converts back to world units (`<< 8`). This is lossier than
+        // func_318fe (agents), which scales the full weapon range directly;
+        // guards are not twice as far-seeing.
+        const int range = getPersonPerception(weaponRange >> 8) << 8;
+        return range < 0 ? 0 : range;
     }
 
     // Original func_318fe (person_intel): the range is the Perception-scaled
     // range of the best held shooting weapon (choose_best_weapon), not of the
     // currently selected weapon. It is 0 when the ped holds no shooting weapon.
-    int range = getPersonPerception(bestShootingWeaponRange());
+    const int range = getPersonPerception(weaponRange);
     return range < 0 ? 0 : range;
 }
 
@@ -2021,18 +2025,8 @@ int PedInstance::getNumberOfThreatsTracked() const {
 }
 
 int PedInstance::getDetectionRange() {
-    if (type_ != kPedTypeAgent) {
-        // Guards and other non-agents never run func_318fe: they keep a fixed
-        // perception range, which a held weapon still extends.
-        WeaponInstance *pWeapon = selectedWeapon();
-        if (pWeapon && pWeapon->canShoot()) {
-            return std::max(getPerceptionRange(), pWeapon->range());
-        }
-        return getPerceptionRange();
-    }
-
-    // `func_318fe` already scales the best held weapon's range by Perception;
-    // there is no separate `max(perception, weapon range)` step.
+    // The detection range is the Perception-scaled best held weapon range for
+    // every ped (func_318fe for agents, GUARD_AREA 0x33120 for guards).
     return getPerceptionRange();
 }
 
@@ -2044,7 +2038,11 @@ int PedInstance::getScanInterval() const {
 
 int PedInstance::getAimingDelay() const {
     if (type_ != kPedTypeAgent) {
-        return capability::kGuardAimingDelay;
+        // Original fn_S_PERSON_GUARD_AREA (0x33120) fires through
+        // person_use_weapon (0x31ec0) as soon as an enemy is in the arc: the
+        // heading is set and the state goes straight to USE_WEAPON (0x2b),
+        // with no aiming delay. The shot cadence is the weapon fire animation.
+        return 0;
     }
 
     // Adrenaline moves the Arms baseline toward a ceiling common to all agents
@@ -2053,11 +2051,18 @@ int PedInstance::getAimingDelay() const {
 
 int PedInstance::getAutonomousReactionDelay() const {
     if (isPersuaded()) {
-        return capability::kPersuadedReactionDelay;
+        // Original fn_S_PERSON_PERSUADED (0x33370): a persuaded ped does not
+        // choose targets and has no timer of its own; it fires through its
+        // owner's addActionShootAt recursion, so its cadence is the owner's.
+        return owner_->getAutonomousReactionDelay();
     }
 
     if (type_ != kPedTypeAgent) {
-        return capability::kGuardAutonomousReactionDelay;
+        // Original GUARD_AREA (0x33120): there is no reaction timer, the delay
+        // between shots is the weapon fire animation (the aim gate
+        // `person[0x46] = weapons_time_in_use[sub_type]` is separate, see
+        // doc 11).
+        return 0;
     }
 
     // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0): the shoot timer is
@@ -2169,6 +2174,21 @@ void PedInstance::handlePersuadedBy(PedInstance *pAgent) {
     setPanicImmuned();
 
     behaviour_.replaceAllcomponentsBy(new PersuadedBehaviourComponent());
+}
+
+void PedInstance::adoptOwnerStats() {
+    if (owner_ == nullptr) {
+        return;
+    }
+    // Original fn_S_PERSON_PERSUADED (0x33370): only the effect bytes
+    // (0x49/0x4d/0x51) are copied; the persuaded keeps its own amounts and
+    // dependencies. The copy runs every tick so the owner's drug changes follow.
+    adrenaline_.setLevels256(adrenaline_.amount256(), adrenaline_.dependency256(),
+        owner_->adrenaline_.effect256());
+    intelligence_.setLevels256(intelligence_.amount256(), intelligence_.dependency256(),
+        owner_->intelligence_.effect256());
+    perception_.setLevels256(perception_.amount256(), perception_.dependency256(),
+        owner_->perception_.effect256());
 }
 
 /*!

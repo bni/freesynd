@@ -55,17 +55,6 @@ constexpr std::array<float, kModTableSize> kLegsSpeedFactors = {1.0f, 1.25f, 1.5
 
 //! Baseline aiming delay in milliseconds for each Arms mod
 constexpr std::array<float, kModTableSize> kArmsAimingDelays = {2000.0f, 1600.0f, 1200.0f, 800.0f};
-//! Fixed aiming delay in milliseconds of guards and other non-agent peds
-constexpr int kGuardAimingDelay = 2000;
-
-//! Fixed reaction delay in milliseconds of persuaded peds, whatever their own Reactivity
-constexpr int kPersuadedReactionDelay = 200;
-
-//! Fixed perception range in distance units of guards and other non-agent peds
-constexpr int kGuardPerceptionRange = 1500;
-
-//! Fixed autonomous reaction delay in milliseconds of guards and other non-agent peds
-constexpr int kGuardAutonomousReactionDelay = 800;
 
 /*!
  * @brief Returns the index of a mod in a table indexed by mod.
