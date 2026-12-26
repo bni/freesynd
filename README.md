@@ -65,10 +65,14 @@ cmake --build build --target all -j 6
 ./FreeSynd -m 18 -c "STACKED"
 
 ## TODO
-* Clean up freesynd.ini, freesynd.conf, macOS defaults config mess. Make it consistent across platforms.
+* Runtime detection of game data file version without recompile.
 * Rename the project to make it distinct from FreeSynd, still a fork but goals are different.
-* Read GOG data files from "~/Library/Application Support/Syndicate"
 * Fix build warnings. Use CLion MCP to fix static anlysis warnings.
-* Optional bottom corners HUD layout.
 * American Revolt support.
-* Interpolate the animations of agents, NPCs, cars etc?
+
+## Wild ideas
+* Multiplayer. American Revolt has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
+* Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
+* Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
+* Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
+

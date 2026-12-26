@@ -118,124 +118,161 @@ static bool getResourcePath(fs::path& resourcePath) {
 #endif
 
 
-    /*! @brief
-    * @param iniFolder
-    * @param freesyndIni
-    * @return
-    */
-    bool File::getFreesyndConf(const std::string& iniFolder, ConfigFile &freesyndIni) {
-    #if defined(__APPLE__)
-        // On MacOS there is no freesynd.ini, we use Preferences utilities
-        CFStringRef key = CFSTR("data_dir");
-        CFStringRef value;
-        // For converting CFStringRef to std:string
-        const CFIndex kCStringSize = 128;
-        char temporaryCString[kCStringSize];
+    // ------------------------------------------------------------------
+    // Original Syndicate data discovery
+    // ------------------------------------------------------------------
 
-        // Read the "data_dir" preference.
-        value = (CFStringRef)CFPreferencesCopyAppValue(key,
-                                    kCFPreferencesCurrentApplication);
-        if (value) {
-            // All this code only to convert a CFStringRef to a std::string!
-            bzero(temporaryCString,kCStringSize);
-            CFStringGetCString(value, temporaryCString, kCStringSize, kCFStringEncodingUTF8);
-            std::string *oldDataDirAsStr = new std::string(temporaryCString);
-            freesyndIni.add("data_dir", *oldDataDirAsStr);
-            CFRelease(value);
-            CFRelease(key);
-            delete oldDataDirAsStr;
-        } else {
-            // Empty string signals setOriginalDataFolder() to use the
-            // "data" subfolder of the FreeSynd data folder
-            freesyndIni.add("data_dir", "");
-        }
-
-        // Read the freesynd_data_dir preference
-        key = CFSTR("freesynd_data_dir");
-        value = (CFStringRef)CFPreferencesCopyAppValue(key,
-                                    kCFPreferencesCurrentApplication);
-        if (value) {
-            // All this code only to convert a CFStringRef to a std::string!
-            bzero(temporaryCString,kCStringSize);
-            CFStringGetCString(value, temporaryCString, kCStringSize, kCFStringEncodingUTF8);
-            std::string *freesyndDataDirAsStr = new std::string(temporaryCString);
-            freesyndIni.add("freesynd_data_dir", *freesyndDataDirAsStr);
-            CFRelease(value);
-            CFRelease(key);
-            delete freesyndDataDirAsStr;
-        } else {
-            // Sets a default dir that will be seen as to be set
-            freesyndIni.add("freesynd_data_dir", "");
-        }
-
-    #else
-        // On Windows or Linux, we use a freesynd.ini file
-        fs::path iniPath;
-
-        File::getIniFullPath(iniFolder, iniPath);
-
-        if (!fs::exists(iniPath)) {
-            FSERR(Log::k_FLG_IO, "File", "getFreesyndConf", ("Cannot find configuration file %s.", iniPath.c_str()));
+    //! Case-insensitive check for a file name inside a directory.
+    static bool directoryContainsFile(const fs::path& dir, const char *lowerName) {
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec)) {
             return false;
-        } else {
-            FSINFO(Log::k_FLG_IO, "File", "getFreesyndConf", ("Reading configuration from file %s.", iniPath.c_str()));
-            std::ifstream in( iniPath.c_str() );
-
-            if( !in ) {
-                return false;
-            }
-
-            in >> freesyndIni;
         }
-    #endif
-        return true;
+        for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            std::string name = entry.path().filename().string();
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c){ return std::tolower(c); });
+            if (name == lowerName) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    /*!
-    * Set iniFullPath with the absolute path to the freesynd.ini file.
-    * \param iniFolder If empty that means we use a default folder. Else use the value.
-    * \param iniFullPath Result of the full path
-    */
-    void File::getIniFullPath(const std::string& iniFolder, fs::path& iniFullPath) {
-        if (iniFolder.size() == 0) {
-    #ifdef _WIN32
-        // Under windows config file is in the same directory as freesynd.exe
-        iniFullPath.assign(exeFolder());
-        // Since we're defaulting to the exe's folder, no need to try to create a directory.
-    #else
-        // should only be on Linux
-        iniFullPath.assign(FS_ETC_DIR);
-    #endif
-
-        } else {
-            iniFullPath.assign(iniFolder);
-        }
-
-        iniFullPath /= "freesynd.ini";
+    //! Heuristic: a directory holds the original data if a known data file is present.
+    static bool containsOriginalData(const fs::path& dir) {
+        return directoryContainsFile(dir, "game01.dat");
     }
 
-    bool File::getOrCreateUserConfFolder(const std::string& userConfFolder) {
-        if (userConfFolder.size() != 0) {
-            // The user has given a path using the cli so use it
-            userConfFolderPath_ = userConfFolder;
-            if (!fs::exists(userConfFolderPath_)) {
-                FSERR(Log::k_FLG_GFX, "File", "getOrCreateUserConfFolder", ("Directory does not exist: %s.", userConfFolder.c_str()));
-                return false;
-            }
-
-            return true;
+#ifdef _WIN32
+    //! Read a string value from the registry, expanding environment variables.
+    static std::string readRegString(HKEY key, const char *valueName) {
+        DWORD type = 0;
+        DWORD size = 0;
+        if (RegQueryValueExA(key, valueName, nullptr, &type, nullptr, &size) != ERROR_SUCCESS || size == 0) {
+            return {};
         }
+        if (type != REG_SZ && type != REG_EXPAND_SZ) {
+            return {};
+        }
+        std::string buffer(size, '\0');
+        if (RegQueryValueExA(key, valueName, nullptr, &type,
+                             reinterpret_cast<LPBYTE>(&buffer[0]), &size) != ERROR_SUCCESS) {
+            return {};
+        }
+        while (!buffer.empty() && buffer.back() == '\0') {
+            buffer.pop_back();
+        }
+        if (type == REG_EXPAND_SZ) {
+            char expanded[1024];
+            DWORD n = ExpandEnvironmentStringsA(buffer.c_str(), expanded, sizeof(expanded));
+            if (n > 0 && n <= sizeof(expanded)) {
+                buffer.assign(expanded, n - 1);
+            }
+        }
+        return buffer;
+    }
 
+    //! Collect the install directories of every GOG game named "Syndicate".
+    static void gogSyndicateInstallDirs(std::vector<fs::path>& out) {
+        struct Root {
+            HKEY hive;
+            const char *subKey;
+        };
+        const Root roots[] = {
+            { HKEY_CURRENT_USER,  "Software\\GOG.com\\Games" },
+            { HKEY_LOCAL_MACHINE, "Software\\GOG.com\\Games" },
+            { HKEY_LOCAL_MACHINE, "Software\\WOW6432Node\\GOG.com\\Games" },
+        };
+        for (const Root& root : roots) {
+            HKEY gamesKey = nullptr;
+            if (RegOpenKeyExA(root.hive, root.subKey, 0, KEY_READ, &gamesKey) != ERROR_SUCCESS) {
+                continue;
+            }
+            char subName[256];
+            DWORD index = 0;
+            DWORD subLen = sizeof(subName);
+            while (RegEnumKeyExA(gamesKey, index++, subName, &subLen, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS) {
+                HKEY gameKey = nullptr;
+                if (RegOpenKeyExA(gamesKey, subName, 0, KEY_READ, &gameKey) == ERROR_SUCCESS) {
+                    std::string gameName = readRegString(gameKey, "gameName");
+                    std::string installPath = readRegString(gameKey, "path");
+                    std::transform(gameName.begin(), gameName.end(), gameName.begin(),
+                                   [](unsigned char c){ return std::tolower(c); });
+                    if (!installPath.empty() && gameName.find("syndicate") != std::string::npos) {
+                        out.emplace_back(installPath);
+                    }
+                    RegCloseKey(gameKey);
+                }
+                subLen = sizeof(subName);
+            }
+            RegCloseKey(gamesKey);
+        }
+    }
+#endif  // _WIN32
+
+    //! Append platform specific candidate directories for the original data.
+    static void platformOriginalDataCandidates(std::vector<fs::path>& out) {
+#if defined(__APPLE__)
+        const char *home = getenv("HOME");
+        if (home) {
+            out.emplace_back(fs::path(home) / "Library/Application Support/Syndicate/DATA");
+        }
+#elif defined(_WIN32)
+        std::vector<fs::path> installDirs;
+        gogSyndicateInstallDirs(installDirs);
+        // Conventional GOG locations, in case the registry has no entry.
+        installDirs.emplace_back(fs::path("C:\\GOG Games\\Syndicate"));
+        const char *pf86 = getenv("ProgramFiles(x86)");
+        if (pf86) {
+            installDirs.emplace_back(fs::path(pf86) / "GOG Galaxy/Games/Syndicate");
+        }
+        const char *pf = getenv("ProgramFiles");
+        if (pf) {
+            installDirs.emplace_back(fs::path(pf) / "GOG Galaxy/Games/Syndicate");
+        }
+        for (const fs::path& dir : installDirs) {
+            out.emplace_back(dir / "SYNDICAT" / "DATA");
+            out.emplace_back(dir / "SYNDICAT");
+            out.emplace_back(dir / "DATA");
+            out.emplace_back(dir);
+        }
+#endif
+    }
+
+    //! Resolve the FreeSynd asset root from the platform default.
+    static void resolveDefaultFreesyndDataFolder(fs::path& ourDataPath) {
+#ifdef _WIN32
+        // On Windows the default data is next to the executable.
+        ourDataPath = exeFolder();
+        ourDataPath /= "data";
+#elif defined(__APPLE__)
+        if (!getResourcePath(ourDataPath)) {
+            FSERR(Log::k_FLG_GFX, "File", "resolveDefaultFreesyndDataFolder", ("Unable to locate app bundle resources.\n"));
+        }
+#else
+        // Under unix it's in the data directory.
+        ourDataPath = FS_DATA_DIR;
+#endif
+    }
+
+    bool File::getOrCreateUserConfFolder() {
         // We need to use default path and create folder if it does not exist
         // On all platforms, we use the user's home folder.
     #ifdef _WIN32
         // on Windows, home is defined using USERPROFILE env variable
-        userConfFolderPath_ = getenv("USERPROFILE");
+        const char *home = getenv("USERPROFILE");
     #else
         // Under unix (and Mac) it's in the user home directory
-        userConfFolderPath_ = getenv("HOME");
+        const char *home = getenv("HOME");
     #endif
 
+        if (!home || home[0] == '\0') {
+            FSERR(Log::k_FLG_IO, "File", "getOrCreateUserConfFolder", ("Cannot determine the user home directory."));
+            return false;
+        }
+
+        userConfFolderPath_ = home;
         userConfFolderPath_ /= ".freesynd";
 
         if (!fs::exists(userConfFolderPath_)) {
@@ -358,41 +395,51 @@ static bool getResourcePath(fs::path& resourcePath) {
     }
 
     void File::setOriginalDataFolder(const std::string& path) {
-        if (path.size() != 0) {
-            dataPath_ = path;
+        if (!path.empty()) {
+            fs::path candidate(path);
+            if (candidate.is_absolute()) {
+                dataPath_ = candidate;
+            } else {
+                FSERR(Log::k_FLG_IO, "File", "setOriginalDataFolder",
+                    ("original_data_dir must be an absolute path, ignoring: %s", path.c_str()));
+                dataPath_ = ourDataPath_ / "data";
+            }
         } else {
-            // The original data always lives in a "data" subfolder of the
-            // FreeSynd data folder, on every platform. This mirrors the build
-            // layout produced by data/CMakeLists.txt.
+            // First try the bundled/installed layout, then platform fallbacks.
             dataPath_ = ourDataPath_ / "data";
+            if (!containsOriginalData(dataPath_)) {
+                std::vector<fs::path> candidates;
+                platformOriginalDataCandidates(candidates);
+                for (const fs::path& candidate : candidates) {
+                    if (containsOriginalData(candidate)) {
+                        dataPath_ = candidate;
+                        break;
+                    }
+                }
+            }
         }
-        LOG(Log::k_FLG_IO, "File", "setOriginalDataPath", ("set data path to %s", dataPath_.string().c_str()));
+        LOG(Log::k_FLG_IO, "File", "setOriginalDataFolder", ("set original data path to %s", dataPath_.string().c_str()));
     }
 
 
     /*!
-    * @brief
-    * @param path
+    * @brief Sets the asset root to the given path, or the platform default if empty.
+    * @param path an absolute path, or empty to use the platform default
     */
     void File::setFreesyndDataFolder(const std::string& path) {
-        if (path.size() != 0) {
-            ourDataPath_ = path;
+        if (!path.empty()) {
+            fs::path candidate(path);
+            if (candidate.is_absolute()) {
+                ourDataPath_ = candidate;
+            } else {
+                FSERR(Log::k_FLG_IO, "File", "setFreesyndDataFolder",
+                    ("--data-dir must be an absolute path, ignoring: %s", path.c_str()));
+                resolveDefaultFreesyndDataFolder(ourDataPath_);
+            }
         } else {
-            // User did not set a path so use default one
-    #ifdef _WIN32
-        // On windows default installation of data is in the folder where the exe is.
-        ourDataPath_ = exeFolder();
-        ourDataPath_ /= "data";
-    #elif defined(__APPLE__)
-        if (!getResourcePath(ourDataPath_)) {
-            FSERR(Log::k_FLG_GFX, "File", "getDefaultFreesyndDataFolder", ("Unable to locate app bundle resources.\n"));
+            resolveDefaultFreesyndDataFolder(ourDataPath_);
         }
-    #else
-        // Under unix it's in the data directory
-        ourDataPath_ = FS_DATA_DIR;
-    #endif
-        }
-        LOG(Log::k_FLG_IO, "File", "setOurDataPath", ("set our data path to %s", ourDataPath_.string().c_str()));
+        LOG(Log::k_FLG_IO, "File", "setFreesyndDataFolder", ("set our data path to %s", ourDataPath_.string().c_str()));
     }
 
     void File::upsertSaveDataFolder(const std::string& path) {

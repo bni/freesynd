@@ -44,17 +44,16 @@ int CliParam::parseCommandLine(int argc, char *argv[]) {
     CLI::App app;
 
     app.add_flag("-n,--nosound",disableSound_, "Disable sound");
-    app.add_option("-i,--ini", iniPath_, "Specify the directory where to find the freesynd.ini config file.")->option_text("<path>");
 
-    std::string desc = "Specify the directory where to find the user.conf file.";
-    #ifdef _WIN32
-    desc.append(" (default: freesynd.ini in the same folder as freesynd.exe)");
+    std::string desc = "Specify the FreeSynd data directory (cursors, lang, ref). ";
+#ifdef _WIN32
+    desc.append("Defaults to \"data\" next to freesynd.exe; the original game data is searched in GOG install locations otherwise.");
 #elif defined(__APPLE__)
-    desc.append(" (default: $HOME/Library/Application Support/FreeSynd/freesynd.ini)");
+    desc.append("Defaults to the application bundle resources; the original game data is searched in ~/Library/Application Support/Syndicate/DATA otherwise.");
 #else
-    desc.append(" (default: $HOME/.freesynd/freesynd.ini)");
+    desc.append("Defaults to the compiled-in data directory.");
 #endif
-    app.add_option("-u,--user", userConfPath_, desc)->option_text("<path>");
+    app.add_option("--data-dir", dataDir_, desc)->option_text("<path>");
 
 #ifdef _DEBUG
     app.add_option("-l,--log", logMask_, "Apply the specified log flags separated by colon.")->option_text("<flag>");
@@ -119,7 +118,7 @@ bool BaseApp::initialize() {
     try {
         LOG(Log::k_FLG_INFO, "BaseApp", "initialize", ("App initialization started..."))
         const CliParam& param = getCliParam();
-        context_->readConfiguration(param.getIniPath(), param.getUserConfDir());
+        context_->readConfiguration(param.getDataDir());
 
         if (context_->isTestFiles()) {
             if (!fs_utl::File::testOriginalData()) {

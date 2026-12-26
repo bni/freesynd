@@ -33,7 +33,6 @@
 namespace fs_eng {
 
 AppContext::AppContext() {
-    time_for_click_ = 80;
     fullscreen_ = false;
     playIntro_ = true;
     language_ = NULL;
@@ -49,62 +48,28 @@ AppContext::~AppContext() {
 }
 
 /*!
- * Read configuration in freesynd.ini and user.conf
- * @param iniFolder 
- * @param userConfFolder
- * @throw InitializationFailedException if any problem during reading config files
- */
-void AppContext::readConfiguration(const std::string& iniFolder, const std::string& userConfFolder) {
-
-    readFreesyndIni(iniFolder);
-
-    readOrCreateUserConf(userConfFolder);
-}
-
-/*!
- * @brief Read configuration in freesynd.ini
- * @param iniFolder Folder where freesynd.ini file should be
+ * Reads the user configuration and sets up the data and save folders.
+ * @param dataDir Optional absolute path overriding the FreeSynd asset root (from --data-dir).
  * @throw InitializationFailedException if any problem during reading config file
  */
-void AppContext::readFreesyndIni(const std::string& iniFolder) {
-    ConfigFile freesyndIni;
+void AppContext::readConfiguration(const std::string& dataDir) {
+    // Resolve the FreeSynd asset root first: the original data default and the
+    // language file are relative to it.
+    fs_utl::File::setFreesyndDataFolder(dataDir);
 
-    if (!fs_utl::File::getFreesyndConf(iniFolder, freesyndIni)) {
-        throw InitializationFailedException(std::format("Failed to read configuration in folder: {}", iniFolder));
-    }
-
-    time_for_click_ = freesyndIni.read("time_for_click", 80u);
-
-    std::string freesynDataDir;
-    if (freesyndIni.readInto(freesynDataDir, "freesynd_data_dir")) {
-        fs_utl::File::setFreesyndDataFolder(freesynDataDir);
-    } else {
-        throw InitializationFailedException("Cannot find key freesynd_data_dir in config file freesynd.ini");
-    }
-
-
-    std::string originalDataDir;
-    if (freesyndIni.readInto(originalDataDir, "data_dir")) {
-        fs_utl::File::setOriginalDataFolder(originalDataDir);
-    } else {
-        throw InitializationFailedException("Cannot find key data_dir in config file freesynd.ini");
-    }
+    readOrCreateUserConf();
 }
 
 /** \brief
- *
- * \param userConfFolder const std::string& Only set if there was a Cli param
+ * Reads (or creates) the per-user configuration file and applies its values.
  * @throw InitializationFailedException if any problem during reading config file
  */
-void AppContext::readOrCreateUserConf(const std::string& userConfFolder) {
-    ConfigFile userConf;
-    fs::path userConfFullpath;
-
-    if(!fs_utl::File::getOrCreateUserConfFolder(userConfFolder)) {
-        throw InitializationFailedException(
-                std::format("Failed to read user configuration in folder: {}", userConfFolder));
+void AppContext::readOrCreateUserConf() {
+    if (!fs_utl::File::getOrCreateUserConfFolder()) {
+        throw InitializationFailedException("Failed to create or read the user configuration folder");
     }
 
+    fs::path userConfFullpath;
     bool confExist = fs_utl::File::getUserConfFullPath(userConfFullpath);
 
     if (confExist) {
@@ -116,52 +81,59 @@ void AppContext::readOrCreateUserConf(const std::string& userConfFolder) {
             throw InitializationFailedException("Failed to read user configuration");
         }
 
-        in >> userConf;
+        in >> userConf_;
     }
 
     // Fullscreen is default in this fork
-    fullscreen_ = userConf.read("fullscreen", true);
-    playIntro_ = userConf.read("play_intro", true);
-    test_files_ = userConf.read("test_data", true);
-    soundVolume_ = userConf.read("sound_volume", 100);
-    scaleFactor_ = userConf.read("scale_factor", 0);
-    const int languageID = userConf.read("language", 0);
-    std::string defaultDir;
-    fs_utl::File::getDefaultSaveFolder(defaultDir);
-    std::string saveDataDir(userConf.read("save_data_dir", defaultDir));
+    fullscreen_ = userConf_.read("fullscreen", true);
+    playIntro_ = userConf_.read("play_intro", true);
+    test_files_ = userConf_.read("test_data", true);
+    soundVolume_ = userConf_.read("sound_volume", 100);
+    scaleFactor_ = userConf_.read("scale_factor", 0);
+    const int languageID = userConf_.read("language", 0);
+
+    std::string originalDataDir;
+    userConf_.readInto(originalDataDir, "original_data_dir", std::string());
+    fs_utl::File::setOriginalDataFolder(originalDataDir);
+
+    // Saved games always live in the per-user config folder.
+    std::string saveDataDir;
+    fs_utl::File::getDefaultSaveFolder(saveDataDir);
     fs_utl::File::upsertSaveDataFolder(saveDataDir);
 
-    if (!confExist) {
-        // Save first ini file with default parameters
-        FSINFO(Log::k_FLG_IO, "AppContext", "readConfiguration", ("Initializing user configuration file in %s\n", userConfFullpath.string().c_str()));
-        userConf.add("fullscreen", fullscreen_);
-        userConf.add("play_intro", playIntro_);
-        userConf.add("test_data", test_files_);
-        userConf.add("language", languageID);
-        userConf.add("save_data_dir", saveDataDir);
-        userConf.add("sound_volume", soundVolume_);
+    userConfPath_ = userConfFullpath;
 
-        if (!updateUserConf(userConf, userConfFullpath)) {
-            throw InitializationFailedException(std::format("Failed to update user configuration in folder: {}", userConfFullpath.string()));
+    if (!confExist) {
+        FSINFO(Log::k_FLG_IO, "AppContext", "readOrCreateUserConf", ("Initializing user configuration file in %s\n", userConfFullpath.string().c_str()));
+        userConf_.add("original_data_dir", std::string());
+        userConf_.add("fullscreen", fullscreen_);
+        userConf_.add("play_intro", playIntro_);
+        userConf_.add("test_data", test_files_);
+        userConf_.add("language", languageID);
+        userConf_.add("sound_volume", soundVolume_);
+        userConf_.add("scale_factor", scaleFactor_);
+
+        if (!saveUserConf()) {
+            throw InitializationFailedException(std::format("Failed to write user configuration file: {}", userConfFullpath.string()));
         }
     }
 
     readLanguage(languageID);
 }
 
-bool AppContext::updateUserConf(const ConfigFile& userConf, const std::filesystem::path userConfPath) {
+bool AppContext::saveUserConf() {
     try {
-        std::ofstream file(userConfPath.c_str(), std::ios::out | std::ios::trunc);
+        std::ofstream file(userConfPath_.c_str(), std::ios::out | std::ios::trunc);
         if (file) {
-            file << userConf;
+            file << userConf_;
             file.close();
         } else {
-            FSERR(Log::k_FLG_IO, "AppContext", "readConfiguration", ("Cannot write new configuration to file %s", userConfPath.string().c_str()))
+            FSERR(Log::k_FLG_IO, "AppContext", "saveUserConf", ("Cannot write user configuration to file %s", userConfPath_.string().c_str()))
             return false;
         }
         return true;
     } catch (...) {
-        FSERR(Log::k_FLG_IO, "AppContext", "readConfiguration", ("Error while writing configuration to file"))
+        FSERR(Log::k_FLG_IO, "AppContext", "saveUserConf", ("Error while writing user configuration to file"))
         return false;
     }
 }
@@ -235,23 +207,15 @@ void AppContext::getMessage(const std::string & id, std::string & msg) {
  * \param files
  */
 void AppContext::updateIntroFlag() {
-    std::filesystem::path userConfPath;
-    fs_utl::File::getUserConfFullPath(userConfPath);
-    LOG(Log::k_FLG_IO, "AppContext", "updateIntroFlag", ("Setting play_intro to false in %s", userConfPath.c_str()))
-    ConfigFile conf(userConfPath.string());
-    conf.add("play_intro", false);
-
-    updateUserConf(conf, userConfPath);
+    LOG(Log::k_FLG_IO, "AppContext", "updateIntroFlag", ("Setting play_intro to false in %s", userConfPath_.string().c_str()))
+    userConf_.add("play_intro", false);
+    saveUserConf();
 }
 
 void AppContext::deactivateTestFlag() {
-    std::filesystem::path userConfPath;
-    fs_utl::File::getUserConfFullPath(userConfPath);
-    LOG(Log::k_FLG_IO, "AppContext", "deactivateTestFlag", ("Setting test_data to false in %s", userConfPath.c_str()))
-    ConfigFile conf(userConfPath.string());
-    conf.add("test_data", false);
-
-    updateUserConf(conf, userConfPath);
+    LOG(Log::k_FLG_IO, "AppContext", "deactivateTestFlag", ("Setting test_data to false in %s", userConfPath_.string().c_str()))
+    userConf_.add("test_data", false);
+    saveUserConf();
 }
 
 /*!
@@ -262,13 +226,9 @@ void AppContext::updateSoundVolume(int volume) {
     if (volume < 0) {
         return;
     }
-    std::filesystem::path userConfPath;
-    fs_utl::File::getUserConfFullPath(userConfPath);
-    LOG(Log::k_FLG_IO, "AppContext", "updateSoundVolume", ("Updating sound volume to %d in %s", volume, userConfPath.c_str()))
-    ConfigFile conf(userConfPath.string());
-    conf.add("sound_volume", volume);
-
-    updateUserConf(conf, userConfPath);
+    LOG(Log::k_FLG_IO, "AppContext", "updateSoundVolume", ("Updating sound volume to %d in %s", volume, userConfPath_.string().c_str()))
+    userConf_.add("sound_volume", volume);
+    saveUserConf();
 }
 
 }

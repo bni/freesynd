@@ -55,11 +55,6 @@ if (APPLE)
     # target (see game/CMakeLists.txt), so nothing to do here.
 elseif(WIN32)
     install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "data")
-
-    # Put the freesynd file in the same directory as the freesynd.exe
-    install (FILES ${CMAKE_CURRENT_SOURCE_DIR}/freesynd.ini DESTINATION ".")
 else ()
-    install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "${CMAKE_INSTALL_FULL_DATADIR}/freesynd")
-
-    install (FILES ${CMAKE_CURRENT_SOURCE_DIR}/freesynd.ini DESTINATION "${FS_ETC_DIR}")
+    install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "${FS_DATA_DIR}")
 endif()

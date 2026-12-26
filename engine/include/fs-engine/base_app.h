@@ -54,8 +54,8 @@ public:
 
     std::string getLogMask() const { return logMask_; }
 
-    std::string getIniPath() const { return iniPath_; }
-    std::string getUserConfDir() const { return userConfPath_; }
+    //! Optional absolute path to the FreeSynd asset root (--data-dir), empty for the platform default.
+    std::string getDataDir() const { return dataDir_; }
 protected:
     virtual void addOptions([[maybe_unused]] CLI::App &app) {};
 
@@ -66,10 +66,8 @@ private:
     bool disableSound_;
     //! This variable stores the log mask to init log. By default we activate all logs
     std::string logMask_ = "ALL";
-    //! The path to the folder containing the application level parameters
-    std::string iniPath_;
-    //! The path to the folder containing the user level parameters
-    std::string userConfPath_;
+    //! Override for the FreeSynd asset root (cursors/, lang/, ref/ and original data).
+    std::string dataDir_;
 };
 
 /*!

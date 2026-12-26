@@ -29,14 +29,7 @@ cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_MAKE_PROGRAM=ninja -G Ninja -B build-debu
 cmake --build build-debug --target fs-editor -j 6
 ```
 
-The editor needs the game data:
+The editor needs the game data
 ```bash
-# run from the repo root; $PWD expands to an absolute path
-defaults write fs-editor freesynd_data_dir "$PWD/build/game/FreeSynd.app/Contents/Resources"
-defaults write fs-editor data_dir      "$PWD/build/game/FreeSynd.app/Contents/Resources/data"
-```
-
-Run it:
-```bash
-./build-debug/editor/fs-editor
+./build-debug/editor/fs-editor --data-dir "$PWD/build-debug/data"
 ```

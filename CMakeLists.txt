@@ -131,15 +131,6 @@ endif ()
 # Using GNU Coding Standards
 include(GNUInstallDirs)
 
-# FS_ETC_DIR controls the location of the freesynd.ini directory
-if (NOT FS_ETC_DIR)
-    if (UNIX)
-        SET(FS_ETC_DIR "${CMAKE_INSTALL_FULL_SYSCONFDIR}/freesynd")
-    elseif (WIN32)
-        SET(FS_ETC_DIR "${CMAKE_INSTALL_PREFIX}")
-    endif()
-endif (NOT FS_ETC_DIR)
-
 # FS_DATA_DIR controls the location of the freesynd data
 if (NOT FS_DATA_DIR)
     if (UNIX)

@@ -48,6 +48,9 @@ const FrameEvent transition_leave_event[] = {
     {-1, kNoSound, 0x0, NULL }
 };
 
+//! Minimum time (ms) the mouse button must be held before a move counts as a drag.
+constexpr uint32_t kClickThresholdMs = 80;
+
 /*!
  * First instanciate a default menu. If menuID is not a default menu,
  * then asked subclass to instanciate via createCustomMenu().
@@ -475,7 +478,7 @@ void MenuManager::handleEvent(const FS_Event& evt) {
 }
 
 bool MenuManager::simpleMouseDown() {
-    return g_Ctx.getTimeForClick() < since_mouse_down_;
+    return kClickThresholdMs < since_mouse_down_;
 }
 
 }

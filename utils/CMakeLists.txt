@@ -60,7 +60,6 @@ endif()
 target_include_directories(fs_utils PUBLIC include)
 
 # Set standard definitions for all platforms.
-target_compile_definitions(fs_utils PRIVATE FS_ETC_DIR=\"${FS_ETC_DIR}\")
 target_compile_definitions(fs_utils PRIVATE FS_DATA_DIR=\"${FS_DATA_DIR}\")
 target_compile_definitions(fs_utils PRIVATE FS_ORIGINAL_DATA_LABEL=\"${FS_ORIGINAL_DATA_LABEL}\")
 

@@ -41,12 +41,10 @@ namespace fs_utl {
     */
     class File {
     public:
-        static bool getFreesyndConf(const std::string& iniFolder, ConfigFile &freesyndIni);
         //! Return the path for the user config file
         static bool getUserConfFullPath(fs::path& confFullPath);
-        //! Return the path for the user folder
-        //static bool getUserConfFolderPath(const std::string& confFolder, std::string& confFolderPath);
-        static bool getOrCreateUserConfFolder(const std::string& userConfFolder);
+        //! Creates (if needed) and returns the per-user config folder (~/.freesynd).
+        static bool getOrCreateUserConfFolder();
         //! Sets the path to the original data files.*/
         static void setOriginalDataFolder(const std::string& path);
         //! Sets the path to our data files.*/
@@ -79,9 +77,6 @@ namespace fs_utl {
         static std::string getOriginalDataFullPath(const std::string& filename, bool uppercase);
 
     private:
-        //! Return the path to ini file base on iniFolder
-        static void getIniFullPath(const std::string& iniFolder, fs::path&  iniFullPath);
-
         static void addSaveFilenameAtIndex(const fs::path& filename, std::vector<std::string> &files);
         //! Adds a trailing slash to the string
         static void addMissingSlash(std::string& str);
@@ -94,7 +89,7 @@ namespace fs_utl {
         static fs::path ourDataPath_;
         //! The path to the folder containing the user conf file
         static fs::path userConfFolderPath_;
-        /*! The path to the freesynd.ini file and save directory.*/
+        /*! The path to the save directory.*/
         static fs::path savePath_;
     };
 };
