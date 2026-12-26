@@ -834,3 +834,49 @@ TEST_CASE( "wait_to_cross_road waits for on-coming cars", "[kernel][movement]" )
     action.execute(MissionScenario::kTickDuration, &mission, pPed);
     REQUIRE( action.isFinished() );
 }
+
+TEST_CASE( "A GOTO ped hugs walls to leave a room through its door", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed = scenario.addPlayerAgent(5, 5);
+    pPed->setPosition(fs_knl::TilePoint(5, 5, MissionScenario::kWalkLevel));
+    // Room around (5,5) with a single door at (5,4) (north). The direct line to
+    // the destination (9,2) points north-east into a wall, so the ped must hug
+    // the wall to the door.
+    const int walls[7][2] = {{4,4},{6,4},{4,5},{6,5},{4,6},{5,6},{6,6}};
+    for (auto &w : walls) {
+        scenario.addWall(w[0], w[1], MissionScenario::kWalkLevel);
+    }
+    fs_knl::WorldPoint dest(fs_knl::TilePoint(9, 2, MissionScenario::kWalkLevel));
+    bool arrived = false;
+    for (int i = 0; i < 2000 && !arrived; ++i) {
+        arrived = pPed->gotoPointStep(&scenario.mission(), dest, 0x1f4);
+    }
+    INFO("ped ended at tile (" << pPed->tileX() << ", " << pPed->tileY() << ")");
+    REQUIRE( arrived );
+    REQUIRE( pPed->tileX() == 9 );
+    REQUIRE( pPed->tileY() == 2 );
+}
+
+TEST_CASE( "A GOTO ped slides along a wall instead of re-deciding every tick",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed = scenario.addPlayerAgent(5, 5);
+    pPed->setPosition(fs_knl::TilePoint(5, 5, MissionScenario::kWalkLevel));
+    // A single wall east of the ped; the destination is behind it.
+    scenario.addWall(6, 5, MissionScenario::kWalkLevel);
+    fs_knl::WorldPoint dest(fs_knl::TilePoint(7, 5, MissionScenario::kWalkLevel));
+
+    bool hugSeen = false;
+    bool arrived = false;
+    for (int i = 0; i < 600 && !arrived; ++i) {
+        arrived = pPed->gotoPointStep(&scenario.mission(), dest, 0x1f4);
+        if (pPed->isHugging()) {
+            hugSeen = true;
+        }
+    }
+    INFO("ped ended at tile (" << pPed->tileX() << ", " << pPed->tileY() << ")");
+    REQUIRE( hugSeen );
+    REQUIRE( arrived );
+    REQUIRE( pPed->tileX() == 7 );
+    REQUIRE( pPed->tileY() == 5 );
+}

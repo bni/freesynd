@@ -86,10 +86,6 @@ public:
     bool doMove(uint32_t elapsed) override;
 
     void appendTrainBody(TrainBody *pTrainBody);
-
-private:
-    // If the destination is reached the train stops
-    void stopIfDestinationReached(const WorldPoint &destinationPt);
 };
 
 }

@@ -25,8 +25,10 @@
 
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/damage.h"
 #include "fs-kernel/model/trig.h"
 #include "fs-kernel/model/vehicle.h"
+#include "fs-utils/misc/random.h"
 
 namespace fs_knl {
 namespace movement {
@@ -498,6 +500,199 @@ int personColide(const Mission *pMission, PedInstance *pPed, int x, int y,
     return 0;
 }
 
+bool iCanDriveInThisDirection(const Mission *pMission, int x, int y, int z,
+        uint8_t dir) {
+    // Original i_can_drive_in_this_direction (0x36c20). The four cardinal
+    // directions step one tile (0x100) ahead and require the matching road-side
+    // column type. The column is read one level below the vehicle: z - 1.
+    int dx = 0;
+    int dy = 0;
+    int expected = 0;
+    switch (dir) {
+        case 0x00: dy = 0x100; expected = 0x08; break;   // south, kRoadSideSN
+        case 0x40: dx = 0x100; expected = 0x07; break;   // east, kRoadSideWE
+        case 0x80: dy = -0x100; expected = 0x09; break;  // north, kRoadSideNS
+        case 0xc0: dx = -0x100; expected = 0x06; break;  // west, kRoadSideEW
+        default: return false;
+    }
+    // The original masks x to its tile and wraps y modulo 96 tiles (0x6000).
+    int tx = ((x + dx) & 0xff00) >> 8;
+    int yv = (y + dy) % 0x6000;
+    if (yv < 0) {
+        yv += 0x6000;
+    }
+    int ty = yv >> 8;
+    int tz = (z - 1) >> 7;
+    return tileTypeAt(pMission, tx * 256, ty * 256, tz * 128) == expected;
+}
+
+uint8_t vehicleWhichWay(const Mission *pMission, int x, int y, int z,
+        int destX, int destY, uint8_t dir) {
+    // Original vehicle_which_way (0x36ec0) works on tile coordinates.
+    const int xt = x >> 8;
+    const int yt = y >> 8;
+    if (dir == 0x00 || dir == 0x80) {
+        // Moving on the y axis: turn toward the destination on x, if drivable.
+        const int dxt = destX >> 8;
+        if (xt != dxt) {
+            uint8_t preferred = dxt > xt ? 0x40 : 0xc0;
+            if (iCanDriveInThisDirection(pMission, x, y, z, preferred)) {
+                return preferred;
+            }
+        }
+    } else if (dir == 0x40 || dir == 0xc0) {
+        // Moving on the x axis: turn toward the destination on y, if drivable.
+        const int dyt = destY >> 8;
+        if (yt != dyt) {
+            uint8_t preferred = dyt > yt ? 0x00 : 0x80;
+            if (iCanDriveInThisDirection(pMission, x, y, z, preferred)) {
+                return preferred;
+            }
+        }
+    } else {
+        return dir;
+    }
+
+    if (iCanDriveInThisDirection(pMission, x, y, z, dir)) {
+        return dir;
+    }
+    uint8_t turn = static_cast<uint8_t>(dir - 0x40);
+    if (iCanDriveInThisDirection(pMission, x, y, z, turn)) {
+        return turn;
+    }
+    turn = static_cast<uint8_t>(dir + 0x40);
+    if (iCanDriveInThisDirection(pMission, x, y, z, turn)) {
+        return turn;
+    }
+    return dir;
+}
+
+int centerBlock(int value, int center) {
+    // Original center_block (0x36900): the low byte is the in-tile offset.
+    const int offset = (value & 0xff) - center;
+    const int target = (value & 0xff00) + center;
+    if (offset >= -0x20 && offset <= 0x20) {
+        return target;
+    }
+    return offset < -0x20 ? value + 0x20 : value - 0x20;
+}
+
+MapObject *thereIsACarOrPerson(Mission *pMission, int x, int y, int z,
+        const MapObject *self) {
+    // Original there_is_a_car_or_person (0x36940): the first vehicle or person
+    // on the tile whose z high byte matches. The original walks the MapWho
+    // grid; the port scans the mission lists, which holds the same objects.
+    if (pMission == nullptr) {
+        return nullptr;
+    }
+    const int tx = x / 256;
+    const int ty = y / 256;
+    const int tz = z / 128;
+    const int zhi = z & 0xff00;
+    auto matches = [&](MapObject *obj) {
+        if (obj == nullptr || static_cast<const MapObject *>(obj) == self) {
+            return false;
+        }
+        const WorldPoint p(obj->position());
+        if (p.x / 256 != tx || p.y / 256 != ty || p.z / 128 != tz) {
+            return false;
+        }
+        if ((p.z & 0xff00) != zhi) {
+            return false;
+        }
+        if (obj->is(MapObject::kNaturePed)) {
+            auto *pPed = static_cast<PedInstance *>(obj);
+            // Peds riding in a vehicle are not on the map (the original flags).
+            return !pPed->isDead() && !pPed->isInVehicle();
+        }
+        if (obj->is(MapObject::kNatureVehicle)) {
+            return !static_cast<Vehicle *>(obj)->isDead();
+        }
+        return false;
+    };
+    for (size_t i = 0; i < pMission->numVehicles(); ++i) {
+        MapObject *obj = pMission->vehicle(i);
+        if (matches(obj)) {
+            return obj;
+        }
+    }
+    for (size_t i = 0; i < pMission->numPeds(); ++i) {
+        MapObject *obj = pMission->ped(i);
+        if (matches(obj)) {
+            return obj;
+        }
+    }
+    return nullptr;
+}
+
+void driveDownRoad(Mission *pMission, MapObject *pVehicle,
+        uint8_t dir, bool invulnerable, int count, int destX, int destY,
+        int &step, int maxStep, WorldPoint &cursor) {
+    // Original drive_down_road (0x36a50). `firstTurn` is the original `esi`:
+    // the first look-ahead step that differs from the original heading, or 999
+    // after a collision.
+    const uint8_t originalDir = dir;
+    int firstTurn = -1;
+    int i = 0;
+
+    for (; i < count; ++i) {
+        dir = vehicleWhichWay(pMission, cursor.x, cursor.y, cursor.z,
+            destX, destY, dir);
+        if (dir != originalDir && firstTurn == -1) {
+            firstTurn = i;
+        }
+        cursor.x += trig::sin8(dir);
+        cursor.y += trig::cos8(dir);
+
+        if (i >= 3) {
+            continue;  // the original only checks the first 3 steps
+        }
+        MapObject *hit = thereIsACarOrPerson(pMission, cursor.x, cursor.y,
+            cursor.z, pVehicle);
+        if (hit == nullptr) {
+            continue;
+        }
+        if (hit->is(MapObject::kNatureVehicle)) {
+            // car_break (0x369d0): slow to the blocker's step minus 8, or stop
+            // when adjacent. The blocker's step is its driver's person[0x54].
+            const int blockerStep = static_cast<Vehicle *>(hit)->speed();
+            step = i >= 1 ? std::max(0, blockerStep - 8) : 0;
+        } else {
+            // A person: agents (person[0x1c] bit 1) are ignored.
+            if (invulnerable) {
+                continue;
+            }
+            // copy_speed (0x36a20): slow by 0x10, or stop when adjacent.
+            step = i >= 1 ? std::max(0, step - 0x10) : 0;
+        }
+        firstTurn = 999;
+        break;
+    }
+
+    // After a collision the original keeps simulating the remaining steps.
+    for (; i < count; ++i) {
+        dir = vehicleWhichWay(pMission, cursor.x, cursor.y, cursor.z,
+            destX, destY, dir);
+        if (dir != originalDir && firstTurn == -1) {
+            firstTurn = i;
+        }
+        cursor.x += trig::sin8(dir);
+        cursor.y += trig::cos8(dir);
+    }
+
+    if (firstTurn >= 0 && firstTurn < count) {
+        // A turn was available: decelerate by 8 but keep at least half speed.
+        step = std::max(0, step - 8);
+        const int half = maxStep / 2;
+        if (step < half) {
+            step = half;
+        }
+    } else if (firstTurn == -1) {
+        // Clear road: accelerate by 4 up to the maximum step.
+        step = std::min(step + 4, maxStep);
+    }
+}
+
 int quickDecideOnHugDirection(Mission *pMission, const WorldPoint &pos,
         int step, uint8_t heading, uint8_t &newHeading, bool forcePoint1) {
     // The original quantizes the heading to a multiple of 0x40, minus 0x40, and
@@ -560,87 +755,221 @@ int quickDecideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
 }
 
 namespace {
+
 /*!
- * `check_a_hug` (0x30db0): probes up to four directions starting at
- * `heading + delta`, stepping by `-delta`, and keeps the first walkable one.
+ * Port of `i_can_walk_here_quick` (0x2fe70): like `canWalkHere`, but the
+ * altitude tolerance is 0x40 (not 0x20) and the object's own column drives the
+ * point1/point2 dispatch. Returns `altitude - z` in `outDelta` (the original
+ * `data_5e128`).
  */
-void checkAHug(const Mission *pMission, WorldPoint &pos, uint8_t &heading,
-        int step, int delta) {
-    auto dir = static_cast<uint8_t>(heading + delta);
-    for (int i = 0; i < 4; ++i) {
-        int x = pos.x + ((trig::sin8(dir) * step) >> 8);
-        int y = pos.y + ((trig::cos8(dir) * step) >> 8);
-        if (canWalkHere(pMission, x, y, pos.z)) {
-            break;
-        }
-        dir = static_cast<uint8_t>(dir - delta);
+bool canWalkHereQuick(const Mission *pMission, int x, int y, int z,
+        const WorldPoint &objectPos, bool forcePoint1, int *outDelta) {
+    int objectType = tileTypeAt(pMission, objectPos.x, objectPos.y,
+        objectPos.z - 1);
+    int altitude = getAltitude(pMission, x, y, z, objectType, forcePoint1);
+    int diff = altitude - z;
+    if (outDelta != nullptr) {
+        *outDelta = diff;
     }
-    heading = dir;
+    return diff >= -0x40 && diff <= 0x40;
 }
+
+/*!
+ * `i_cant_walk_in_this_direction_quick` (0x2fff0): the quick probe (step 0x80,
+ * ±0x40 tolerance) used by the first pass of `decide_on_hug_direction`.
+ */
+bool canWalkInDirectionQuick(const Mission *pMission, const WorldPoint &pos,
+        bool forcePoint1, uint8_t angle) {
+    WorldPoint target = pos;
+    target.x += (trig::sin8(angle) * 0x80) >> 8;
+    target.y += (trig::cos8(angle) * 0x80) >> 8;
+    return canWalkHereQuick(pMission, target.x, target.y, pos.z, pos,
+        forcePoint1, nullptr);
+}
+
+/*!
+ * A simulated person for `decide_on_hug_direction`: the original copies the
+ * person struct and forces its step to 0x80.
+ */
+struct HugSim {
+    WorldPoint pos;
+    uint8_t heading;
+    int lastDist;
+    int delta;
+};
+
+/*!
+ * `check_a_hug` (0x30db0): advances the simulated heading by `delta`, then
+ * probes up to four directions stepping by `-delta` until one is walkable.
+ * `sim.delta` receives the ground offset `altitude - z`.
+ */
+void checkAHug(const Mission *pMission, HugSim &sim, int delta,
+        bool forcePoint1) {
+    sim.heading = static_cast<uint8_t>(sim.heading + delta);
+    for (int i = 0; i < 4; ++i) {
+        int x = sim.pos.x + ((trig::sin8(sim.heading) * 0x80) >> 8);
+        int y = sim.pos.y + ((trig::cos8(sim.heading) * 0x80) >> 8);
+        if (canWalkHereQuick(pMission, x, y, sim.pos.z, sim.pos, forcePoint1,
+                &sim.delta)) {
+            return;
+        }
+        sim.heading = static_cast<uint8_t>(sim.heading - delta);
+    }
+}
+
 }  // namespace
 
 int decideOnHugDirection(Mission *pMission, PedInstance *pPed, int step,
         int timerArg, const WorldPoint &dest, uint8_t &newHeading) {
-    // Original decide_on_hug_direction (0x307b0). The original works on a copy
-    // of the person struct; the port simulates a local position.
-    WorldPoint pos(pPed->position());
+    // Original decide_on_hug_direction (0x307b0): a 32-step, two-sided wall
+    // simulation. `c8`/`c4` are the blocked (wall) directions found by the
+    // quick and full probes, `left`/`right` simulate hugging each side of the
+    // wall and the side that gets closest to the destination wins.
+    const WorldPoint pos(pPed->position());
     const int rdist = getRDist(dest.x - pos.x, dest.y - pos.y);
-    auto heading = static_cast<uint8_t>(pPed->direction());
     const bool forcePoint1 = pPed->walkProbeUsesPoint1();
-    const int init = (((static_cast<int>(heading) + 0x20) >> 6) << 6) - 0x40 & 0xff;
+    const uint8_t dirStart = static_cast<uint8_t>(
+        ((((pPed->direction() + 0x20) >> 6) << 6) - 0x40) & 0xff);
 
-    // First walkable direction stepping +0x40 (quick probe), and the full probe.
-    int dirA = init;
-    for (int i = 0; i < 4 && canWalkInDirection(pMission, pos, step,
-            static_cast<uint8_t>(dirA), forcePoint1); ++i) {
-        dirA = dirA + 0x40 & 0xff;
+    uint8_t c8 = dirStart;
+    int quickCount = 0;
+    while (quickCount < 4
+            && canWalkInDirectionQuick(pMission, pos, forcePoint1, c8)) {
+        c8 = static_cast<uint8_t>(c8 + 0x40);
+        ++quickCount;
     }
-    int dirB = init;
-    int j = 0;
-    for (; j < 4; ++j) {
-        if (!canWalkInDirection(pMission, pos, step,
-                static_cast<uint8_t>(dirB), forcePoint1)) {
-            break;
+    uint8_t c4 = dirStart;
+    int fullCount = 0;
+    while (fullCount < 4
+            && canWalkInDirection(pMission, pos, step, c4, forcePoint1)) {
+        c4 = static_cast<uint8_t>(c4 + 0x40);
+        ++fullCount;
+    }
+
+    if (fullCount >= 4) {
+        // Fully blocked (original jump_30bfb): probe half a quadrant ahead,
+        // add a random ±0x20 jitter and walk that way.
+        uint8_t dir = static_cast<uint8_t>(dirStart + 0x20);
+        int count = 0;
+        while (count < 4
+                && canWalkInDirection(pMission, pos, step, dir, forcePoint1)) {
+            dir = static_cast<uint8_t>(dir + 0x40);
+            ++count;
         }
-        dirB = dirB + 0x40 & 0xff;
-    }
-    if (j >= 4) {
-        // Fully blocked.
+        int jitter = (static_cast<int>(fs_utl::Random::nextU(2)) * 2 - 1) << 5;
+        newHeading = static_cast<uint8_t>(dir + jitter);
         return 0;
     }
 
-    pPed->setHugDir(static_cast<uint8_t>(dirB));
-    pPed->setHugLastDist(rdist);
-    pPed->setHugCounter(4);
+    pPed->setHugDir(c4);
     pPed->setHugTimer(timerArg);
+    pPed->setHugCounter(4);
+    pPed->setHugLastDist(rdist);
 
-    // Simulate the eight directions around dirB and keep the closest to the
-    // destination.
-    int bestDist = 0x7fffffff;
-    int bestDir = dirB;
-    for (int k = 0; k < 8; ++k) {
-        WorldPoint sim = pos;
-        auto simHeading = static_cast<uint8_t>(dirB + k * 0x40);
-        checkAHug(pMission, sim, simHeading, 0x80, -0x40);
-        sim.x += (trig::sin8(simHeading) * 0x80) >> 8;
-        sim.y += (trig::cos8(simHeading) * 0x80) >> 8;
-        const int d = getDist(dest.x - sim.x, dest.y - sim.y);
-        if (d < bestDist) {
-            bestDist = d;
-            bestDir = simHeading;
+    HugSim left;
+    left.pos = pos;
+    left.heading = static_cast<uint8_t>(c8 - 0x40);
+    left.lastDist = getDist(dest.x - pos.x, dest.y - pos.y);
+    left.delta = 0;
+    HugSim right;
+    right.pos = pos;
+    right.heading = static_cast<uint8_t>(c8 + 0x40);
+    right.lastDist = getDist(dest.x - pos.x, dest.y - pos.y);
+    right.delta = 0;
+
+    int leftBest = 0, leftBestIter = 0;
+    int rightBest = 0, rightBestIter = 0;
+
+    for (int i = 0; i < 0x20; ++i) {
+        // Right wall simulation (delta -0x40).
+        checkAHug(pMission, right, -0x40, forcePoint1);
+        if ((right.pos.x >> 8) == (dest.x >> 8)
+                && (right.pos.y >> 8) == (dest.y >> 8)) {
+            newHeading = static_cast<uint8_t>(c4 + 0x40);
+            return 0x0e;
+        }
+        right.pos.x += ((trig::sin8(right.heading) * 0x80) >> 8);
+        right.pos.y += ((trig::cos8(right.heading) * 0x80) >> 8);
+        right.pos.z += right.delta;
+        int d = getDist(dest.x - right.pos.x, dest.y - right.pos.y);
+        if (d < right.lastDist) {
+            right.lastDist = d;
+            rightBest = d;
+            rightBestIter = i;
+        }
+
+        // Left wall simulation (delta +0x40).
+        checkAHug(pMission, left, 0x40, forcePoint1);
+        if ((left.pos.x >> 8) == (dest.x >> 8)
+                && (left.pos.y >> 8) == (dest.y >> 8)) {
+            newHeading = static_cast<uint8_t>(c4 - 0x40);
+            return 0x0f;
+        }
+        left.pos.x += ((trig::sin8(left.heading) * 0x80) >> 8);
+        left.pos.y += ((trig::cos8(left.heading) * 0x80) >> 8);
+        left.pos.z += left.delta;
+        d = getDist(dest.x - left.pos.x, dest.y - left.pos.y);
+        if (d < left.lastDist) {
+            left.lastDist = d;
+            leftBest = d;
+            leftBestIter = i;
         }
     }
 
-    newHeading = static_cast<uint8_t>(bestDir);
-    if ((bestDir & 0x3f) != 0) {
-        return bestDir;
+    // Final selection (original jump_30b09): the side that progressed toward
+    // the destination wins; ties are broken with a 0x80 weight on the
+    // iteration difference.
+    if (leftBestIter == 0) {
+        newHeading = static_cast<uint8_t>(c4 + 0x40);
+        return 0x0e;
     }
-    if (static_cast<int8_t>(bestDir) >= static_cast<int8_t>(heading)) {
-        newHeading = static_cast<uint8_t>(bestDir - 0x40);
+    if (rightBestIter == 0) {
+        newHeading = static_cast<uint8_t>(c4 - 0x40);
         return 0x0f;
     }
-    newHeading = static_cast<uint8_t>(bestDir + 0x40);
+    if (leftBestIter > rightBestIter) {
+        if (rightBest <= leftBest
+                || (leftBestIter - rightBestIter) * 0x80
+                    >= (rightBest - leftBest)) {
+            newHeading = static_cast<uint8_t>(c4 + 0x40);
+            return 0x0e;
+        }
+        newHeading = static_cast<uint8_t>(c4 - 0x40);
+        return 0x0f;
+    }
+    if (rightBest >= leftBest
+            || (rightBestIter - leftBestIter) * 0x80
+                >= (leftBest - rightBest)) {
+        newHeading = static_cast<uint8_t>(c4 - 0x40);
+        return 0x0f;
+    }
+    newHeading = static_cast<uint8_t>(c4 + 0x40);
     return 0x0e;
+}
+
+void runOverPeds(Mission *pMission, MapObject *pBody) {
+    if (pMission == nullptr || pBody == nullptr) {
+        return;
+    }
+    for (size_t i = 0; i < pMission->numPeds(); ++i) {
+        PedInstance *pPed = pMission->ped(i);
+        if (pPed == nullptr || pPed->isDead() || pPed->isInVehicle()) {
+            continue;
+        }
+        // The vehicle body half-size plus the ped, in world units.
+        if (!pBody->isCloseTo(pPed, 160)) {
+            continue;
+        }
+        DamageToInflict d;
+        d.dtype = kDmgTypeCollision;
+        d.d_owner = static_cast<ShootableMapObject *>(pBody);
+        d.pWeapon = nullptr;
+        d.dvalue = 1024;
+        d.ddir = -1;
+        d.originLocW = WorldPoint(pBody->position());
+        d.aimedLocW = WorldPoint(pPed->position());
+        pPed->handleHit(d);
+    }
 }
 
 }  // namespace movement

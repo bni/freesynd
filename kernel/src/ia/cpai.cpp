@@ -618,18 +618,28 @@ void CPManager::processAction(CPAgent &agent, uint8_t action,
         return;
     }
     if (cpIsGroupAction(action)) {
+        int memberIndex = 0;
         for (CPAgent &member : agents_) {
             if (member.team == agent.team && member.pPed != nullptr) {
-                applyAction(member, action, x, y, z);
+                applyAction(member, action, x, y, z, memberIndex);
+                ++memberIndex;
             }
         }
     } else {
-        applyAction(agent, action, x, y, z);
+        applyAction(agent, action, x, y, z, 0);
     }
 }
 
+namespace {
+//! Converts an original 16-bit world coordinate to a `TilePoint`
+//! (`WorldPoint(tile)` reconstructs it exactly, including negatives).
+TilePoint cpWorldToTile(int wx, int wy, int wz) {
+    return TilePoint(wx / 256, wy / 256, wz / 128, wx % 256, wy % 256, wz % 128);
+}
+}
+
 void CPManager::applyAction(CPAgent &agent, uint8_t action,
-        int16_t x, int16_t y, int16_t z) {
+        int16_t x, int16_t y, int16_t z, int memberIndex) {
     PedInstance *pPed = agent.pPed;
     if (pPed == nullptr) {
         return;
@@ -638,10 +648,25 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
         // ---- Movement -------------------------------------------------
         case kCPActGotoPoint:
         case kCPActGroupGotoPoint:
-        case kCPActGroupFormation:
-            // Formation offsets (func_25c58/25cd6) are not reproduced.
-            pPed->addActionWalk(TilePoint(x, y, z), false);
+        case kCPActGroupFormation: {
+            // The command packet coordinates are world units. The group variants
+            // place the agents on a 2x2 grid around the packet tile: a 128-unit
+            // spacing for kCPActGroupGotoPoint (func_25c58), a wider 512+128
+            // spacing for kCPActGroupFormation (func_25cd6).
+            int wx = x;
+            int wy = y;
+            if (action == kCPActGroupGotoPoint) {
+                wx = (x & 0xff00) + ((memberIndex >> 1) << 7) + 0x40;
+                wy = (y & 0xff00) + ((memberIndex & 1) << 7) + 0x40;
+            } else if (action == kCPActGroupFormation) {
+                wx = (x & 0xff00) + (((memberIndex >> 1) * 2 - 1) << 9)
+                    + ((memberIndex >> 1) << 7) + 0x40;
+                wy = (y & 0xff00) + (((memberIndex & 1) * 2 - 1) << 9)
+                    + ((memberIndex & 1) << 7) + 0x40;
+            }
+            pPed->addActionWalk(cpWorldToTile(wx, wy, z), false);
             break;
+        }
         case kCPActGotoThing:
         case kCPActGroupGotoThing:
             if (PedInstance *pTarget = resolvePed(x)) {

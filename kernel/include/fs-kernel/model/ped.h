@@ -177,6 +177,17 @@ public:
     int hugTimer() const { return hugTimer_; }
     void setHugTimer(int value) { hugTimer_ = value; }
 
+    //! True while the ped is in the GOTO HUG_RIGHT/HUG_LEFT state
+    //! (`person[0x19]` = 0x0e/0x0f): `gotoPointStep` runs `do_a_hug` instead of
+    //! re-deciding the wall direction every tick.
+    bool isHugging() const { return hugging_; }
+    //! Enter the hug state with the HUG_RIGHT (-0x40) or HUG_LEFT (+0x40) offset.
+    void startHug(int offset) { hugging_ = true; hugOffset_ = offset; }
+    //! Leave the hug state (back to GOTO).
+    void stopHug() { hugging_ = false; }
+    //! The hug direction offset used by `do_a_hug` (-0x40 or +0x40).
+    int hugOffset() const { return hugOffset_; }
+
     /*!
      * @brief Original `get_person_*` scaling (0x30060 / 0x300c0 / 0x30120).
      *
@@ -898,6 +909,10 @@ protected:
     uint8_t hugCounter_;
     //! Original person[0x42]: the hug countdown timer.
     int hugTimer_;
+    //! Port-only: true while `gotoPointStep` is in the HUG state.
+    bool hugging_;
+    //! Port-only: the HUG_RIGHT (-0x40) / HUG_LEFT (+0x40) offset.
+    int hugOffset_;
 
     //! Original person[0x19]: the state id currently running.
     int currentStatePerson_;

@@ -531,9 +531,11 @@ TEST_CASE( "CP process_action bridge", "[kernel][cpai]" ) {
         objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
         objs.objectiveAt(1).type = kCPObjTypeGoto;
         objs.objectiveAt(1).stepType = fs_knl::kCPActGroupGotoPoint;
-        objs.objectiveAt(1).x = 5;
-        objs.objectiveAt(1).y = 5;
-        objs.objectiveAt(1).z = 1;
+        // The command packet coordinates are world units (the original
+        // process_action stores packet[0] directly in person[0x2e]).
+        objs.objectiveAt(1).x = 5 * 256;
+        objs.objectiveAt(1).y = 10 * 256;
+        objs.objectiveAt(1).z = 1 * 128;
         mgr.setObjectives(std::move(objs));
 
         CPAgent a1;
@@ -545,6 +547,18 @@ TEST_CASE( "CP process_action bridge", "[kernel][cpai]" ) {
 
         REQUIRE( pOne->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
         REQUIRE( pTwo->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+        // kCPActGroupGotoPoint (func_25c58) places the team on a 2x2 grid around
+        // the packet tile: member 0 -> +(0x40, 0x40), member 1 -> +(0x40, 0xc0).
+        auto *pWalkOne = static_cast<fs_knl::WalkAction *>(pOne->currentAction());
+        auto *pWalkTwo = static_cast<fs_knl::WalkAction *>(pTwo->currentAction());
+        REQUIRE( pWalkOne->destination().tx == 5 );
+        REQUIRE( pWalkOne->destination().ox == 0x40 );
+        REQUIRE( pWalkOne->destination().ty == 10 );
+        REQUIRE( pWalkOne->destination().oy == 0x40 );
+        REQUIRE( pWalkTwo->destination().tx == 5 );
+        REQUIRE( pWalkTwo->destination().ox == 0x40 );
+        REQUIRE( pWalkTwo->destination().ty == 10 );
+        REQUIRE( pWalkTwo->destination().oy == 0xc0 );
     }
 
     SECTION( "best-weapon selects the highest-ranked loaded weapon") {

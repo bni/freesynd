@@ -253,8 +253,9 @@ void WalkAction::resume(Mission *pMission, PedInstance *pPed) {
 }
 
 void WalkAction::doStart([[maybe_unused]] Mission *pMission,
-        [[maybe_unused]] PedInstance *pPed) {
+        PedInstance *pPed) {
     // The faithful person_goto step needs no precomputed path.
+    pPed->stopHug();
 }
 
 /*!
@@ -315,6 +316,7 @@ GotoPointAction::GotoPointAction(const TilePoint &dest) :
 
 void GotoPointAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     pPed->setSpeedToMax();
+    pPed->stopHug();
 }
 
 bool GotoPointAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,

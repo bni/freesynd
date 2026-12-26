@@ -184,7 +184,10 @@ MemoryTileManager::MemoryTileManager() : fs_eng::TileManager() {
     tiles_[kTileIdTrainPlatformNS] = new fs_eng::Tile(kTileIdTrainPlatformNS, false, fs_eng::Tile::kGround, {0, 0});
     tiles_[kTileIdTrainPlatformEW] = new fs_eng::Tile(kTileIdTrainPlatformEW, false, fs_eng::Tile::kGround, {0, 0});
     // Road tile (kRoadNtoS id, kRoadSideEW type — isRoad() == true)
-    tiles_[106] = new fs_eng::Tile(106, false, fs_eng::Tile::kRoadSideEW,  {0, 0});
+    tiles_[kTileIdRoadSideEW] = new fs_eng::Tile(kTileIdRoadSideEW, false, fs_eng::Tile::kRoadSideEW,  {0, 0});
+    tiles_[kTileIdRoadSideWE] = new fs_eng::Tile(kTileIdRoadSideWE, false, fs_eng::Tile::kRoadSideWE,  {0, 0});
+    tiles_[kTileIdRoadSideSN] = new fs_eng::Tile(kTileIdRoadSideSN, false, fs_eng::Tile::kRoadSideSN,  {0, 0});
+    tiles_[kTileIdRoadSideNS] = new fs_eng::Tile(kTileIdRoadSideNS, false, fs_eng::Tile::kRoadSideNS,  {0, 0});
     // Road curve tile (isRoad() == true)
     tiles_[kTileIdRoadCurve] = new fs_eng::Tile(kTileIdRoadCurve, false, fs_eng::Tile::kRoadCurve, {0, 0});
     // Pedestrian crossing tiles (kRoadPedCross type — isRoad() and isPedCrossing() both true)
@@ -371,6 +374,10 @@ void MissionScenario::advance(uint32_t duration) {
 void MissionScenario::addWall(int tx, int ty, int tz) {
     map_.patchMap(tx, ty, tz, MemoryTileManager::kTileIdWall);
     mission_.buildNavigationGraph();
+}
+
+void MissionScenario::patchTile(int tx, int ty, int tz, uint8_t tileId) {
+    map_.patchMap(tx, ty, tz, tileId);
 }
 
 void MissionScenario::hit(fs_knl::PedInstance *pTarget, fs_knl::PedInstance *pShooter) {

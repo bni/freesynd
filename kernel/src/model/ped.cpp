@@ -74,6 +74,8 @@ PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, 
     hugDir_ = 0;
     hugCounter_ = 0;
     hugTimer_ = 0;
+    hugging_ = false;
+    hugOffset_ = 0;
     currentStatePerson_ = 0;
     nextStatePerson_ = 0;
     speedStat_ = 0x20;
@@ -1549,6 +1551,12 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
                 playDeadBurnAnimation();
             }
             break;
+        case kDmgTypeCollision:
+            // Hit by a vehicle (fn_S_PERSON_HIT_BY_VEHICLE 0x32f60): the ped is
+            // flown back and dies with the normal death animation.
+            dropAllWeapons();
+            playDeadAnimation();
+            break;
         default:
             FSERR(Log::k_FLG_GAME, "PedInstance", "handleDeath", ("Unhandled damage type: %d\n", damage.dtype))
     }
@@ -1765,15 +1773,46 @@ bool PedInstance::gotoPointStep(Mission *pMission, const WorldPoint &destW, int 
     const bool forcePoint1 = walkProbeUsesPoint1();
     if (movement::getDist(dx, dy) <= step) {
         // goto_point moved the cursor exactly by (dx, dy) and returned -1.
+        stopHug();
         int z = pos.z;
         movement::personColide(pMission, this, pos.x + dx, pos.y + dy, z);
         return true;
     }
+
+    // While blocked, the original enters the HUG_RIGHT/HUG_LEFT state
+    // (`person[0x19]` 0x0e/0x0f) and `do_a_hug` (0x30cc0) drives the slide for
+    // several ticks before GOTO resumes. Re-deciding the wall direction every
+    // tick instead makes the ped wiggle at the wall.
+    if (isHugging()) {
+        if (!movement::doAHug(pMission, this, step, hugOffset_, destW)) {
+            stopHug();
+            return false;
+        }
+        WorldPoint cursor = pos;
+        movement::gotoAngle(cursor, step, static_cast<uint8_t>(direction()));
+        int z = cursor.z;
+        movement::personColide(pMission, this, cursor.x, cursor.y, z);
+        return false;
+    }
+
     int heading = movement::getAngle(dx, dy);
+    // The original `person_goto` (0x2fc10) stores the target heading on the
+    // person before the collision test, so `decide_on_hug_direction` quantizes
+    // it (not the previous heading).
+    setDirection(heading);
     if (!movement::canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), forcePoint1)) {
         auto newHeading = static_cast<uint8_t>(heading);
-        movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
+        int side = movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
+        setDirection(newHeading);
+        if (side != 0) {
+            // A wall was found: enter the HUG state and stay put this tick, as
+            // the original does after `decide_on_hug_direction`.
+            startHug(side == 0x0e ? -0x40 : 0x40);
+            return false;
+        }
+        // Fully blocked: the original moves directly along the jittered
+        // heading, staying in GOTO.
         heading = newHeading;
     }
     WorldPoint cursor = pos;

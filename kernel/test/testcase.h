@@ -73,6 +73,14 @@ public:
     static constexpr uint8_t kTileIdTrainPlatformEW = 0x81;
     //! Id of a road-curve tile
     static constexpr uint8_t kTileIdRoadCurve = 110;
+    //! Id of a road-side tile, East-West (the type vehicles need when heading west)
+    static constexpr uint8_t kTileIdRoadSideEW = 106;
+    //! Id of a road-side tile, West-East (the type vehicles need when heading east)
+    static constexpr uint8_t kTileIdRoadSideWE = 107;
+    //! Id of a road-side tile, South-North (the type vehicles need when heading south)
+    static constexpr uint8_t kTileIdRoadSideSN = 108;
+    //! Id of a road-side tile, North-South (the type vehicles need when heading north)
+    static constexpr uint8_t kTileIdRoadSideNS = 109;
 
     MemoryTileManager();
 };
@@ -208,6 +216,12 @@ public:
      * navigation graph so that it blocks line of sight.
      */
     void addWall(int tx, int ty, int tz);
+
+    /*!
+     * @brief Replaces the tile at the given position with the given tile id
+     * (used by movement tests to lay road-side tiles).
+     */
+    void patchTile(int tx, int ty, int tz, uint8_t tileId);
 
     /*!
      * @brief Hits the target with a shot from the shooter, as a shot that reaches its target.

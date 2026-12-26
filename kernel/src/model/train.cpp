@@ -26,7 +26,9 @@
 #include "fs-kernel/model/train.h"
 
 #include "fs-kernel/model/mission.h"
+#include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/squad.h"
+#include "fs-kernel/mgr/missionmanager.h"
 
 namespace fs_knl {
 
@@ -86,74 +88,96 @@ TrainHead::~TrainHead() {
 
 }
 
-//! Set the destination to reach at given speed
-bool TrainHead::initMovementToDestination([[maybe_unused]] Mission *m, [[maybe_unused]] const TilePoint &destinationPt) {
+//! Set the destination to reach. The faithful train movement (see `doMove`)
+//! only needs the destination point and starts from a zero per-tick step.
+bool TrainHead::initMovementToDestination([[maybe_unused]] Mission *m,
+        const TilePoint &destinationPt) {
     clearDestination();
 
-    dest_path_.push_front(destinationPt);
-    setSpeedToMax();
+    dest_path_.push_back(destinationPt);
+    stop();
 
     return true;
 }
 
 /*!
- * Moves a vehicle on the map.
- * \param elapsed Elapsed time sine last frame.
+ * Moves the train toward its destination, porting the train branch of
+ * `person_goto_in_vehicle` (0x37110, taken when the vehicle type is 5/6).
+ *
+ * The train moves on the axis with the larger tile distance; the other axis is
+ * eased toward the tile centre 0x80 (`center_block`, 0x36900). The per-tick
+ * step (`person[0x54]`) is then adjusted from the remaining tile distance:
+ *   0        -> stop
+ *   1..2     -> decelerate by 0xc, at least 0xc
+ *   3        -> half the maximum step
+ *   > 3      -> accelerate by 4 up to the maximum step
+ * and the head advances one step along its heading (`goto_angle`).
+ * \param elapsed Unused: the original moves a fixed step per simulation tick.
  */
-bool TrainHead::doMove(uint32_t elapsed)
+bool TrainHead::doMove([[maybe_unused]] uint32_t elapsed)
 {
-    bool updated = false;
-    uint32_t remainingTime = elapsed;
-
-    while (!dest_path_.empty() && remainingTime != 0) {
-
-        // Get distance between vehicle and next NodePath
-        WorldPoint destination(dest_path_.front());
-
-        double distanceToNextNode = distanceToPosition(destination);
-        // This is the time for all the remaining distance to the next node in the path
-        double availableTimeToNextNode = distanceToNextNode / (double)speed() * 1000.0;
-        // We cannot spend more time than the time remaining
-        if (availableTimeToNextNode > remainingTime)
-            availableTimeToNextNode = remainingTime;
-
-        // computes distance travelled by vehicle in the available time
-        WorldPoint currentPos(pos_);
-        int  distanceX = 0, distanceY = 0;
-        if (isMovementOnXAxis()) {
-            int diffx = destination.x - currentPos.x;
-            distanceX = (int)(diffx * (speed() * availableTimeToNextNode) / distanceToNextNode / 1000);
-        } else {
-            int diffy = destination.y - currentPos.y;
-            distanceY = (int)(diffy * (speed() * availableTimeToNextNode) / distanceToNextNode / 1000);
-        }
-
-        // Updates the remaining time
-        remainingTime -= static_cast<uint32_t>(availableTimeToNextNode);
-
-        // Moves vehicle
-        changeTrainAndPassengersPosition(distanceX, distanceY);
-
-        stopIfDestinationReached(destination);
-
-        updated = true;
-    }
-
-    return updated;
-}
-
-void TrainHead::stopIfDestinationReached(const WorldPoint &destinationPt) {
-    bool doStop = false;
-    WorldPoint currentPos(pos_);
-
-    doStop = isMovementOnXAxis() ?
-                abs(destinationPt.x - currentPos.x) < 4:
-                abs(destinationPt.y - currentPos.y) < 4;
-
-    if(doStop) {
-        dest_path_.pop_front();
+    if (dest_path_.empty()) {
         stop();
+        return false;
     }
+
+    const WorldPoint dest(dest_path_.front());
+    const WorldPoint startPos(pos_);
+    WorldPoint cursor = startPos;
+
+    const int xdist = std::abs((dest.x >> 8) - (cursor.x >> 8));
+    const int ydist = std::abs((dest.y >> 8) - (cursor.y >> 8));
+
+    int dist;
+    if (xdist > ydist) {
+        // East/west: face the destination on x, centre y on 0x80.
+        setDirection(movement::getAngle(dest.x - cursor.x, 0));
+        cursor.y = movement::centerBlock(cursor.y, 0x80);
+        dist = xdist;
+    } else {
+        // North/south: face the destination on y, centre x on 0x80.
+        setDirection(movement::getAngle(0, dest.y - cursor.y));
+        cursor.x = movement::centerBlock(cursor.x, 0x80);
+        dist = ydist;
+    }
+
+    int step = speed();
+    const int maxStep = maxSpeed();
+    if (dist < 1) {
+        step = 0;
+    } else if (dist <= 2) {
+        step = std::max(step - 0xc, 0xc);
+    } else if (dist == 3) {
+        step = maxStep / 2;
+    } else {
+        step = std::min(step + 4, maxStep);
+    }
+
+    // Arrival: the original calls new_state_person(); the port ends the
+    // movement (DriveTrainAction observes the cleared destination).
+    if ((cursor.x >> 8) == (dest.x >> 8)
+            && (cursor.y >> 8) == (dest.y >> 8)) {
+        clearDestination();
+        stop();
+        return true;
+    }
+
+    if (step > 0) {
+        movement::gotoAngle(cursor, step, static_cast<uint8_t>(dir_));
+    }
+    changeTrainAndPassengersPosition(cursor.x - startPos.x,
+                                     cursor.y - startPos.y);
+    setSpeed(step);
+
+    // A train that overlaps a ped runs it over (each car, original move_objects).
+    Mission *pMission = MissionManager::singletonPtr() != nullptr
+        ? MissionManager::singleton().mission() : nullptr;
+    if (pMission != nullptr) {
+        for (TrainBody *pBody = this; pBody != nullptr; pBody = pBody->getNext()) {
+            movement::runOverPeds(pMission, pBody);
+        }
+    }
+    return true;
 }
 
 void TrainHead::appendTrainBody(TrainBody *pTrainBodyToAdd) {

@@ -270,6 +270,8 @@ public:
 
     //! Set the destination as the location of the given object
     void setDestination(ShootableMapObject *smo);
+    //! The destination tile point.
+    const TilePoint &destination() const { return destLocT_; }
     //! Suspend action
     bool suspend(PedInstance *pPed) override;
     //! Resume action

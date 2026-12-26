@@ -137,8 +137,11 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
+* version.h.in and related. Why does this exist?
+* Why do .lng files exists, this data can be read from inside game files? Same for cursors. research.dat, weapons.dat
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
+* The original unlocks neighbours on the world map, which this port does not yet model.
 
 ## Wild ideas
 * American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.

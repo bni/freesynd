@@ -430,8 +430,11 @@ private:
     //! Original `process_action`: applies a command packet to the agent's ped
     //! (or, for the group variants, to every agent of the same team).
     void processAction(CPAgent &agent, uint8_t action, int16_t x, int16_t y, int16_t z);
-    //! Applies one command packet to a single agent.
-    void applyAction(CPAgent &agent, uint8_t action, int16_t x, int16_t y, int16_t z);
+    //! Applies one command packet to a single agent. `memberIndex` is the
+    //! agent's ordinal within its team, used by the group goto/formation
+    //! variants to place the agents (func_25c58 / func_25cd6).
+    void applyAction(CPAgent &agent, uint8_t action, int16_t x, int16_t y, int16_t z,
+        int memberIndex = 0);
     //! Original `CPFollowAndAttackTarget` / `CPShootPerson`.
     void followAndAttack(CPAgent &agent, PedInstance *pTarget, bool persuade);
     //! Original `CPDestroyVehicle`.

@@ -33,6 +33,7 @@
 #include "fs-utils/log/log.h"
 #include "fs-engine/gfx/animationmanager.h"
 #include "fs-kernel/model/mission.h"
+#include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/shot.h"
 #include "fs-kernel/mgr/missionmanager.h"
 
@@ -47,8 +48,6 @@ const uint8_t Vehicle::kVehicleTypeFireFighter = 0x11;
 const uint8_t Vehicle::kVehicleTypeSmallArmored = 0x1C;
 const uint8_t Vehicle::kVehicleTypePolice = 0x24;
 const uint8_t Vehicle::kVehicleTypeMedics = 0x28;
-
-const float GenericCar::kInfiniteDistance = 100000.0f;
 
 void Vehicle::draw(const Point2D &screenPos)
 {
@@ -146,59 +145,20 @@ void Vehicle::handleAnimationEnded() {
 GenericCar::GenericCar(uint16_t anId, uint8_t aType, Map *pMap, int maxSpeed):
     Vehicle(anId, aType, pMap, maxSpeed) {
     pDriver_ = nullptr;
+    lastTileX_ = -1;
+    lastTileY_ = -1;
     unblockPath();
 }
 
 /*!
- * Computes a path on the road network from the car's current position to \p destinationPt
- * and stores it in dest_path_.
- *
- * \par Algorithm
- * Implements an \b A* search on the road tile graph. At each iteration the open node with
- * the smallest f-score (f = g + h) is expanded, where g is the cumulative tile cost from
- * the start and h is the Manhattan distance to the destination. The heuristic is admissible
- * (never overestimates), so the algorithm always finds the shortest path when one exists.
- * A min-heap is used for O(log n) node selection; stale heap entries are discarded via lazy
- * deletion when a node is popped after already being closed.
- *
- * \par Road constraints
- * Expansion is limited to tiles that are connected by compatible road exits as determined 
- * by Map::getPossibleConnexionsForRoadTile(). 
- *
- * \par Off-road recovery
- * If the car's current tile is not drivable (e.g. parked on non road), findPathToNearestWalkableTile()
- * is called first to build a short recovery path; this recovery path is prepended to the main path.
- *
- * \par Watchdog
- * If the search exceeds kPathfindingWatchdog iterations without reaching the goal, method returns false
- * to indicate that no path to destination was found. With A* this should only trigger on
- * pathologically disconnected road networks.
- *
- * \param pMission Current mission (unused in the body — kept for interface compatibility).
- * \param destinationPt Target tile point (tx, ty, tz, ox, oy).
- * \return true if a non-empty path was computed; false if the destination is unreachable.
+ * Sets the destination the car drives to. The faithful car movement
+ * (`person_goto_in_vehicle` 0x37110) only needs the destination point: the
+ * route is followed locally by `drive_down_road` (0x36a50), there is no
+ * precomputed path. `person[0x54]` (the per-tick step) starts at 0 and is
+ * accelerated by `drive_down_road`.
  */
-bool GenericCar::initMovementToDestination([[maybe_unused]] Mission *pMission, const TilePoint &destinationPt) {
-    // A* search on the road network.
-    // At each step, expand the open node with the smallest f-score = g + h,
-    // where g is the cumulative tile cost and h is the Manhattan distance to the destination.
-
-    // Min-heap ordered by f-score (smallest first).
-    using OpenEntry = std::pair<int, TilePoint>;
-    std::priority_queue<OpenEntry, std::vector<OpenEntry>, std::greater<OpenEntry>> openQueue;
-    // Cumulative cost from the start node to each visited node
-    std::map<TilePoint, int> gScore;
-
-    std::set < TilePoint > closed;
-    std::map < TilePoint, TilePoint > parent; // child → parent, for path reconstruction
-
-    TilePoint destPt(destinationPt);
-
-    pMap_->clip(&destPt);
-    // Road tiles sit one level below the vehicle's visual Z coordinate.
-    // All pathfinding is done at (pos_.tz - 1); the real tz is restored at the end.
-    destPt.tz = pos_.tz - 1;
-
+bool GenericCar::initMovementToDestination([[maybe_unused]] Mission *pMission,
+        const TilePoint &destinationPt) {
     clearDestination();
 
     if (!isDrawable() || isDead()) {
@@ -206,475 +166,112 @@ bool GenericCar::initMovementToDestination([[maybe_unused]] Mission *pMission, c
         return false;
     }
 
-    if (!pMap_->isTileWalkableByCar(destPt.tx, destPt.ty, destPt.tz)) {
-        LOG(Log::k_FLG_GAME, "GenericCar", "initMovementToDestination", ("Destination point is not walkable by car %d : %d, %d, %d", id(), destPt.tx, destPt.ty, destPt.tz))
+    dest_path_.push_back(destinationPt);
+    lastTileX_ = -1;
+    lastTileY_ = -1;
+    stop();
+    return true;
+}
+
+/*!
+ * Drives the car toward its destination, porting the car branch of
+ * `person_goto_in_vehicle` (0x37110).
+ *
+ * The car's `speed_` is the original `person[0x54]` per-tick step:
+ *   1. `drive_down_road` (0x36a50) runs a 6-tile look-ahead that stops for
+ *      cars/persons and adjusts the step (accelerate / decelerate);
+ *   2. the axis perpendicular to the heading is eased toward the lane centre
+ *      (`center_block` 0x36900);
+ *   3. on entering a new tile the direction is re-selected with
+ *      `vehicle_which_way` (0x36ec0);
+ *   4. on the destination tile over a non-empty column the car arrives;
+ *   5. otherwise the car advances one step along its heading (`goto_angle`).
+ * \param elapsed Unused: the original moves a fixed step per simulation tick.
+ */
+bool GenericCar::doMove([[maybe_unused]] uint32_t elapsed) {
+    if (dest_path_.empty()) {
+        stop();
         return false;
     }
 
-    // Effective start tile (may be updated if the car is currently off-road)
-    TilePoint startNode(pos_.tx , pos_.ty, destPt.tz, pos_.ox, pos_.oy);
-
-    // If vehicle is on a non drivable place, first set a path to a drivable tile
-    // Recovery path prepended when the car starts on a non-drivable tile
-    std::vector < TilePoint > recoveryPath;
-    recoveryPath.reserve(kMaxWalkableSearchRadius);
-    if (!pMap_->isTileWalkableByCar(pos_.tx, pos_.ty, destPt.tz)) {
-        if(!findPathToNearestWalkableTile(startNode, recoveryPath)) {
-            return false;
-        }
-    }
-
-    // Seed the open set with the start tile.
-    gScore[startNode] = 0;
-    int hStart = abs(destPt.tx - startNode.tx) + abs(destPt.ty - startNode.ty);
-    openQueue.push({hStart, startNode});
-
-    int watchDog = kPathfindingWatchdog;
-
-    while (!openQueue.empty()) {
-        watchDog--;
-
-        // --- Pop the node with the lowest f-score = g + h ---
-        auto [fCurrent, p] = openQueue.top();
-        openQueue.pop();
-
-        // Lazy deletion: skip nodes already expanded (stale heap entries)
-        if (closed.count(p)) continue;
-
-        closed.insert(p);
-
-        // --- Goal test (or watchdog expiry → use best node reached so far) ---
-        if (p.isSameTile(destPt) || watchDog < 0) {
-            if (watchDog < 0) {
-                LOG(Log::k_FLG_GAME, "GenericCar", "initMovementToDestination", ("Hit wathdog before finding path\n"))
-                break;
-            } else {
-                dest_path_.push_front(TilePoint(destPt));
-            }
-
-            // Reconstruct path by following parent links back to the start tile
-            while (parent.find(p) != parent.end()) {
-                p = parent[p];
-                if (p.tx == pos_.tx && p.ty == pos_.ty && p.tz == destPt.tz)
-                    break;
-                dest_path_.push_front(p);
-            }
-            break;
-        }
-
-        // Get candidate amoung neigbours
-        std::list<TilePoint> candidateNeighbors;
-        expandCandidateNeighbours(p, candidateNeighbors);
-
-        int gCurrent = gScore.count(p) ? gScore[p] : 0;
-
-        if (candidateNeighbors.empty()) {
-            LOG(Log::k_FLG_GAME, "GenericCar", "initMovementToDestination", ("No neigbours for car %d at point %d, %d, %d\n", id(), p.tx, p.ty, p.tz))
-        }
-
-        for (auto& neighbor : candidateNeighbors) {
-            if (closed.count(neighbor)) {
-                continue;
-            }
-
-            int gNew = gCurrent + 1;
-
-            // Only enqueue if we found a strictly better path to this neighbour
-            if (!gScore.count(neighbor) || gNew < gScore[neighbor]) {
-                gScore[neighbor] = gNew;
-                parent[neighbor] = p;
-
-                int h = abs(destPt.tx - neighbor.tx) + abs(destPt.ty - neighbor.ty);
-                openQueue.push({gNew + h, neighbor});
-            }
-        }
-    }
-
-    if(!dest_path_.empty()) {
-        setSpeedToMax();
-        addIntraTileOffsetsToPath();
-
-        // Prepend recovery path (computed if the car started off a drivable tile)
-        if (!recoveryPath.empty()) {
-            for (auto it = recoveryPath.rbegin();
-                it != recoveryPath.rend(); ++it)
-            {
-                it->tz = pos_.tz;
-                dest_path_.push_front(*it);
-            }
-        }
-    }
-    
-    return !dest_path_.empty();
-}
-
-/*!
- * Find only road-adjacent tiles that respect driving direction
- * @param p is the current tile for which we look candidates
- * @param candidateNeighbors a map of candidates
- */
-void GenericCar::expandCandidateNeighbours(const TilePoint &p, std::list<TilePoint> & candidateNeighbors) {
-    uint8_t possibleConnexions = pMap_->getPossibleConnexionsForRoadTile(p);
-    
-    if (fs_utl::isBitsOnWithMask(possibleConnexions, Map::kConnexionMaskExitNorth)) {
-        candidateNeighbors.push_back(TilePoint(p.tx, p.ty - 1, p.tz));
-    }
-
-    if (fs_utl::isBitsOnWithMask(possibleConnexions, Map::kConnexionMaskExitSouth)) {
-        candidateNeighbors.push_back(TilePoint(p.tx, p.ty + 1, p.tz));
-    }
-
-    if (fs_utl::isBitsOnWithMask(possibleConnexions, Map::kConnexionMaskExitEast)) {
-        candidateNeighbors.push_back(TilePoint(p.tx + 1, p.ty, p.tz));
-    }
-
-    if (fs_utl::isBitsOnWithMask(possibleConnexions, Map::kConnexionMaskExitWest)) {
-        candidateNeighbors.push_back(TilePoint(p.tx - 1, p.ty, p.tz));
-    }
-}
-
-/*!
- * Adjust intra-tile offsets (ox, oy) so the car stays centered in the correct lane.
- * Use of kLaneOffsetLow/High to position the car on the appropriate side of the 
- * road based on driving direction.
- */
-void GenericCar::addIntraTileOffsetsToPath() {
-    TilePoint previous = pos_;
-
-    for(auto it = dest_path_.begin();
-        it != dest_path_.end(); ++it) {
-        if (it->tx == previous.tx + 1) { // moving from west to east
-            it->ox = kLaneOffsetMiddle;
-            it->oy = kLaneOffsetLow;
-        } else if (it->tx == previous.tx - 1) { // moving from east to west
-            it->ox = kLaneOffsetMiddle;
-            it->oy = kLaneOffsetHigh;
-        } else if (it->ty == previous.ty + 1) { // moving from north to south
-            it->ox = kLaneOffsetHigh;
-            it->oy = kLaneOffsetMiddle;
-        } else if (it->ty == previous.ty - 1) { // moving from south to north
-            it->ox = kLaneOffsetLow;
-            it->oy = kLaneOffsetMiddle;
-        }
-
-        auto next = std::next(it, 1);
-        if (next != dest_path_.end()) {
-            if (it->tx == next->tx + 1) { // moving from east to west
-                it->oy = kLaneOffsetHigh;
-            } else if (it->tx == next->tx - 1) { // moving from west to east
-                it->oy = kLaneOffsetLow;
-            } else if (it->ty == next->ty + 1) { // moving from south to north
-                it->ox = kLaneOffsetLow;
-            } else if (it->ty == next->ty - 1) { // moving from north to south
-                it->ox = kLaneOffsetHigh;
-            }
-        }
-
-        // Restore real vehicle Z coordinate (road tiles are at pos_.tz - 1)
-        it->tz = pos_.tz;
-        previous = *it;
-    }
-}
-
-/*!
- * Finds the nearest drivable road tile to the car's current position and builds a
- * straight-line recovery path to reach it.
- *
- * Called when the car is on a non-drivable tile. Scans up to kMaxWalkableSearchRadius tiles
- * in each of the four cardinal directions (+X, -X, -Y, +Y) and keeps the candidate with the
- * smallest squared distance (to avoid sqrt). The winning path is stored in \p recoveryPath
- * and the tile coordinates of its end point are written into \p startTx / \p startTy so that
- * the main pathfinder can continue from there.
- *
- * \param startPt     The car's current position (off-road).
- * \param startTx     [out] X tile coordinate of the nearest walkable tile found.
- * \param startTy     [out] Y tile coordinate of the nearest walkable tile found.
- * \param recoveryPath [out] Sequence of tile points leading to the nearest walkable tile.
- * \return true if a walkable tile was found within the search radius; false otherwise.
- */
-bool GenericCar::findPathToNearestWalkableTile(TilePoint &startPt, std::vector < TilePoint > &recoveryPath) {
-    // Scan up to kMaxWalkableSearchRadius tiles in each of the 4 cardinal directions
-    // to find the closest drivable tile. Uses squared distance to avoid sqrt.
-    int bestDist = (int)kInfiniteDistance, curDist;
-    std::vector < TilePoint > candidatePath;
-    candidatePath.reserve(kMaxWalkableSearchRadius);
-    // we got somewhere we shouldn't, we need to find somewhere that is walkable
-    TilePoint probePoint = startPt;
-    // Store the final starting point
-    int startTx = startPt.tx;
-    int startTy = startPt.ty;
-    for (int i = 1; i < kMaxWalkableSearchRadius; i++) {
-        if (pos_.tx + i >= pMap_->maxTx())
-            break;
-        probePoint.tx = pos_.tx + i;
-        candidatePath.push_back(probePoint);
-        if (pMap_->isTileWalkableByCar(pos_.tx + i, pos_.ty, startPt.tz)) {
-            curDist = i * i;
-            if(curDist < bestDist) {
-                bestDist = curDist;
-                recoveryPath.assign(candidatePath.begin(), candidatePath.end());
-                startTx = pos_.tx + i;
-                startTy = pos_.ty;
-                break;
-            }
-        }
-    }
-
-    candidatePath.clear();
-    probePoint = startPt;
-    for (int i = -1; i > -kMaxWalkableSearchRadius; --i) {
-        if (pos_.tx + i < 0)
-            break;
-        probePoint.tx = pos_.tx + i;
-        candidatePath.push_back(probePoint);
-        if (pMap_->isTileWalkableByCar(pos_.tx + i, pos_.ty, startPt.tz)) {
-            curDist = i * i;
-            if(curDist < bestDist) {
-                bestDist = curDist;
-                recoveryPath.assign(candidatePath.begin(), candidatePath.end());
-                startTx = pos_.tx + i;
-                startTy = pos_.ty;
-                break;
-            }
-        }
-    }
-
-    candidatePath.clear();
-    probePoint = startPt;
-    for (int i = -1; i > -kMaxWalkableSearchRadius; --i) {
-        if (pos_.ty + i < 0)
-            break;
-        probePoint.ty = pos_.ty + i;
-        candidatePath.push_back(probePoint);
-        if (pMap_->isTileWalkableByCar(pos_.tx, pos_.ty + i, startPt.tz)) {
-            curDist = i * i;
-            if(curDist < bestDist) {
-                bestDist = curDist;
-                recoveryPath.assign(candidatePath.begin(), candidatePath.end());
-                startTx = pos_.tx;
-                startTy = pos_.ty + i;
-                break;
-            }
-        }
-    }
-
-    candidatePath.clear();
-    probePoint = startPt;
-    for (int i = 1; i < kMaxWalkableSearchRadius; i++) {
-        if (pos_.ty + i >= pMap_->maxTy())
-            break;
-        probePoint.ty = pos_.ty + i;
-        candidatePath.push_back(probePoint);
-        if (pMap_->isTileWalkableByCar(pos_.tx, pos_.ty + i, startPt.tz)) {
-            curDist = i * i;
-            if(curDist < bestDist) {
-                bestDist = curDist;
-                recoveryPath.assign(candidatePath.begin(), candidatePath.end());
-                startTx = pos_.tx;
-                startTy = pos_.ty + i;
-                break;
-            }
-        }
-    }
-
-    startPt.tx = startTx;
-    startPt.ty = startTy;
-    return bestDist != (int)kInfiniteDistance;
-}
-
-/*!
- * @return true if this vehicle is currently blocked by something
- */
-bool GenericCar::isBlocked() {
-    if (hold_on_.pathBlocker != nullptr) { // blocked by something
+    // A door/static blocks the car (the port's `hold_on_`): wait until it calls
+    // `unblockPath()` (a large door does when a vehicle is on its tile).
+    if (hold_on_.pathBlocker != nullptr) {
         if (hold_on_.terminatePath) {
-            // Must stop : clear destination and stop
             clearDestination();
-            return true;
         }
-        if (hold_on_.pathBlocker->is(kNatureVehicle)) {
-            // For vehicle blockers: check if the blocking car has left the tile
-            if (hold_on_.pathBlocker->tileX() == hold_on_.tilex
-                && hold_on_.pathBlocker->tileY() == hold_on_.tiley) {
-                return true;  // still occupying the tile — wait
-            }
-            unblockPath();  // blocker has moved away — resume
-        } else if (hold_on_.pathBlocker->is(kNaturePed)) {
-            // For ped blockers on a crossroad: resume when the ped has left or died
-            auto pBlockingPed = static_cast<PedInstance *>(hold_on_.pathBlocker);
-            if (!pBlockingPed->isAlive()
-                    || pBlockingPed->tileX() != hold_on_.tilex
-                    || pBlockingPed->tileY() != hold_on_.tiley) {
-                unblockPath();  // ped has cleared the tile — resume
-            } else {
-                return true;  // ped still on the crossroad — wait
-            }
-        } else {
-            return true;  // non-vehicle blocker (door, obstacle…) — unchanged behaviour
-        }
-    }
-
-    return false;
-}
-
-/*!
- * Check if the next tile is already occupied by another vehicle,
- * or if it is a crossroad tile with living pedestrians (for civilian/police drivers)
- * @param checkForCrossings True to check if peds crossing the road
- * @return true if there is a blocker ahead
- */
-bool GenericCar::checkForBlockers(bool checkForCrossings) {
-    Mission *pMission = g_missionCtrl.mission();
-    assert(pMission != nullptr);
-
-    // Determine the effective waypoint to check for blockers.
-    // If the vehicle's leading edge has already passed nextPt
-    // (dist(center, nextPt) < vehicle half-size), advance to dest_path_[1]
-    // so that the vehicle stops before its body overlaps the blocker's tile.
-    auto it = dest_path_.begin();
-    if (dest_path_.size() > 1) {
-        const TilePoint &nextPt = *it;
-        int diffx = nextPt.tx * 256 + nextPt.ox - (pos_.tx * 256 + pos_.ox);
-        int diffy = nextPt.ty * 256 + nextPt.oy - (pos_.ty * 256 + pos_.oy);
-        int halfSize = std::max(sizeX(), sizeY());
-        if (diffx * diffx + diffy * diffy < halfSize * halfSize) {
-            ++it;  // vehicle front is past nextPt → check the following waypoint
-        }
-    }
-
-    const TilePoint &checkPt = *it;
-    const std::vector<MapObject*> &occupants =
-        pMission->getObjectsAtTile(checkPt);
-    for (MapObject *obj : occupants) {
-        if (obj != this && obj->is(kNatureVehicle)) {
-            auto pBlocker = static_cast<Vehicle *>(obj);
-            if (pBlocker->isBlockedBy(this)) { 
-                // trying to prevent interblocking of two cars
-                // by no blocking the second one
-                continue; }
-            // Dead vehicles won't move: terminate the path so the car recomputes a route
-            bool terminate = pBlocker->isDead();
-            blockPathWith(obj, terminate,
-                          checkPt.tx, checkPt.ty, checkPt.tz);
-            return true;
-        }
-    }
-    if (checkForCrossings) {
-        // Road is one level below the car
-        fs_eng::Tile *pTile = pMap_->getTileAt(checkPt.tx, checkPt.ty, checkPt.tz - 1);
-        if (pTile->isPedCrossing()) {
-            for (MapObject *obj : occupants) {
-                if (obj->is(kNaturePed)) {
-                    auto pPed = static_cast<PedInstance *>(obj);
-                    if (pPed->isAlive()) {
-                        blockPathWith(pPed, false,
-                                      checkPt.tx, checkPt.ty, checkPt.tz);
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
-    return false;
-}
-
-/*!
- * Moves a vehicle on the map.
- * \param elapsed Elapsed time sine last frame.
- */
-bool GenericCar::doMove(uint32_t elapsed) {
-    bool updated = false;
-    int used_time = static_cast<int>(elapsed);
-
-    // Civilian and police drivers yield to pedestrians on crossroad tiles
-    PedInstance *pDriver = getDriver();
-    bool driverYieldsToCrossing = pDriver != nullptr
-        && (pDriver->type() == PedInstance::kPedTypeCivilian
-            || pDriver->type() == PedInstance::kPedTypePolice);
-
-    while (!dest_path_.empty() && used_time != 0) {
-        if (isBlocked()) {
-            return false;
-        }
-
-        // Check if there are any obstacle to stop the vehicle
-        if (checkForBlockers(driverYieldsToCrossing)) {
-            return false;
-        }
-
-        const TilePoint &nextPt = dest_path_.front();
-        int adx = nextPt.tx * 256 + nextPt.ox;
-        int ady = nextPt.ty * 256 + nextPt.oy;
-        int diffx = adx - (pos_.tx * 256 + pos_.ox);
-        int diffy = ady - (pos_.ty * 256 + pos_.oy);
-
-        if (abs(diffx) >= 16 || abs(diffy) >= 16) {
-            // Not yet at waypoint: advance toward it
-            setDirection(diffx, diffy, &dir_);
-            int dx = 0, dy = 0;
-            double d = sqrt((double)(diffx * diffx + diffy * diffy));
-            // This is the time for all the remaining distance to the node
-            double avail_time_use = d / (double)speed() * 1000.0;
-            // correcting time available regarding the time we have
-            if (avail_time_use > used_time)
-                avail_time_use = used_time;
-
-            // computes distance travelled by vehicle in the available time
-            if (abs(diffx) > 0)
-                dx = (int)(diffx * (speed() * avail_time_use) / d / 1000);
-            if (abs(diffy) > 0)
-                dy = (int)(diffy * (speed() * avail_time_use) / d / 1000);
-
-            // Updates the available time
-            if (dx || dy) {
-                int prv_time = used_time;
-                if (dx) {
-                    used_time -= (int)((double) dx * 1000.0 * d
-                        / (double)(diffx * speed()));
-                } else if (dy) {
-                    used_time -= (int)((double) dy * 1000.0 * d
-                        / (double)(diffy * speed()));
-                } else {
-                    used_time = 0;
-                }
-                if (used_time < 0 || prv_time == used_time)
-                    used_time = 0;
-            } else {
-                used_time = 0;
-            }
-
-            addOffsetToPosition(dx, dy);
-
-            // Recompute diff after movement (addOffsetToPosition may have changed tx/ty)
-            diffx = adx - (pos_.tx * 256 + pos_.ox);
-            diffy = ady - (pos_.ty * 256 + pos_.oy);
-        }
-
-        // Unified arrival check: snap to waypoint and advance path
-        if (abs(diffx) < 16 && abs(diffy) < 16) {
-            pos_.tx = nextPt.tx; pos_.ty = nextPt.ty;
-            pos_.ox = nextPt.ox; pos_.oy = nextPt.oy;
-            dest_path_.pop_front();
-            if (dest_path_.empty()) stop();
-        }
-
-        updated = true;
-    }
-
-    if (dest_path_.empty() && isMoving()) {
-        FSERR(Log::k_FLG_GAME, "GenericCar", "doMove", ("Car has no destination but has speed : %i", speed()));
         stop();
+        return false;
     }
 
-    // Update passengers position to be in sync with car position
+    Mission *pMission = MissionManager::singletonPtr() != nullptr
+        ? MissionManager::singleton().mission() : nullptr;
+    const TilePoint &destPt = dest_path_.front();
+    const WorldPoint dest(destPt);
+
+    int step = speed();
+    const int maxStep = maxSpeed();
+
+    uint8_t dir = static_cast<uint8_t>(dir_);
+    const bool invulnerable = pDriver_ != nullptr
+        && pDriver_->type() == PedInstance::kPedTypeAgent;
+
+    // 1. Look-ahead road simulation (collision + turn detection, step adjust).
+    WorldPoint lookahead(pos_);
+    movement::driveDownRoad(pMission, this, dir, invulnerable, 6,
+        dest.x, dest.y, step, maxStep, lookahead);
+
+    // 2. Ease the car toward the lane centre on the axis across its heading.
+    WorldPoint cursor(pos_);
+    switch (dir) {
+        case 0x00: cursor.x = movement::centerBlock(cursor.x, 0xc0); break;
+        case 0x80: cursor.x = movement::centerBlock(cursor.x, 0x40); break;
+        case 0x40: cursor.y = movement::centerBlock(cursor.y, 0x40); break;
+        case 0xc0: cursor.y = movement::centerBlock(cursor.y, 0xc0); break;
+        default: break;
+    }
+
+    // 3. Re-select the direction when the car enters a new tile.
+    if ((cursor.x >> 8) != (lastTileX_ >> 8)
+            || (cursor.y >> 8) != (lastTileY_ >> 8)) {
+        dir = movement::vehicleWhichWay(pMission, cursor.x, cursor.y, cursor.z,
+            dest.x, dest.y, dir);
+        lastTileX_ = cursor.x;
+        lastTileY_ = cursor.y;
+    }
+
+    // 4. Arrival on the destination tile, over a non-empty column.
+    if ((cursor.x >> 8) == (dest.x >> 8)
+            && (cursor.y >> 8) == (dest.y >> 8)
+            && movement::tileTypeAt(pMission, cursor.x, cursor.y,
+                   cursor.z - 1) != 0) {
+        movement::wrapMapWhoPosition(cursor.x, cursor.y);
+        setPosition(cursor);
+        dir_ = dir;
+        clearDestination();
+        stop();
+        return true;
+    }
+
+    // 5. Advance one step along the heading and commit the position.
+    if (step > 0) {
+        movement::gotoAngle(cursor, step, dir);
+    }
+    movement::wrapMapWhoPosition(cursor.x, cursor.y);
+    setPosition(cursor);
+    dir_ = dir;
+    setSpeed(step);
+
+    // A vehicle that overlaps a ped runs it over (the original move_objects
+    // vehicle/person collision).
+    movement::runOverPeds(pMission, this);
+
+    // Passenger positions follow the car.
     for (auto passenger : passengers_) {
         passenger->setPosition(pos_);
     }
-
-    return updated;
+    return true;
 }
-
 
 /*!
  * Method called when object is hit by a weapon shot.

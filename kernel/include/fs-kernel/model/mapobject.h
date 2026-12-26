@@ -453,6 +453,16 @@ public:
     int speed() {
         return speed_;
     }
+
+    //! Sets the current speed (used by the faithful vehicle step model).
+    void setSpeed(int newSpeed) {
+        speed_ = newSpeed;
+    }
+
+    //! Returns the maximum speed of the object.
+    int maxSpeed() {
+        return maxSpeed_;
+    }
     
     /*!
      * Clear path to destination and sets speed to 0.

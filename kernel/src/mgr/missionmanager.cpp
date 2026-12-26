@@ -700,14 +700,19 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
     Vehicle *pVehicle = nullptr;
     if (gamdata.sub_type == Vehicle::kVehicleTypeTrainHead) {
         LOG(Log::k_FLG_GAME, "MissionManager","createVehicleInstance", ("Create Train Head %d", id))
-        pVehicle = new TrainHead(id, Vehicle::kVehicleTypeTrainHead, pMap, hp, gamdata.orientation == 192, 1024);
+        // The train's max per-tick step is its level-data `speed` byte
+        // (person[0x55] = vehicle[0x28] on entry, 0x32300).
+        pVehicle = new TrainHead(id, Vehicle::kVehicleTypeTrainHead, pMap, hp, gamdata.orientation == 192, gamdata.speed);
     } else if (gamdata.sub_type == Vehicle::kVehicleTypeTrainBody) {
         LOG(Log::k_FLG_GAME, "MissionManager","createVehicleInstance", ("Create Train Body %d", id))
         pVehicle = new TrainBody(id, Vehicle::kVehicleTypeTrainBody, pMap, hp, gamdata.orientation == 192);
     } else {
         // standard car
         LOG(Log::k_FLG_GAME, "MissionManager","createVehicleInstance", ("Create generic car %d", id))
-        pVehicle = new GenericCar(id, gamdata.sub_type, pMap, 1024);
+        // The car's max speed is its level-data `speed` byte: the original sets
+        // person[0x55] (the per-tick movement step) from `vehicle[0x28]` when a
+        // driver enters (fn_S_PERSON_MOVE_INTO_VEHICLE, 0x32300).
+        pVehicle = new GenericCar(id, gamdata.sub_type, pMap, gamdata.speed);
         pVehicle->setHealth(hp);
         pVehicle->setStartHealth(hp);
 

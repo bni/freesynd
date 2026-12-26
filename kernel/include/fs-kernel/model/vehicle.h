@@ -114,6 +114,10 @@ private:
 
 /*!
  * This class represents a playable car on a map.
+ *
+ * The car is driven faithfully: `doMove` ports `person_goto_in_vehicle`
+ * (0x37110) — the car locally follows the road toward its destination with
+ * `drive_down_road` (0x36a50), instead of following a precomputed A* path.
  */
 class GenericCar : public Vehicle
 {
@@ -148,31 +152,15 @@ public:
 
     void handleHit(DamageToInflict &d) override;
 
-    // Intra-tile lane offsets (ox/oy range 0-255)
-    static const int kLaneOffsetLow  = 32;  ///< Position on the low side of the lane
-    static const int kLaneOffsetHigh = 200; ///< Position on the high side of the lane
-    static const int kLaneOffsetMiddle = 128;
-
-    // Pathfinding limits
-    static const int   kMaxWalkableSearchRadius = 16;       ///< Max tile search radius in findPathToNearestWalkableTile()
-    static const int   kPathfindingWatchdog     = 5000;     ///< Max A* search iterations before giving up
-    static const float kInfiniteDistance;                   ///< Sentinel "infinity" for distance comparisons
-
 protected:
-    bool findPathToNearestWalkableTile(TilePoint &startPt, std::vector < TilePoint > &recoveryPath);
-    //! Return true if car is blocked by something
-    bool isBlocked();
-    //! Check for potential blockers on the road
-    virtual bool checkForBlockers(bool checkForCrossings);
-    //! In pathfinding, find possible tiles around p that can be crossed when leaving p
-    void expandCandidateNeighbours(const TilePoint &p, std::list<TilePoint> & candidateNeighbors);
-
-    //!
-    void addIntraTileOffsetsToPath();
-
-
     //! Vehicle driver
     PedInstance *pDriver_;
+
+    //! Original person[0x34]: world X of the car's tile when it was last
+    //! recorded (used to select a new direction on entering a tile).
+    int lastTileX_;
+    //! Original person[0x36]: world Y of the last recorded tile.
+    int lastTileY_;
 };
 
 }

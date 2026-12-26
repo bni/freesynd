@@ -28,6 +28,7 @@ namespace fs_knl {
 
 class Mission;
 class PedInstance;
+class MapObject;
 
 namespace movement {
 
@@ -252,6 +253,71 @@ bool checkForOnComingCars(const Mission *pMission, int x, int y, int z);
  */
 int personColide(const Mission *pMission, PedInstance *pPed, int x, int y,
         int &z);
+
+/*!
+ * Port of `i_can_drive_in_this_direction` (0x36c20): whether the road tile one
+ * step ahead of the world point (x, y, z) in the cardinal direction `dir` is
+ * the road side a vehicle needs to drive on.
+ *   0x00 (+y, south) needs `kRoadSideSN` (8)
+ *   0x40 (+x, east)  needs `kRoadSideWE` (7)
+ *   0x80 (-y, north) needs `kRoadSideNS` (9)
+ *   0xc0 (-x, west)  needs `kRoadSideEW` (6)
+ * The tile column is looked up at level `(z - 1) / 128`, exactly as the
+ * original does (the road sits one level below the vehicle).
+ */
+bool iCanDriveInThisDirection(const Mission *pMission, int x, int y, int z,
+        uint8_t dir);
+
+/*!
+ * Port of `vehicle_which_way` (0x36ec0): chooses the next direction of a
+ * vehicle. When the vehicle is on an axis that differs from the destination
+ * tile, it prefers the direction toward the destination if it is drivable;
+ * otherwise it tries the current direction, then minus 0x40, then plus 0x40.
+ * Returns the original direction when none is drivable.
+ * \param destX,destY The destination world point (the original person[0x2e/0x30]).
+ */
+uint8_t vehicleWhichWay(const Mission *pMission, int x, int y, int z,
+        int destX, int destY, uint8_t dir);
+
+/*!
+ * Port of `center_block` (0x36900): eases a world coordinate toward the lane
+ * centre `center` inside its tile by at most 0x20 per call, snapping once
+ * within 0x20 of it.
+ */
+int centerBlock(int value, int center);
+
+/*!
+ * Port of `there_is_a_car_or_person` (0x36940): the first vehicle or ped on
+ * the tile of the world point (x, y, z) whose z high byte matches, ignoring
+ * dead objects and `self` itself.
+ */
+MapObject *thereIsACarOrPerson(Mission *pMission, int x, int y, int z,
+        const MapObject *self);
+
+/*!
+ * Port of `drive_down_road` (0x36a50): simulates `count` one-tile look-ahead
+ * steps from `cursor` in the heading `dir` (following `vehicle_which_way`),
+ * stopping when a car or person is in the way. It adjusts `step` (the original
+ * person[0x54]) the way `copy_speed` (0x36a20) and `car_break` (0x369d0) do:
+ * a collision stops it (or decelerates it when not adjacent); a turn keeps at
+ * least half of `maxStep`; a clear road accelerates it by 4 up to `maxStep`.
+ * \param pVehicle The moving object (excluded from the collision search).
+ * \param invulnerable True when the driver is an agent (person[0x1c] bit 1),
+ *     in which case a person blocker is ignored.
+ * \param cursor Updated in place to the look-ahead position.
+ */
+void driveDownRoad(Mission *pMission, MapObject *pVehicle,
+        uint8_t dir, bool invulnerable, int count, int destX, int destY,
+        int &step, int maxStep, WorldPoint &cursor);
+
+/*!
+ * Port of the `move_objects` (0x2b940) vehicle/person overlap: a moving vehicle
+ * that overlaps a ped sets its vehicle-hit damage bit, which `affect_person`
+ * (0x30600) then turns into the HIT_BY_VEHICLE state (`fn_S_PERSON_HIT_BY_VEHICLE`
+ * 0x32f60, instant death for chest armour 0/1).
+ * \param pBody One body of the vehicle (the car itself, or one train car).
+ */
+void runOverPeds(Mission *pMission, MapObject *pBody);
 
 }  // namespace movement
 }  // namespace fs_knl
