@@ -337,9 +337,11 @@ SurfaceType Map::getSurfaceTypeForTile(int tx, int ty, int tz) {
     case fs_eng::Tile::kSlopeWE:
         return SurfaceType::kSlopeWE;
     case fs_eng::Tile::kGround:
-    case fs_eng::Tile::kRoof:
     case fs_eng::Tile::kRoadPedCross:
         return SurfaceType::kFloor;
+    case fs_eng::Tile::kRoof:
+        // A roof is its own walkable surface: it must not hide the room below.
+        return SurfaceType::kRoof;
     case fs_eng::Tile::kRoadSideEW:
     case fs_eng::Tile::kRoadSideWE:
     case fs_eng::Tile::kRoadSideSN:

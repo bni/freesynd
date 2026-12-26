@@ -183,6 +183,8 @@ MemoryTileManager::MemoryTileManager() : fs_eng::TileManager() {
     tiles_[kTileIdSlopeNS] = new fs_eng::Tile(kTileIdSlopeNS, false, fs_eng::Tile::kSlopeNS, {0, 0});
     tiles_[kTileIdSlopeEW] = new fs_eng::Tile(kTileIdSlopeEW, false, fs_eng::Tile::kSlopeEW, {0, 0});
     tiles_[kTileIdSlopeWE] = new fs_eng::Tile(kTileIdSlopeWE, false, fs_eng::Tile::kSlopeWE, {0, 0});
+    // Roof tile
+    tiles_[kTileIdRoof] = new fs_eng::Tile(kTileIdRoof, false, fs_eng::Tile::kRoof, {0, 0});
     // Train-stop tile
     tiles_[kTileIdTrainStop] = new fs_eng::Tile(kTileIdTrainStop, false, fs_eng::Tile::kTrainStop, {0, 0});
     // Train platform tiles (the raw id is what fn_S_PERSON_WANDER compares)

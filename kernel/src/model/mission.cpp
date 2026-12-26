@@ -145,7 +145,6 @@ bool Mission::init(Map *pMap) {
     if (p_minimap_) {
         delete p_minimap_;
     }
-    // TODO : change with new init method
     p_minimap_ = new MiniMap();
 
     return p_minimap_->init(p_map_);
@@ -297,9 +296,6 @@ void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, We
  * @param weaponMgr WeaponManager instance providing access to available weapons.
  */
 void Mission::start(WeaponManager& weaponMgr) {
-    // TODO: consider weight of weapons when adding?
-    // TODO: check whether enemy agents weapons are equal to best two
-
     LOG(Log::k_FLG_GAME, "Mission", "start()", ("Start mission"));
     // Reset mission statistics
     stats_.init(squad_->size());
@@ -395,7 +391,6 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
         projectileShot->animate(diff, this);
 
         if (projectileShot->isLifeOver()) {
-            // TODO Delete object 
             it = projectileShots_.erase(it);
         } else {
             ++it;
@@ -517,7 +512,6 @@ void Mission::updateStats() {
 void Mission::addWeaponToGround(WeaponInstance * pWeapon)
 {
     for (unsigned int i = 0; i < weaponsOnGround_.size(); i++) {
-        // TODO : check if == operator is used correctly (see  == in WeaponInstance)
         if (weaponsOnGround_[i] == pWeapon)
             return;
     }
@@ -628,7 +622,6 @@ bool Mission::buildNavigationGraph() {
 
     for (PedInstance *pPed : peds_) {
         if (pPed->tileZ() >= mmax_z_ || pPed->tileZ() < 0 || pPed->isDead()) {
-            // TODO : check on all maps those peds correct position
             LOG(Log::k_FLG_GAME, "Mission", "buildNavigationGraph", ("!! Ped %d has tz (%d) superior to maxtz %d", pPed->id(), pPed->tileZ(), mmax_z_));
             pPed->setTileZ(mmax_z_ - 1);
             continue;
@@ -706,7 +699,6 @@ void Mission::buildSurfaces() {
  * resolves surface redirections (0x00/0x10 → lower level, 0x11/0x12 →
  * upper level), and calls classifyTile() for each resolved node.
  * @param seedPt Starting point for the flooding
- * @note Surface type `0x0D` is not handled correctly (see in-source TODO).
  */
 void Mission::floodFillFromSeed(const TilePoint &seedPt) {
     int mmax_m_all = mmax_x_ * mmax_y_ * mmax_z_;
@@ -717,14 +709,6 @@ void Mission::floodFillFromSeed(const TilePoint &seedPt) {
     seedWPt.y = seedPt.ty;
     seedWPt.z = seedPt.tz;
     vtodefine.push_back(seedWPt);
-
-    // TODO: tiles walkdata type 0x0D are quiet special, and they
-    // are not handled correctly, these correction and adjustings
-    // can create additional speed drain, as such I didn't
-    // implemented them as needed. To make it possible a patch
-    // required to walkdata and a lot of changes which I don't
-    // want to do.
-    // 0x10 appear above walking tile where train stops
 
     do {
         WorldPoint stodef = vtodefine.back();
@@ -1237,6 +1221,7 @@ void Mission::classifyTile(int x, int y, int z,
 
             break;
         case SurfaceType::kFloor:
+        case SurfaceType::kRoof:
         case SurfaceType::kRoad:
             cfp->flags = kWalkable;
             if (this_s != SurfaceType::kRoad) {
@@ -2434,7 +2419,6 @@ bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int r
  */
 uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *pTargetPosW,
                                   bool updateLoc, double distanceMax, double *pInitialDistance) {
-    // TODO: some objects mid point is higher then map z
     assert(distanceMax >= 0);
 
     int cx = originPosW.x;
@@ -2878,6 +2862,14 @@ int Mission::getTileIndex(const TilePoint &point) const {
  */
 bool Mission::isTileReachable(int tileIndex) const {
     return (mdpoints_[tileIndex].flags & kWalkable) == kWalkable;
+}
+
+bool Mission::isTileReachableAt(int tx, int ty, int tz) const {
+    if (mdpoints_ == nullptr || tx < 0 || ty < 0 || tz < 0
+            || tx >= mmax_x_ || ty >= mmax_y_ || tz >= mmax_z_) {
+        return false;
+    }
+    return isTileReachable(tx + ty * mmax_x_ + tz * mmax_m_xy);
 }
 
 bool Mission::isWalkableAt(const WorldPoint &pos, const WorldPoint &objectPos,

@@ -272,6 +272,9 @@ static void runCPTurn(MissionScenario &scenario, PedInstance *pPed, CPObjective 
     CPAgent agent;
     agent.status = 2;
     agent.team = 0;
+    // Can-shoot mask (original `level__CPFlags`): shoot the human player's
+    // agents (0x02) and rival CPU teams (0x04).
+    agent.flags = 0x06;
     agent.pPed = pPed;
     mgr.setAgents({agent});
     mgr.process();
@@ -345,6 +348,24 @@ TEST_CASE( "CP objective behaviours", "[kernel][cpai]" ) {
 
         REQUIRE( scenario.mission().cpManager().agents()[0].targetThingIdx == 0 );
     }
+
+    SECTION( "a leave-vehicle step ejects the agent from its car") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::GenericCar *pCar = scenario.addCar(10, 10);
+        pCar->setDriver(pEnemy);
+        REQUIRE( pEnemy->inVehicle() == pCar );
+
+        // Original process_action 0x19 (func_26362) sets state 7
+        // MOVE_OUT_OF_VEHICLE; the port drops the passenger.
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActLeaveVehicle;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->inVehicle() == nullptr );
+    }
 }
 
 TEST_CASE( "CP player helpers", "[kernel][cpai]" ) {
@@ -359,6 +380,24 @@ TEST_CASE( "CP player helpers", "[kernel][cpai]" ) {
         mgr.setMission(&scenario.mission());
         // Laser weighs 112, Pistol 1: the pistol carrier is the weakest.
         REQUIRE( mgr.weakestPlayerAgent() == pLight );
+    }
+
+    SECTION( "the chest mod and health weight the combat strength") {
+        // Both carry a pistol, so the weapon sum treats them as equal. The
+        // original multiplies by (Chest version + 1) and doubles a healthy
+        // agent: the unarmoured, low-health one must win.
+        MissionScenario scenario;
+        PedInstance *pStrong = scenario.addPlayerAgent(10, 10);
+        PedInstance *pWeak = scenario.addPlayerAgent(12, 10);
+        scenario.giveWeapon(pStrong, fs_knl::Weapon::Pistol);
+        scenario.giveWeapon(pWeak, fs_knl::Weapon::Pistol);
+        pStrong->addMod(scenario.mod(fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3));
+        pStrong->setStartHealth(20, true);  // healthy -> x2
+        pWeak->setStartHealth(4, true);     // not > 4 -> x1
+
+        CPManager mgr;
+        mgr.setMission(&scenario.mission());
+        REQUIRE( mgr.weakestPlayerAgent() == pWeak );
     }
 
     SECTION( "a type-3 objective with no target engages the weakest player in range") {
@@ -488,6 +527,7 @@ TEST_CASE( "CP nearest-player objective stays idle until close", "[kernel][cpai]
         CPAgent agent;
         agent.status = 2;
         agent.team = 0;
+        agent.flags = 0x06;  // shoot the human player's agents
         agent.pPed = pEnemy;
         mgr.setAgents({agent});
         mgr.process();
@@ -689,6 +729,7 @@ static void runMissionObjectiveTurn(MissionScenario &scenario, PedInstance *pEne
     CPAgent agent;
     agent.status = 2;
     agent.team = 0;
+    agent.flags = 0x06;  // shoot the human player's agents
     agent.pPed = pEnemy;
     mgr.setAgents({agent});
     mgr.process();
@@ -754,5 +795,49 @@ TEST_CASE( "CP mission objective type 4", "[kernel][cpai]" ) {
 
         // createActionPickup starts with a walk to the weapon.
         REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+    }
+}
+
+/*!
+ * `CPShouldIShootMyTarget` (0x16260) compares the target's kind bits with the
+ * agent's "can shoot" mask (`level__CPFlags`, carried in `CPAgent::flags`).
+ * For an agent target the team decides: the agent's own team is never shot, a
+ * rival CPU team needs bit 0x04 and the human player's agents need bit 0x02.
+ */
+TEST_CASE( "CP can-shoot mask", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    PedInstance *pPlayer = scenario.addPlayerAgent(5, 5);
+    PedInstance *pRival = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    PedInstance *pOwn = scenario.addPed(PedInstance::kPedTypeAgent, 11, 10);
+
+    CPManager mgr;
+    mgr.setMission(&scenario.mission());
+    CPAgent shooter;
+    shooter.status = 2;
+    shooter.team = 0;
+    shooter.pPed = pOwn;
+    CPAgent rival;
+    rival.status = 2;
+    rival.team = 1;
+    rival.pPed = pRival;
+    mgr.setAgents({shooter, rival});
+
+    SECTION( "a human player's agent needs bit 0x02") {
+        shooter.flags = 0x02;
+        REQUIRE( mgr.shouldShootTarget(shooter, pPlayer) );
+        shooter.flags = 0x04;
+        REQUIRE_FALSE( mgr.shouldShootTarget(shooter, pPlayer) );
+    }
+
+    SECTION( "a rival CPU team needs bit 0x04") {
+        shooter.flags = 0x04;
+        REQUIRE( mgr.shouldShootTarget(shooter, pRival) );
+        shooter.flags = 0x02;
+        REQUIRE_FALSE( mgr.shouldShootTarget(shooter, pRival) );
+    }
+
+    SECTION( "the agent's own team is never shot") {
+        shooter.flags = 0x06;
+        REQUIRE_FALSE( mgr.shouldShootTarget(shooter, pOwn) );
     }
 }

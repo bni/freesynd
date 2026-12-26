@@ -308,7 +308,6 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
     else
         d_s[2] = d_l[2];
 
-    // TODO: another look at this function later
     uint8_t indx = 0;
     // longest non-zero distance to start
     if (d_s[0] != 0.0) {

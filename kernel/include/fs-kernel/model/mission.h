@@ -308,6 +308,8 @@ public:
     //! Return true if we can find a tile that is reachable by ped
     bool findReachableTileFromBase(TilePoint &mtp);
     bool getWalkableClosestByZ(TilePoint &mtp);
+    //! Exposed for tests: the flood-fill `kWalkable` flag at a tile.
+    bool isTileReachableAt(int tx, int ty, int tz) const;
 
     /*!
      * @brief Adjusts a clicked sub-tile position onto an isometric slope.

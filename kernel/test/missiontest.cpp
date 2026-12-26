@@ -345,3 +345,32 @@ TEST_CASE( "Isometric slope click adjustment", "[kernel][mission]" ) {
         REQUIRE( r.oy == 210 );
     }
 }
+
+/*!
+ * The original walkdata type 0x0D is a roof: a walkable surface that must not
+ * hide the room below it. The flood fill used to classify the floor under a
+ * roof as non-walkable because the roof above was not "empty".
+ */
+TEST_CASE( "A roof does not hide the floor below", "[kernel][mission]" ) {
+    MissionScenario scenario;
+    scenario.addPlayerAgent(5, 5);
+    // Ground below the walk level, roof at the walk level over (6,5).
+    scenario.patchTile(6, 5, MissionScenario::kWalkLevel, MemoryTileManager::kTileIdRoof);
+    scenario.mission().buildNavigationGraph();
+
+    fs_knl::Mission &mission = scenario.mission();
+    // The plain ground node is walkable...
+    REQUIRE( mission.isTileReachableAt(5, 5, MissionScenario::kWalkLevel) );
+    // ...and so is the node whose surface is under a roof.
+    REQUIRE( mission.isTileReachableAt(6, 5, MissionScenario::kWalkLevel) );
+}
+
+TEST_CASE( "A roof is a flat walkable surface that keeps the room below open", "[kernel][mission]" ) {
+    using fs_knl::SurfaceType;
+    using fs_knl::SurfaceUtils;
+    REQUIRE( SurfaceUtils::isFlatSurface(SurfaceType::kRoof) );
+    REQUIRE( SurfaceUtils::isSolid(SurfaceType::kRoof) );
+    REQUIRE( SurfaceUtils::isTraversable(SurfaceType::kRoof, SurfaceType::kEmpty) );
+    REQUIRE( SurfaceUtils::isTraversable(SurfaceType::kFloor, SurfaceType::kRoof) );
+    REQUIRE_FALSE( SurfaceUtils::isTraversable(SurfaceType::kFloor, SurfaceType::kFloor) );
+}

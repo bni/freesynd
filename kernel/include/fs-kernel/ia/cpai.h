@@ -88,8 +88,8 @@ enum CPProcessAction : uint8_t {
     kCPActNetworkInit = 0x17,
     //! Aim before firing (func_25bbb).
     kCPActAim = 0x18,
-    //! Follow the road, state 7 (func_26362). Outlier: road system.
-    kCPActRoadFollow = 0x19,
+    //! Order the ped out of its vehicle, state 7 MOVE_OUT_OF_VEHICLE (func_26362).
+    kCPActLeaveVehicle = 0x19,
     //! Walk to a point in formation, x/y/z (func_25c58).
     kCPActGroupGotoPoint = 0x23,
     //! Walk to a thing, x is its index (func_25dbc).
@@ -132,8 +132,8 @@ enum CPProcessAction : uint8_t {
     kCPActGroupNetworkInit = 0x37,
     //! Aim/stand (func_25bbb duplicate).
     kCPActGroupAim = 0x38,
-    //! Follow the road (func_2640e). Outlier: road system.
-    kCPActGroupRoadFollow = 0x39,
+    //! Order the group out of its vehicles (func_2640e).
+    kCPActGroupLeaveVehicle = 0x39,
     //! Walk to a point in formation (func_25cd6).
     kCPActGroupFormation = 0x3A
 };
@@ -391,8 +391,9 @@ public:
     /*!
      * Original `weakest_player` (0x34590): the player agent with the lowest
      * combat strength. The strength is the sum of the recovered per-weapon-type
-     * weights of the loaded weapons (see `re/docs/07-cp-ai.md`); the original's
-     * rank factor and the double for a healthy agent are not reproduced yet.
+     * weights of the loaded weapons (see `re/docs/07-cp-ai.md`), multiplied by
+     * the Chest mod version + 1 (`(person[0x3c] & 0x60) >> 5) + 1`) and doubled
+     * for a healthy agent (`person[0x14] > 4`).
      */
     PedInstance *weakestPlayerAgent() const;
 
@@ -407,6 +408,16 @@ public:
      * the team's objective list start used by `CPGetObjective`.
      */
     uint8_t teamObjective(uint8_t team) const;
+
+    /*!
+     * Port of `CPShouldIShootMyTarget` (0x16260): the target's kind bits select
+     * which bit of the agent's "can shoot" mask (`agent+1`, copied from
+     * `level__CPFlags`) must be set. For an agent target the port resolves its
+     * team from the computer-player list: its own team is never shot, a rival
+     * CPU team needs bit 0x04, and the human player's agents need bit 0x02.
+     * Exposed for tests.
+     */
+    bool shouldShootTarget(const CPAgent &agent, const PedInstance *pTarget) const;
 
     //! Exposed for tests.
     uint32_t processTimer() const { return processTimer_; }
@@ -443,13 +454,6 @@ private:
     void gotoOldStateAndRelax(CPAgent &agent, uint8_t action);
     //! Original `CPPersuadePerson` (0x16480): use the Persuadatron on the target.
     void persuadePerson(CPAgent &agent, PedInstance *pTarget);
-    /*!
-     * Port approximation of `CPShouldIShootMyTarget` (0x16260): the original
-     * compares the target's kind bits with the agent's "can shoot" mask. The
-     * port refuses a target of the same group (the rival teams share
-     * `kEnemyAgentGroupId`, so this is coarser than the original).
-     */
-    bool shouldShootTarget(const CPAgent &agent, const PedInstance *pTarget) const;
     //! Original `CPSetupDoMissionObjective` + `CPDoObjectiveStep` type 4.
     void executeMissionObjective(CPAgent &agent);
     //! Original `CPDoIOwnWeapon` (0x17200).

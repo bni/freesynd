@@ -85,7 +85,7 @@ static bool cpIsGroupAction(uint8_t action) {
            action == kCPActGroupBestWeapon2 || action == kCPActGroupState1F ||
            action == kCPActGroupState20 || action == kCPActGroupSetAim ||
            action == kCPActGroupReloadWeapon || action == kCPActGroupNetworkInit ||
-           action == kCPActGroupAim || action == kCPActGroupRoadFollow ||
+           action == kCPActGroupAim || action == kCPActGroupLeaveVehicle ||
            action == kCPActGroupFormation;
 }
 
@@ -539,6 +539,13 @@ PedInstance *CPManager::weakestPlayerAgent() const {
             }
             strength += cpWeaponStrengthWeight(pWeapon->getClass()->getType());
         }
+        // Original weakest_player (0x34590): multiply by the Chest mod
+        // version + 1 (`(person[0x3c] & 0x60) >> 5) + 1`) and double the score
+        // of a healthy agent (`person[0x14] > 4`).
+        strength *= p->getChestArmourLevel() + 1;
+        if (p->health() > 4) {
+            strength *= 2;
+        }
         if (pWeakest == nullptr || strength < bestStrength) {
             pWeakest = p;
             bestStrength = strength;
@@ -568,9 +575,28 @@ bool CPManager::shouldShootTarget(const CPAgent &agent, const PedInstance *pTarg
     if (agent.pPed == nullptr || pTarget == nullptr) {
         return false;
     }
-    // Never fire on a member of the agent's own group. The caller already
-    // rejects a dead target.
-    return pTarget->objGroupID() != agent.pPed->objGroupID();
+    // Original CPShouldIShootMyTarget (0x16260): the target's kind bits select
+    // which bit of the agent's "can shoot" mask (`agent+1`, copied from
+    // `level__CPFlags`) must be set.
+    if (pTarget->type() != PedInstance::kPedTypeAgent) {
+        // Other target kinds use the vehicle/other branches; the port only
+        // calls this for peds, so keep the group test.
+        return pTarget->objGroupID() != agent.pPed->objGroupID();
+    }
+    // An agent target: find its team among the computer-controlled agents.
+    // A ped that is not one of them belongs to the human player's team.
+    for (const CPAgent &targetAgent : agents_) {
+        if (targetAgent.pPed == pTarget) {
+            if (targetAgent.team == agent.team) {
+                return false;  // own team: never shoot
+            }
+            return (agent.flags & 0x04) != 0;  // rival CPU team
+        }
+    }
+    if (pTarget->objGroupID() == agent.pPed->objGroupID()) {
+        return false;  // teammate of a synthetic/unregistered agent
+    }
+    return (agent.flags & 0x02) != 0;  // human player's agent
 }
 
 void CPManager::persuadePerson(CPAgent &agent, PedInstance *pTarget) {
@@ -753,8 +779,17 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
         case kCPActState20:
         case kCPActGroupState1F:
         case kCPActGroupState20:
-        case kCPActRoadFollow:
-        case kCPActGroupRoadFollow:
+        case kCPActLeaveVehicle:
+        case kCPActGroupLeaveVehicle:
+            // func_26362 / func_2640e: order the ped (or group) out of its
+            // vehicle. The original sets person[0x19]/[0x58] = 7
+            // (fn_S_PERSON_MOVE_OUT_OF_VEHICLE). The port drops the passenger.
+            if (pPed->inVehicle() != nullptr) {
+                Vehicle *pVehicle = pPed->inVehicle();
+                pVehicle->dropPassenger(pPed);
+                pPed->dropPersuadedFromCar(pVehicle);
+            }
+            break;
         default:
             break;
     }

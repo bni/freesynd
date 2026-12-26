@@ -86,6 +86,8 @@ public:
     static constexpr uint8_t kTileIdSlopeNS = 21;
     static constexpr uint8_t kTileIdSlopeEW = 22;
     static constexpr uint8_t kTileIdSlopeWE = 23;
+    //! Id of a roof tile (a walkable surface that does not hide the room below)
+    static constexpr uint8_t kTileIdRoof = 24;
 
     MemoryTileManager();
 };

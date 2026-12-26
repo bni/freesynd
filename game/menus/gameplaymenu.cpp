@@ -642,9 +642,20 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
             case fs_knl::MapObject::kNatureWeapon:
                 selection_.pickupWeapon(dynamic_cast<fs_knl::WeaponInstance *>(pTarget));
                 break;
-            case fs_knl::MapObject::kNaturePed:
-                selection_.followPed(dynamic_cast<fs_knl::PedInstance *>(pTarget));
+            case fs_knl::MapObject::kNaturePed: {
+                auto *pPed = dynamic_cast<fs_knl::PedInstance *>(pTarget);
+                fs_knl::Vehicle *pVehicle = pPed->inVehicle();
+                if (pVehicle != nullptr) {
+                    // Original click order: a person in a car gets the
+                    // leave-vehicle command (process_action 0x19 -> state 7
+                    // MOVE_OUT_OF_VEHICLE), not a follow order.
+                    pVehicle->dropPassenger(pPed);
+                    pPed->dropPersuadedFromCar(pVehicle);
+                } else {
+                    selection_.followPed(pPed);
+                }
                 break;
+            }
             case fs_knl::MapObject::kNatureVehicle:
                 selection_.enterOrLeaveVehicle(dynamic_cast<fs_knl::Vehicle *>(pTarget));
                 break;

@@ -37,9 +37,10 @@ namespace fs_knl {
         kSlopeNS   = 0x02,
         kSlopeEW   = 0x03,
         kSlopeWE   = 0x04,
-        kFloor    = 0x05,   //!< ex: ground or roof
+        kFloor    = 0x05,   //!< ex: ground
         kRoad  = 0x06,      //!< road are like floor but not safe for pedestrian
         kHandrailLight   = 0x0C,
+        kRoof    = 0x0D,    //!< a flat surface that does not block the room below
         kTrainPlatformNS   = 0x11,  //!< train entering surface
         kTrainPlatformEW   = 0x12,  //!< 
         kNonWalkable,          //!< ex: walls
@@ -60,15 +61,17 @@ namespace fs_knl {
             static bool isFlatSurface(SurfaceType type) {
                 return type == SurfaceType::kFloor ||
                         type == SurfaceType::kRoad ||
+                        type == SurfaceType::kRoof ||
                         type == SurfaceType::kTrainPlatformNS || type == SurfaceType::kTrainPlatformEW;
             }
 
-            //! Return true if thisTile is walkable by Ped and if the tile above is empty
+            //! Return true if thisTile is walkable by Ped and if the tile
+            //! above is empty or a roof (a room under a roof is still walkable).
             static bool isTraversable(SurfaceType thisTile, SurfaceType upperTile) {
                 // checking flat surface or stairs
                 return
                     (isFlatSurface(thisTile) || isStairs(thisTile)) &&
-                    upperTile == SurfaceType::kEmpty;
+                    (upperTile == SurfaceType::kEmpty || upperTile == SurfaceType::kRoof);
             }
     };
 
