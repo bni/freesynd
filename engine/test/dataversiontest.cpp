@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2026  Benoit Blancard <benblan@users.sourceforge.net>
  *
@@ -34,7 +34,7 @@ constexpr const char *kHelloCrc = "3610a686";
 
 //! Creates a clean staging directory for a detection test.
 fs::path prepareRoot(const std::string &name) {
-    fs::path root = fs::temp_directory_path() / ("freesynd_dataversion_" + name);
+    fs::path root = fs::temp_directory_path() / ("revolt_dataversion_" + name);
     fs::remove_all(root);
     fs::create_directories(root / "our" / "ref");
     fs::create_directories(root / "data");
@@ -57,7 +57,7 @@ TEST_CASE("Original data detection picks the floppy list", "[dataversion]") {
     writeFile(root / "our" / "ref" / "data_plus.crc", "hello.dat 00000000\n");
     writeFile(root / "our" / "ref" / "data_revolt.crc", "missing.dat 00000000\n");
 
-    fs_utl::File::setFreesyndDataFolder((root / "our").string());
+    fs_utl::File::setRevoltDataFolder((root / "our").string());
     fs_utl::File::setOriginalDataFolder((root / "data").string());
 
     CHECK(fs_utl::File::testOriginalData());
@@ -74,7 +74,7 @@ TEST_CASE("Original data detection fails on corrupt data", "[dataversion]") {
     writeFile(root / "our" / "ref" / "data_floppy.crc",
               std::string("hello.dat ") + kHelloCrc + "\n");
 
-    fs_utl::File::setFreesyndDataFolder((root / "our").string());
+    fs_utl::File::setRevoltDataFolder((root / "our").string());
     fs_utl::File::setOriginalDataFolder((root / "data").string());
 
     CHECK_FALSE(fs_utl::File::testOriginalData());

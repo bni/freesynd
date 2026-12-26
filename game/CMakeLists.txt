@@ -1,5 +1,5 @@
 #
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #   Copyright (C) 2023-2025  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -27,7 +27,7 @@ set (SOURCES
 	app.cpp
 	core/gamesession.cpp
 	core/gamecontroller.cpp
-	freesynd.cpp
+	revolt.cpp
 	menus/agentselectorrenderer.cpp
 	menus/maprenderer.cpp
 	menus/minimaprenderer.cpp
@@ -72,69 +72,62 @@ source_group(Menus REGULAR_EXPRESSION menus/*)
 source_group(Core REGULAR_EXPRESSION core/*)
 
 # When building for Mac, it will build as a Bundle
-add_executable (freesynd MACOSX_BUNDLE ${SOURCES} ${HEADERS})
+add_executable (revolt MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 
-target_link_libraries (freesynd PRIVATE Freesynd::Utils Freesynd::Engine Freesynd::Kernel)
+target_link_libraries (revolt PRIVATE Revolt::Utils Revolt::Engine Revolt::Kernel)
 
 # We only define an install target if we're doing a release build.
 if (APPLE)
-    install (TARGETS freesynd BUNDLE DESTINATION .)
+    install (TARGETS revolt BUNDLE DESTINATION .)
 
 	set(MACOS_ASSETS "${CMAKE_SOURCE_DIR}/resources/icons/sword.icns")
-	target_sources(freesynd PUBLIC ${MACOS_ASSETS})
+	target_sources(revolt PUBLIC ${MACOS_ASSETS})
 
-	# Deploy the staged runtime data (FreeSynd data + the selected original
-	# data) into the app bundle. The staging directory is produced by the
-	# "freesynd-data" target (see data/CMakeLists.txt) so the bundle layout
-	# is identical to the other platforms.
-	add_dependencies(freesynd freesynd-data)
-	add_custom_command(TARGET freesynd POST_BUILD
+	add_dependencies(revolt revolt-data)
+	add_custom_command(TARGET revolt POST_BUILD
 						COMMAND ${CMAKE_COMMAND} -E copy_directory
 						"${FS_DATA_STAGE}"
-						"$<TARGET_FILE_DIR:freesynd>/../Resources")
+						"$<TARGET_FILE_DIR:revolt>/../Resources")
 
 	find_program(DYLIBBUNDLER_EXE dylibbundler REQUIRED)
 
-	add_custom_command(TARGET freesynd POST_BUILD
+	add_custom_command(TARGET revolt POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E make_directory
-				"$<TARGET_BUNDLE_DIR:freesynd>/Contents/Frameworks"
+				"$<TARGET_BUNDLE_DIR:revolt>/Contents/Frameworks"
 		COMMAND ${DYLIBBUNDLER_EXE}
 				-od -b -of
-				-x "$<TARGET_BUNDLE_DIR:freesynd>/Contents/MacOS/FreeSynd"
-				-d "$<TARGET_BUNDLE_DIR:freesynd>/Contents/Frameworks/"
+				-x "$<TARGET_BUNDLE_DIR:revolt>/Contents/MacOS/Revolt"
+				-d "$<TARGET_BUNDLE_DIR:revolt>/Contents/Frameworks/"
 				-p "@loader_path/../Frameworks/"
-		COMMENT "Bundling dylibs into FreeSynd.app/Contents/Frameworks"
+		COMMENT "Bundling dylibs into Revolt.app/Contents/Frameworks"
 		VERBATIM)
 		
-	# Override certain properties to make the freesynd
-	# executable into an application bundle for OS X.
-	set_target_properties (freesynd PROPERTIES
-		OUTPUT_NAME "FreeSynd"
-	#	MACOSX_BUNDLE true
-		MACOSX_BUNDLE_BUNDLE_NAME "FreeSynd"
+	# Override certain properties to make the revolt
+	# executable into an application bundle for macOS.
+	set_target_properties (revolt PROPERTIES
+		OUTPUT_NAME "Revolt"
+		MACOSX_BUNDLE_BUNDLE_NAME "Revolt"
 		MACOSX_BUNDLE_ICON_FILE "sword.icns"
-		MACOSX_BUNDLE_GUI_IDENTIFIER "com.freesynd.FreeSynd"
+		MACOSX_BUNDLE_GUI_IDENTIFIER "com.revolt.Revolt"
 		MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
 		MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
-		MACOSX_BUNDLE_COPYRIGHT "© 2024 FreeSynd Team"
+		MACOSX_BUNDLE_COPYRIGHT "© 2027 Revolt Team"
 		RESOURCE "${MACOS_ASSETS}"
 	)
 	
 elseif (WIN32)
-    install (TARGETS freesynd DESTINATION .)
+    install (TARGETS revolt DESTINATION .)
 else ()
     # We use the default installation directory
-    install (TARGETS freesynd DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
+    install (TARGETS revolt DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
 endif ()
 
 if (NOT APPLE)
     # Deploy the staged runtime data next to the executable so a build-tree
     # run finds it. The layout mirrors the Mac bundle / install tree:
     #   <exe-dir>/data/{cursors,lang,ref,data}
-    add_dependencies(freesynd freesynd-data)
-    add_custom_command(TARGET freesynd POST_BUILD
+    add_dependencies(revolt revolt-data)
+    add_custom_command(TARGET revolt POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${FS_DATA_STAGE}" "$<TARGET_FILE_DIR:freesynd>/data")
+                "${FS_DATA_STAGE}" "$<TARGET_FILE_DIR:revolt>/data")
 endif ()
-
-

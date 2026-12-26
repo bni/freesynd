@@ -1,5 +1,5 @@
 #
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #   Copyright (C) 2023-2025  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -21,32 +21,32 @@
 # show up in IDEs unless they are listed in add_library.
 
 set(HEADER_LIST
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/common.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/log/log.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/io/dernc.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/io/file.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/io/configfile.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/io/portablefile.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/io/formatversion.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/singleton.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/seqmodel.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/random.h"
-    "${Freesynd_SOURCE_DIR}/utils/include/fs-utils/misc/timer.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/common.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/log/log.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/io/dernc.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/io/file.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/io/configfile.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/io/portablefile.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/io/formatversion.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/misc/singleton.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/misc/seqmodel.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/misc/random.h"
+    "${Revolt_SOURCE_DIR}/utils/include/fs-utils/misc/timer.h"
     )
 
 set(SOURCE_LIST
-    "${Freesynd_SOURCE_DIR}/utils/src/log.cpp"
-    "${Freesynd_SOURCE_DIR}/utils/src/file.cpp"
-    "${Freesynd_SOURCE_DIR}/utils/src/configfile.cpp"
-    "${Freesynd_SOURCE_DIR}/utils/src/portablefile.cpp"
-    "${Freesynd_SOURCE_DIR}/utils/src/dernc.cpp"
-    "${Freesynd_SOURCE_DIR}/utils/src/seqmodel.cpp"
-    "${Freesynd_SOURCE_DIR}/utils/src/random.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/log.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/file.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/configfile.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/portablefile.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/dernc.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/seqmodel.cpp"
+    "${Revolt_SOURCE_DIR}/utils/src/random.cpp"
     )
 
 # Definition of the fs_utils library - will be static or dynamic based on user setting
 add_library(fs_utils ${SOURCE_LIST} ${HEADER_LIST})
-add_library(Freesynd::Utils ALIAS fs_utils)
+add_library(Revolt::Utils ALIAS fs_utils)
 
 target_link_libraries (fs_utils PRIVATE crcpp::crcpp)
 

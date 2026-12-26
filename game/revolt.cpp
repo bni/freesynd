@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2005  Stuart Binge  <skbinge@gmail.com>
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
@@ -119,7 +119,7 @@ void operator delete(void *p) {
 
 int main(int argc, char *argv[]) {
 
-    printf("Freesynd v%i.%i (dec 2026)\n", FS_VERSION_MAJOR, FS_VERSION_MINOR);
+    printf("Revolt v%i.%i (dec 2026)\n", FS_VERSION_MAJOR, FS_VERSION_MINOR);
 
 #ifdef CHEAP_LEAK_DETECTION
     initLeakDetection();

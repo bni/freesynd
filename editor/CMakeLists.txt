@@ -1,5 +1,5 @@
 #
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #   Copyright (C) 2023-2025  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -50,7 +50,7 @@ add_executable (fs-editor
 	${DEV_TOOLS_HEADERS}
 )
 
-target_link_libraries (fs-editor PRIVATE Freesynd::Utils Freesynd::Engine Freesynd::Kernel)
+target_link_libraries (fs-editor PRIVATE Revolt::Utils Revolt::Engine Revolt::Kernel)
 
 # We only define an install target if we're doing a release build.
 if (APPLE)

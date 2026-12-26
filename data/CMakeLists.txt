@@ -1,5 +1,5 @@
 #
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #   Copyright (C) 2023-2025  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -31,14 +31,14 @@
 #   ${FS_DATA_STAGE}/ref
 #   ${FS_DATA_STAGE}/data       <- selected original data
 # ------------------------------------------------------------------
-add_custom_target(freesynd-data ALL
+add_custom_target(revolt-data ALL
     COMMAND ${CMAKE_COMMAND}
             "-DFS_DATA_STAGE=${FS_DATA_STAGE}"
             "-DFS_SOURCE_DATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             "-DFS_ORIGINAL_DATA_PATH=${FS_ORIGINAL_DATA_PATH}"
             "-DFS_ORIGINAL_DATA_AVAILABLE=${FS_ORIGINAL_DATA_AVAILABLE}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_data.cmake"
-    COMMENT "Staging FreeSynd data (original data set: ${FS_ORIGINAL_DATA})"
+    COMMENT "Staging Revolt data (original data set: ${FS_ORIGINAL_DATA})"
     VERBATIM)
 
 if (NOT FS_ORIGINAL_DATA_AVAILABLE)
@@ -50,7 +50,7 @@ endif ()
 # Install data directory
 if (APPLE)
     # On Mac the data is part of the app bundle. It is staged into the
-    # bundle's Resources folder by a POST_BUILD command on the freesynd
+    # bundle's Resources folder by a POST_BUILD command on the Revolt
     # target (see game/CMakeLists.txt), so nothing to do here.
 elseif(WIN32)
     install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "data")

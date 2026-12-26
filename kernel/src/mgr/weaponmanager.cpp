@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2005  Stuart Binge  <skbinge@gmail.com>
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
@@ -198,7 +198,7 @@ Weapon * WeaponManager::loadWeapon(Weapon::WeaponType wt) {
        weapon here but it got scrapped early on and they used the large
        icon space to implement the all button.
      */
-    std::string filename(fs_utl::File::getFreesyndDataFullPath("ref/weapons.dat"));
+    std::string filename(fs_utl::File::getRevoltDataFullPath("ref/weapons.dat"));
     try {
         // Loads configuration file
         ConfigFile conf(filename);

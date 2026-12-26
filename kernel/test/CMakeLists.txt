@@ -1,5 +1,5 @@
 #
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #   Copyright (C) 2023-2026  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -36,7 +36,7 @@ add_executable(test-kernel
     trigtest.cpp
     maptest.cpp)
 
-target_link_libraries(test-kernel PRIVATE Catch2::Catch2WithMain Freesynd::Kernel Freesynd::Utils Freesynd::Engine)
+target_link_libraries(test-kernel PRIVATE Catch2::Catch2WithMain Revolt::Kernel Revolt::Utils Revolt::Engine)
 
 target_compile_definitions(test-kernel PRIVATE
     TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"

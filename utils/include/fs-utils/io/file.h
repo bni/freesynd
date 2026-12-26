@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2005  Stuart Binge  <skbinge@gmail.com>
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
@@ -60,12 +60,12 @@ namespace fs_utl {
     public:
         //! Return the path for the user config file
         static bool getUserConfFullPath(fs::path& confFullPath);
-        //! Creates (if needed) and returns the per-user config folder (~/.freesynd).
+        //! Creates (if needed) and returns the per-user config folder (~/.revolt).
         static bool getOrCreateUserConfFolder();
         //! Sets the path to the original data files.*/
         static void setOriginalDataFolder(const std::string& path);
         //! Sets the path to our data files.*/
-        static void setFreesyndDataFolder(const std::string& path);
+        static void setRevoltDataFolder(const std::string& path);
         //! Sets the path where to save all files.*/
         static void upsertSaveDataFolder(const std::string& path);
         static void getDefaultSaveFolder(std::string& confFolderPath);
@@ -87,7 +87,7 @@ namespace fs_utl {
         // Freesynd files apis
         //*************************************
         //! Returns the full path of the given resource using the current root path.
-        static std::string getFreesyndDataFullPath(const std::string& filename);
+        static std::string getRevoltDataFullPath(const std::string& filename);
 
         //! Sets the filename fullpath for the given slot (from 0 to 9)
         static void getFullPathForSaveSlot(int slot, std::string &path);

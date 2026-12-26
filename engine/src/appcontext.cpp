@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2005  Stuart Binge  <skbinge@gmail.com>
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
@@ -55,7 +55,7 @@ AppContext::~AppContext() {
 void AppContext::readConfiguration(const std::string& dataDir) {
     // Resolve the FreeSynd asset root first: the original data default and the
     // language file are relative to it.
-    fs_utl::File::setFreesyndDataFolder(dataDir);
+    fs_utl::File::setRevoltDataFolder(dataDir);
 
     readOrCreateUserConf();
 }
@@ -183,7 +183,7 @@ void AppContext::readLanguage(const int languageId) {
     }
 
     try {
-        language_ = new ConfigFile(fs_utl::File::getFreesyndDataFullPath(filename));
+        language_ = new ConfigFile(fs_utl::File::getRevoltDataFullPath(filename));
     } catch (...) {
         language_ = NULL;
         throw InitializationFailedException(std::format("Unable to load language file : {}", filename));

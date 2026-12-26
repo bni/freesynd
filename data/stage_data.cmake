@@ -1,4 +1,4 @@
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #  Copyright (C) 2023-2026  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -16,8 +16,8 @@
 #  along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # ------------------------------------------------------------------
-# Stages the FreeSynd runtime data into a single build-tree directory.
-# Invoked by the "freesynd-data" target (see data/CMakeLists.txt).
+# Stages the Revolt runtime data into a single build-tree directory.
+# Invoked by the "revolt-data" target (see data/CMakeLists.txt).
 #
 # Resulting layout (identical on every platform):
 #   ${FS_DATA_STAGE}/cursors
@@ -27,7 +27,7 @@
 #
 # Input variables (passed with -D):
 #   FS_DATA_STAGE               destination directory
-#   FS_SOURCE_DATA_DIR          FreeSynd's own data directory (data/)
+#   FS_SOURCE_DATA_DIR          Revolt's own data directory (data/)
 #   FS_ORIGINAL_DATA_PATH       selected original data directory
 #   FS_ORIGINAL_DATA_AVAILABLE  TRUE if the original data directory exists
 # ------------------------------------------------------------------
@@ -38,7 +38,7 @@ file(MAKE_DIRECTORY "${FS_DATA_STAGE}")
 file(COPY "${FS_SOURCE_DATA_DIR}/cursors/" DESTINATION "${FS_DATA_STAGE}/cursors")
 file(COPY "${FS_SOURCE_DATA_DIR}/lang/" DESTINATION "${FS_DATA_STAGE}/lang")
 
-# FreeSynd's own reference data, including every per-version CRC list
+# Revolt's own reference data, including every per-version CRC list
 # (data_floppy.crc, data_plus.crc, data_revolt.crc). The runtime selects the
 # one matching the original data actually present.
 file(COPY "${FS_SOURCE_DATA_DIR}/ref/" DESTINATION "${FS_DATA_STAGE}/ref")

@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2005  Stuart Binge  <skbinge@gmail.com>
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
@@ -144,11 +144,11 @@ void SystemSDL::initialize(bool fullscreen) {
 SDL_Window * SystemSDL::createWindow(bool fullscreen) {
     SDL_Window *sdlWindow = nullptr;
     if (fullscreen) {
-        sdlWindow = SDL_CreateWindow("Freesynd",
+        sdlWindow = SDL_CreateWindow("Revolt",
                              0, 0,
                              SDL_WINDOW_FULLSCREEN);
     } else {
-        sdlWindow = SDL_CreateWindow("Freesynd",
+        sdlWindow = SDL_CreateWindow("Revolt",
                           fs_eng::kScreenWidth * 2, fs_eng::kScreenWidth * 3 / 2,
                           0);
     }
@@ -158,7 +158,7 @@ SDL_Window * SystemSDL::createWindow(bool fullscreen) {
 
 void SystemSDL::showError(const char *errorMsg) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                                "Error in Freesynd",
+                                "Error",
                                 errorMsg,
                                 pWindow_);
     FSERR(Log::k_FLG_IO, "SystemSDL", "showError", (errorMsg));
@@ -729,7 +729,7 @@ bool SystemSDL::loadCursorSprites() {
     LOG(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("loading cursor sprites from file cursors/cursors.png"))
     cursor_rect_.w = cursor_rect_.h = kCursorWidth;
 
-    SDL_Surface* pLoadedSurface = IMG_Load(fs_utl::File::getFreesyndDataFullPath("cursors/cursors.png").c_str());
+    SDL_Surface* pLoadedSurface = IMG_Load(fs_utl::File::getRevoltDataFullPath("cursors/cursors.png").c_str());
 
     if (!pLoadedSurface) {
         FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot load cursors image : %s", SDL_GetError()))

@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2012  Ryan Cocks <ryan@ryancocks.net>
  *   Copyright (C) 2025-2026  Benoit Blancard <benblan@users.sourceforge.net>
@@ -19,8 +19,8 @@
  *
  */
 
-#ifndef FreeSynd_ipastim_h
-#define FreeSynd_ipastim_h
+#ifndef Revolt_ipastim_h
+#define Revolt_ipastim_h
 
 #include <cstdint>
 

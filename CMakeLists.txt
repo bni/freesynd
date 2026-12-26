@@ -1,5 +1,5 @@
 #
-#  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+#  Revolt - a remaster of the classic Bullfrog game "Syndicate".
 #
 #   Copyright (C) 2023-2025  Benoit Blancard <benblan@users.sourceforge.net>
 #
@@ -20,10 +20,10 @@
 cmake_minimum_required (VERSION 3.28)
 
 project(
-  Freesynd
+  Revolt
   VERSION 0.961
   DESCRIPTION "Cross-platform, GPLed reimplementation of the classic Bullfrog game, Syndicate."
-  HOMEPAGE_URL "https://freesynd.sourceforge.io/"
+  HOMEPAGE_URL "https://github.com/bni/revolt"
   LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20 CACHE STRING "The C++ standard to use")
@@ -131,10 +131,10 @@ endif ()
 # Using GNU Coding Standards
 include(GNUInstallDirs)
 
-# FS_DATA_DIR controls the location of the freesynd data
+# FS_DATA_DIR controls the location of the Revolt data
 if (NOT FS_DATA_DIR)
     if (UNIX)
-        SET(FS_DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/freesynd")
+        SET(FS_DATA_DIR "${CMAKE_INSTALL_FULL_DATADIR}/revolt")
     elseif (WIN32)
         SET(FS_DATA_DIR "${CMAKE_INSTALL_PREFIX}")
     endif()

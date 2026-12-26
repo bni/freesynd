@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2011, 2025  Benoit Blancard <benblan@users.sourceforge.net>
  *   Copyright (C) 2011  Joey Parrish  <joey.parrish@gmail.com>
@@ -64,7 +64,7 @@ void ResearchManager::destroy() {
  * \return NULL if a problem has happened
  */
 Research *ResearchManager::loadResearch(Weapon::WeaponType wt) {
-    std::string filename(fs_utl::File::getFreesyndDataFullPath("ref/research.dat"));
+    std::string filename(fs_utl::File::getRevoltDataFullPath("ref/research.dat"));
     try {
         // Loads configuration file
         ConfigFile conf(filename);
@@ -126,7 +126,7 @@ Research *ResearchManager::loadResearch(Weapon::WeaponType wt) {
 }
 
 Research *ResearchManager::loadResearch(Mod::EModType mt, Mod::EModVersion version) {
-    std::string filename(fs_utl::File::getFreesyndDataFullPath("ref/research.dat"));
+    std::string filename(fs_utl::File::getRevoltDataFullPath("ref/research.dat"));
     try {
         // Loads configuration file
         ConfigFile conf(filename);

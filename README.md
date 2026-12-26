@@ -1,4 +1,4 @@
-# FreeSynd fork - [Syndicate](https://en.wikipedia.org/wiki/Syndicate_(1993_video_game)) remake
+# Revolt - [Syndicate](https://en.wikipedia.org/wiki/Syndicate_(1993_video_game)) remaster
 
 ![Screenshot](screenshot.png)
 
@@ -25,7 +25,7 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
 ## Data files
 Original game data files are needed and is not included here.
 
-### User data fiels info
+### User data files info
 macOS: Put data files in ~/Library/Application Support/Syndicate/DATA
 Windows: Should find GOG install. You can also put them in install folder in DATA sub-folder.
 
@@ -68,16 +68,15 @@ cmake --build build --target all -j 6
 ```
 
 ### Start with lots of cash and all weapons and mods unlocked
-./FreeSynd -m 18 -c "STACKED"
+./Revolt -m 18 -c "STACKED"
 
 ## TODO
-* Rename the project to make it distinct from FreeSynd, still a fork but goals are different.
 * New high res icon for current Mac/Windows/Linux. .svg, .icns, .png, .ico
 * Fix build warnings. Use CLion MCP to fix static anlysis warnings.
 * American Revolt support.
 
 ## Wild ideas
-* Multiplayer. American Revolt has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
+* Multiplayer. American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.

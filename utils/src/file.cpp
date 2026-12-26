@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2005  Stuart Binge  <skbinge@gmail.com>
  *   Copyright (C) 2005  Joost Peters  <joostp@users.sourceforge.net>
@@ -237,15 +237,15 @@ static bool getResourcePath(fs::path& resourcePath) {
 #endif
     }
 
-    //! Resolve the FreeSynd asset root from the platform default.
-    static void resolveDefaultFreesyndDataFolder(fs::path& ourDataPath) {
+    //! Resolve the Revolt asset root from the platform default.
+    static void resolveDefaultRevoltDataFolder(fs::path& ourDataPath) {
 #ifdef _WIN32
         // On Windows the default data is next to the executable.
         ourDataPath = exeFolder();
         ourDataPath /= "data";
 #elif defined(__APPLE__)
         if (!getResourcePath(ourDataPath)) {
-            FSERR(Log::k_FLG_GFX, "File", "resolveDefaultFreesyndDataFolder", ("Unable to locate app bundle resources.\n"));
+            FSERR(Log::k_FLG_GFX, "File", "resolveDefaultRevoltDataFolder", ("Unable to locate app bundle resources.\n"));
         }
 #else
         // Under unix it's in the data directory.
@@ -270,7 +270,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         }
 
         userConfFolderPath_ = home;
-        userConfFolderPath_ /= ".freesynd";
+        userConfFolderPath_ /= ".revolt";
 
         if (!fs::exists(userConfFolderPath_)) {
             LOG(Log::k_FLG_IO, "File", "getOrCreateUserConfFolder", ("Creating user config folder %s", userConfFolderPath_.string().c_str()));
@@ -325,7 +325,7 @@ static bool getResourcePath(fs::path& resourcePath) {
     * No control is made on the result format or file existence.
     * \param filename The relative path to one of our data files.
     */
-    std::string File::getFreesyndDataFullPath(const std::string& filename) {
+    std::string File::getRevoltDataFullPath(const std::string& filename) {
         return (ourDataPath_ / filename).string();
     }
 
@@ -423,20 +423,20 @@ static bool getResourcePath(fs::path& resourcePath) {
     * @brief Sets the asset root to the given path, or the platform default if empty.
     * @param path an absolute path, or empty to use the platform default
     */
-    void File::setFreesyndDataFolder(const std::string& path) {
+    void File::setRevoltDataFolder(const std::string& path) {
         if (!path.empty()) {
             fs::path candidate(path);
             if (candidate.is_absolute()) {
                 ourDataPath_ = candidate;
             } else {
-                FSERR(Log::k_FLG_IO, "File", "setFreesyndDataFolder",
+                FSERR(Log::k_FLG_IO, "File", "setRevoltDataFolder",
                     ("--data-dir must be an absolute path, ignoring: %s", path.c_str()));
-                resolveDefaultFreesyndDataFolder(ourDataPath_);
+                resolveDefaultRevoltDataFolder(ourDataPath_);
             }
         } else {
-            resolveDefaultFreesyndDataFolder(ourDataPath_);
+            resolveDefaultRevoltDataFolder(ourDataPath_);
         }
-        LOG(Log::k_FLG_IO, "File", "setFreesyndDataFolder", ("set our data path to %s", ourDataPath_.string().c_str()));
+        LOG(Log::k_FLG_IO, "File", "setRevoltDataFolder", ("set our data path to %s", ourDataPath_.string().c_str()));
     }
 
     void File::upsertSaveDataFolder(const std::string& path) {
@@ -666,7 +666,7 @@ static bool getResourcePath(fs::path& resourcePath) {
 
         for (const CrcListInfo &info : kOriginalDataCrcLists) {
             std::vector<CrcEntry> entries;
-            std::string crcflname = File::getFreesyndDataFullPath(std::string("ref/") + info.file);
+            std::string crcflname = File::getRevoltDataFullPath(std::string("ref/") + info.file);
             if (!readCrcList(crcflname, entries) || entries.empty()) {
                 continue;
             }
@@ -682,7 +682,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         // Custom original data may ship its own checksum list.
         {
             std::vector<CrcEntry> entries;
-            if (readCrcList(File::getFreesyndDataFullPath("ref/original_data.crc"), entries) && !entries.empty()) {
+            if (readCrcList(File::getRevoltDataFullPath("ref/original_data.crc"), entries) && !entries.empty()) {
                 Candidate candidate;
                 candidate.version = OriginalDataVersion::k_Unknown;
                 candidate.label = "Custom data (original_data.crc)";

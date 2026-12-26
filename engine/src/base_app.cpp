@@ -1,5 +1,5 @@
 /*
- *  FreeSynd - a remake of the classic Bullfrog game "Syndicate".
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
  *   Copyright (C) 2023-2025  Benoit Blancard <benblan@users.sourceforge.net>
  *
@@ -45,9 +45,9 @@ int CliParam::parseCommandLine(int argc, char *argv[]) {
 
     app.add_flag("-n,--nosound",disableSound_, "Disable sound");
 
-    std::string desc = "Specify the FreeSynd data directory (cursors, lang, ref). ";
+    std::string desc = "Specify the Revolt data directory (cursors, lang, ref). ";
 #ifdef _WIN32
-    desc.append("Defaults to \"data\" next to freesynd.exe; the original game data is searched in GOG install locations otherwise.");
+    desc.append("Defaults to \"data\" next to revolt.exe; the original game data is searched in GOG install locations otherwise.");
 #elif defined(__APPLE__)
     desc.append("Defaults to the application bundle resources; the original game data is searched in ~/Library/Application Support/Syndicate/DATA otherwise.");
 #else
