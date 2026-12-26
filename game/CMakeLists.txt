@@ -89,6 +89,14 @@ if (APPLE)
 						"${FS_DATA_STAGE}"
 						"$<TARGET_FILE_DIR:revolt>/../Resources")
 
+	add_custom_command(TARGET revolt POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E rename
+				"$<TARGET_FILE:revolt>"
+				"$<TARGET_FILE_DIR:revolt>/revolt"
+		COMMAND /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable revolt"
+				"$<TARGET_BUNDLE_DIR:revolt>/Contents/Info.plist"
+		VERBATIM)
+
 	find_program(DYLIBBUNDLER_EXE dylibbundler REQUIRED)
 
 	add_custom_command(TARGET revolt POST_BUILD
@@ -96,12 +104,12 @@ if (APPLE)
 				"$<TARGET_BUNDLE_DIR:revolt>/Contents/Frameworks"
 		COMMAND ${DYLIBBUNDLER_EXE}
 				-od -b -of
-				-x "$<TARGET_BUNDLE_DIR:revolt>/Contents/MacOS/Revolt"
+				-x "$<TARGET_BUNDLE_DIR:revolt>/Contents/MacOS/revolt"
 				-d "$<TARGET_BUNDLE_DIR:revolt>/Contents/Frameworks/"
 				-p "@loader_path/../Frameworks/"
 		COMMENT "Bundling dylibs into Revolt.app/Contents/Frameworks"
 		VERBATIM)
-		
+
 	# Override certain properties to make the revolt
 	# executable into an application bundle for macOS.
 	set_target_properties (revolt PROPERTIES
@@ -114,7 +122,7 @@ if (APPLE)
 		MACOSX_BUNDLE_COPYRIGHT "© 2027 Revolt Team"
 		RESOURCE "${MACOS_ASSETS}"
 	)
-	
+
 elseif (WIN32)
     install (TARGETS revolt DESTINATION .)
 else ()

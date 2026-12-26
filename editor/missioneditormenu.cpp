@@ -321,7 +321,7 @@ void MissionEditorMenu::setTileTypeName(fs_eng::Tile::EType tileType) {
     tileTypeDesc_ = std::format("is {}", typeAsStr);
 }
 
-void MissionEditorMenu::getPedTypeAsString(fs_knl::PedInstance::PedType pedType, string &destStr ) {
+void MissionEditorMenu::getPedTypeAsString(fs_knl::PedInstance::PedType pedType, std::string &destStr ) {
     switch (pedType) {
     case fs_knl::PedInstance::kPedTypeAgent:
         destStr = "Agent";
@@ -346,7 +346,7 @@ void MissionEditorMenu::selectHoveredObject() {
     targetNatureAndId_ = std::format("{} ({})", targetHovered_->natureName(), targetHovered_->id());
     if (targetSelected_->is(fs_knl::MapObject::kNaturePed)) {
         fs_knl::PedInstance *pPed = dynamic_cast<fs_knl::PedInstance *>(targetSelected_);
-        string pedType;
+        std::string pedType;
         getPedTypeAsString(pPed->type(), pedType);
         targetPedType_ = std::format("is {}", pedType.c_str());
     }

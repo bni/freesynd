@@ -54,7 +54,7 @@ public:
 
     std::string getLogMask() const { return logMask_; }
 
-    //! Optional absolute path to the FreeSynd asset root (--data-dir), empty for the platform default.
+    //! Optional absolute path to the Revolt asset root (--data-dir), empty for the platform default.
     std::string getDataDir() const { return dataDir_; }
 protected:
     virtual void addOptions([[maybe_unused]] CLI::App &app) {};
@@ -66,12 +66,12 @@ private:
     bool disableSound_;
     //! This variable stores the log mask to init log. By default we activate all logs
     std::string logMask_ = "ALL";
-    //! Override for the FreeSynd asset root (cursors/, lang/, ref/ and original data).
+    //! Override for the Revolt asset root (cursors/, lang/, ref/ and original data).
     std::string dataDir_;
 };
 
 /*!
- * Base class for a Freesynd application.
+ * Base class for a Revolt application.
  */
 class BaseApp {
 public:

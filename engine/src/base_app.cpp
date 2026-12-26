@@ -120,12 +120,13 @@ bool BaseApp::initialize() {
         const CliParam& param = getCliParam();
         context_->readConfiguration(param.getDataDir());
 
+        // The original data is checked on every launch so that switching data
+        // sets is detected immediately. Set test_data = false in user.conf to
+        // skip the check.
         if (context_->isTestFiles()) {
             if (!fs_utl::File::testOriginalData()) {
                 throw InitializationFailedException("Original files are not correct. Check logs for details");
             }
-            // do not tests files from now
-            context_->deactivateTestFlag();
         }
 
         system_->initialize(context_->isFullScreen());

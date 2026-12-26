@@ -68,7 +68,7 @@ protected:
 
     void setTileTypeName(fs_eng::Tile::EType tileType);
 
-    void getPedTypeAsString(fs_knl::PedInstance::PedType type, string &destStr );
+    void getPedTypeAsString(fs_knl::PedInstance::PedType type, std::string &destStr );
 
 protected:
     fs_knl::Mission *mission_;

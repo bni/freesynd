@@ -21,7 +21,7 @@
 # show up in IDEs unless they are listed in add_library.
 
 # ------------------------------------------------------------------
-# Stage all runtime data into a single build-tree directory. FreeSynd's
+# Stage all runtime data into a single build-tree directory. Revolt's
 # own data (cursors/, lang/, ref/) is copied next to the selected original
 # Syndicate data set, which is staged as "data/". Every platform deploys
 # from this directory so the resulting layout is identical everywhere:

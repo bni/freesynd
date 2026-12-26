@@ -25,6 +25,7 @@
 
 #include <locale>
 #include <format>
+#include <fstream>
 
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
@@ -49,11 +50,11 @@ AppContext::~AppContext() {
 
 /*!
  * Reads the user configuration and sets up the data and save folders.
- * @param dataDir Optional absolute path overriding the FreeSynd asset root (from --data-dir).
+ * @param dataDir Optional absolute path overriding the Revolt asset root (from --data-dir).
  * @throw InitializationFailedException if any problem during reading config file
  */
 void AppContext::readConfiguration(const std::string& dataDir) {
-    // Resolve the FreeSynd asset root first: the original data default and the
+    // Resolve the Revolt asset root first: the original data default and the
     // language file are relative to it.
     fs_utl::File::setRevoltDataFolder(dataDir);
 
@@ -209,12 +210,6 @@ void AppContext::getMessage(const std::string & id, std::string & msg) {
 void AppContext::updateIntroFlag() {
     LOG(Log::k_FLG_IO, "AppContext", "updateIntroFlag", ("Setting play_intro to false in %s", userConfPath_.string().c_str()))
     userConf_.add("play_intro", false);
-    saveUserConf();
-}
-
-void AppContext::deactivateTestFlag() {
-    LOG(Log::k_FLG_IO, "AppContext", "deactivateTestFlag", ("Setting test_data to false in %s", userConfPath_.string().c_str()))
-    userConf_.add("test_data", false);
     saveUserConf();
 }
 

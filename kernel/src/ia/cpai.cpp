@@ -32,7 +32,7 @@ namespace fs_knl {
  * Original `vtable_34568`: the combat-strength weight added for each loaded
  * weapon type (indexed by weapon type - 2). Types outside 2..9 contribute 0.
  */
-//! Maps an original weapon type code to the FreeSynd WeaponType.
+//! Maps an original weapon type code to the Revolt WeaponType.
 static Weapon::WeaponType cpWeaponFromOriginal(uint8_t originalType) {
     switch (originalType) {
         case 0x01: return Weapon::Persuadatron;
@@ -281,7 +281,7 @@ void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
             }
             break;
         case kCPObjType2: {
-            // func_16612: pick the access-card weapon and use it. FreeSynd has
+            // func_16612: pick the access-card weapon and use it. Revolt has
             // no access-card/door use, so selecting it is the closest state.
             if (agent.pPed != nullptr) {
                 for (size_t i = 0; i < agent.pPed->numWeapons(); ++i) {
@@ -612,7 +612,7 @@ void CPManager::processAction(CPAgent &agent, uint8_t action,
     // Original process_action (0x25a10): apply the command packet to the
     // agent's ped. The "group" variants iterate the four people of the
     // player's group; the port applies them to every agent of the same CP
-    // team. The bridge reuses the same FreeSynd actions as
+    // team. The bridge reuses the same Revolt actions as
     // MissionManager::createScriptedActionsForPed.
     if (agent.pPed == nullptr) {
         return;
@@ -707,7 +707,7 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
             pPed->setHealth(-1);
             break;
 
-        // ---- Outliers / no FreeSynd equivalent ------------------------
+        // ---- Outliers / no Revolt equivalent ------------------------
         case kCPActNetworkReload:
         case kCPActNetworkStop:
         case kCPActNetworkInit:

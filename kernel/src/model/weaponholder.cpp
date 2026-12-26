@@ -344,7 +344,7 @@ int shootingWeaponPreference(Weapon::WeaponType type) {
 /*!
  * Original choose_best_weapon (0x3a390 / vtable_3a340): the maximum distance at
  * which each weapon type is picked. The values match the weapon definition
- * ranges except the Flamer, whose original pick range is 512 while FreeSynd
+ * ranges except the Flamer, whose original pick range is 512 while Revolt
  * deliberately sets its shot range to 1152.
  */
 int shootingWeaponRange(Weapon::WeaponType type) {

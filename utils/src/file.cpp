@@ -550,7 +550,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         const char *label;
     };
 
-    //! Every original data set FreeSynd knows how to verify.
+    //! Every original data set Revolt knows how to verify.
     static const CrcListInfo kOriginalDataCrcLists[] = {
         { "data_floppy.crc", OriginalDataVersion::k_Floppy, "Syndicate" },
         { "data_plus.crc",   OriginalDataVersion::k_Plus,   "Syndicate Plus" },
@@ -694,7 +694,7 @@ static bool getResourcePath(fs::path& resourcePath) {
 
         if (candidates.empty()) {
             FSERR(Log::k_FLG_IO, "File", "testOriginalData",
-                ("Checksums file for original data is not found. Look at INSTALL/README file for possible solutions."))
+                ("Checksums file for original data is not found. The Revolt data directory is incomplete."))
             return false;
         }
 
@@ -713,7 +713,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         }
 
         FSERR(Log::k_FLG_IO, "File", "testOriginalData",
-            ("No supported original Syndicate data set matched.\nLook at INSTALL/README file for possible solutions."))
+            ("No supported original Syndicate data set matched.\nCheck that the original Syndicate data files are complete."))
         for (const Candidate &candidate : candidates) {
             FSERR(Log::k_FLG_IO, "File", "testOriginalData",
                 ("  %s: %zu missing, %zu with bad CRC (of %zu entries)",

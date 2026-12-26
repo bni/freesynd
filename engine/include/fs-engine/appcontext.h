@@ -43,7 +43,7 @@ public:
     ~AppContext();
 
     //! Reads the user configuration and sets up data/save folders.
-    //! \param dataDir Optional absolute path overriding the FreeSynd asset root (from --data-dir).
+    //! \param dataDir Optional absolute path overriding the Revolt asset root (from --data-dir).
     void readConfiguration(const std::string& dataDir);
 
     bool isFullScreen() { return fullscreen_; }
@@ -58,8 +58,6 @@ public:
 
     //! Sets the intro flag to false in the config file
     void updateIntroFlag();
-    //! Sets the test files flag to false in the config file
-    void deactivateTestFlag();
     //! Sets the sound volume parameter to the given value in the config file
     void updateSoundVolume(int volume);
 

@@ -141,4 +141,4 @@ private:
 };
 }
 
-#endif  // FREESYND_UTILS_LOG_H_
+#endif  // REVOLT_UTILS_LOG_H_

@@ -1,280 +1,159 @@
-// ConfigFile.h
-// Class for reading named values from configuration files
-// Richard J. Wagner  v2.1  24 May 2004  wagnerr@umich.edu
-// Modified by Joey Parrish, June 2011 joey.parrish@gmail.com
-// Modified by Benoit Blancard, 2024 <benblan@users.sourceforge.net>
+#ifndef FS_UTILS_IO_CONFIGFILE_H
+#define FS_UTILS_IO_CONFIGFILE_H
 
-// Copyright (c) 2004 Richard J. Wagner
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to
-// deal in the Software without restriction, including without limitation the
-// rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
-// sell copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
-// IN THE SOFTWARE.
-
-#ifndef CONFIGFILE_H
-#define CONFIGFILE_H
-
-#include <string>
-#include <map>
-#include <vector>
-#include <iostream>
-#include <fstream>
+#include <cctype>
+#include <iosfwd>
 #include <sstream>
-#include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <unordered_map>
+#include <vector>
 
-using std::string;
-
-
-/*! \brief
- * Typical usage
- * -------------
+/*!
+ * \brief Reader/writer for the "key = value" configuration files used by
+ * Revolt (user.conf, language files, weapons.dat, research.dat...).
  *
- * Given a configuration file "settings.inp":
- *   atoms  = 25
- *   length = 8.0  # nanometers
- *   name = Reece Surcher
+ * Format:
+ *   - one "key = value" pair per line;
+ *   - a '#' starts a comment that runs to the end of the line;
+ *   - whitespace around the key and the value is ignored;
+ *   - the value keeps its inner whitespace and any '=' characters.
  *
- * Named values are read in various ways, with or without default values:
- *   ConfigFile config( "settings.inp" );
- *   int atoms = config.read<int>( "atoms" );
- *   double length = config.read( "length", 10.0 );
- *   string author, title;
- *   config.readInto( author, "name" );
- *   config.readInto( title, "title", string("Untitled") );
+ * Values are read with read<T>() or readInto<T>(). A missing key either
+ * throws (read without a default) or falls back to the supplied default
+ * value. add() updates an existing key in place, preserving the rest of the
+ * file (including comments), or appends the key at the end.
  *
- * See file example.cpp for more examples.
+ * Supported value types are std::string, bool and the arithmetic types.
  */
 class ConfigFile {
-// Data
-protected:
-    string myDelimiter;  // separator between key and value
-    string myComment;    // separator between value and comments
-    string mySentry;     // optional string to signal end of file
-    std::map<string,string> myContents;  // extracted keys and values
-    std::vector<string> myLines;
-    std::map<string,size_t> myLineNumbers;
-
-    typedef std::map<string,string>::iterator mapi;
-    typedef std::map<string,string>::const_iterator mapci;
-
-// Methods
 public:
-    ConfigFile( string filename,
-                string delimiter = "=",
-                string comment = "#",
-                string sentry = "" );
     ConfigFile();
+    explicit ConfigFile(const std::string &filename);
 
-    // Search for key and read value or optional default value
-    template<class T> T read( const string& key ) const;  // call as read<T>
-    template<class T> T read( const string& key, const T& value ) const;
-    template<class T> bool readInto( T& var, const string& key ) const;
-    template<class T>
-    bool readInto( T& var, const string& key, const T& value ) const;
+    //! Returns the value for key, or defaultValue if the key is absent.
+    template <typename T>
+    T read(const std::string &key, const T &defaultValue) const {
+        auto it = values_.find(key);
+        return it == values_.end() ? defaultValue : fromText<T>(it->second);
+    }
 
-    // Modify keys and values
-    template<class T> void add( string key, const T& value );
-    void remove( const string& key );
+    //! Returns the value for key. Throws std::out_of_range if it is absent.
+    template <typename T>
+    T read(const std::string &key) const {
+        auto it = values_.find(key);
+        if (it == values_.end()) {
+            throw std::out_of_range("ConfigFile: missing key: " + key);
+        }
+        return fromText<T>(it->second);
+    }
 
-    // Check whether key exists in configuration
-    bool keyExists( const string& key ) const;
+    //! Assigns the value for key to var. Returns true if the key was found.
+    template <typename T>
+    bool readInto(T &var, const std::string &key) const {
+        auto it = values_.find(key);
+        if (it == values_.end()) {
+            return false;
+        }
+        var = fromText<T>(it->second);
+        return true;
+    }
 
-    // Check or change configuration syntax
-    string getDelimiter() const { return myDelimiter; }
-    string getComment() const { return myComment; }
-    string getSentry() const { return mySentry; }
-    string setDelimiter( const string& s )
-        { string old = myDelimiter;  myDelimiter = s;  return old; }
-    string setComment( const string& s )
-        { string old = myComment;  myComment = s;  return old; }
+    //! Assigns the value for key, or defaultValue if absent. Returns true if found.
+    template <typename T>
+    bool readInto(T &var, const std::string &key, const T &defaultValue) const {
+        auto it = values_.find(key);
+        if (it == values_.end()) {
+            var = defaultValue;
+            return false;
+        }
+        var = fromText<T>(it->second);
+        return true;
+    }
 
-    // Write or read configuration
-    friend std::ostream& operator<<( std::ostream& os, const ConfigFile& cf );
-    friend std::istream& operator>>( std::istream& is, ConfigFile& cf );
+    //! Sets key to value, updating its line in place or appending a new one.
+    template <typename T>
+    void add(const std::string &key, const T &value) {
+        setValue(trim(key), toText(value));
+    }
 
-protected:
-    template<class T> static string T_as_string( const T& t );
-    template<class T> static T string_as_T( const string& s );
-    static void trim( string& s );
+    //! Returns true when key is present in the file.
+    bool keyExists(const std::string &key) const;
 
+    //! Removes key and the line it was read from.
+    void remove(const std::string &key);
 
-// Exception types
-public:
-    struct file_not_found {
-        string filename;
-        file_not_found( const string& filename_ = string() )
-            : filename(filename_) {} };
-    struct key_not_found {  // thrown only by T read(key) variant of read()
-        string key;
-        key_not_found( const string& key_ = string() )
-            : key(key_) {} };
+private:
+    //! Parses "key = value" lines from the stream.
+    void parse(std::istream &in);
+
+    //! Stores value under key, rewriting its line if it already exists.
+    void setValue(const std::string &key, const std::string &value);
+
+    //! Converts a value to its textual representation.
+    template <typename T>
+    static std::string toText(const T &value);
+
+    //! Converts a string to the requested type.
+    template <typename T>
+    static T fromText(const std::string &text);
+
+    //! Strips leading and trailing whitespace.
+    static std::string trim(const std::string &text);
+
+    //! All lines of the file, kept verbatim so comments survive a rewrite.
+    std::vector<std::string> lines_;
+    //! Parsed key/value pairs.
+    std::unordered_map<std::string, std::string> values_;
+    //! Index of the line each key was read from.
+    std::unordered_map<std::string, std::size_t> lineIndex_;
+
+    friend std::ostream &operator<<(std::ostream &os, const ConfigFile &config);
+    friend std::istream &operator>>(std::istream &is, ConfigFile &config);
 };
 
+//! Writes every line of the configuration file to the stream.
+std::ostream &operator<<(std::ostream &os, const ConfigFile &config);
 
-/* static */
-template<class T>
-string ConfigFile::T_as_string( const T& t )
-{
-    // Convert from a T to a string
-    // Type T must support << operator
-    std::ostringstream ost;
-    ost << t;
-    return ost.str();
-}
+//! Reads the configuration file from the stream, replacing its content.
+std::istream &operator>>(std::istream &is, ConfigFile &config);
 
 
-/* static */
-template<>
-inline string ConfigFile::T_as_string<bool>( const bool& t )
-{
-    return t ? "true" : "false";
-}
-
-
-/* static */
-template<class T>
-T ConfigFile::string_as_T( const string& s )
-{
-    // Convert from a string to a T
-    // Type T must support >> operator
-    T t;
-    std::istringstream ist(s);
-    ist >> t;
-    return t;
-}
-
-
-/* static */
-template<>
-inline string ConfigFile::string_as_T<string>( const string& s )
-{
-    // Convert from a string to a string
-    // In other words, do nothing
-    return s;
-}
-
-
-/* static */
-template<>
-inline bool ConfigFile::string_as_T<bool>( const string& s )
-{
-    // Convert from a string to a bool
-    // Interpret "false", "F", "no", "n", "0" as false
-    // Interpret "true", "T", "yes", "y", "1", "-1", or anything else as true
-    bool b = true;
-    string sup = s;
-
-    // Capitalize the string
-    std::transform(sup.begin(), sup.end(), sup.begin(),
-                   [](unsigned char c){ return std::toupper(c); }
-                  );
-
-    if( sup==string("FALSE") || sup==string("F") ||
-        sup==string("NO") || sup==string("N") ||
-        sup==string("0") || sup==string("NONE") )
-        b = false;
-    return b;
-}
-
-
-template<class T>
-T ConfigFile::read( const string& key ) const
-{
-    // Read the value corresponding to key
-    mapci p = myContents.find(key);
-    if( p == myContents.end() ) throw key_not_found(key);
-    return string_as_T<T>( p->second );
-}
-
-
-template<class T>
-T ConfigFile::read( const string& key, const T& value ) const
-{
-    // Return the value corresponding to key or given default value
-    // if key is not found
-    mapci p = myContents.find(key);
-    if( p == myContents.end() ) return value;
-    return string_as_T<T>( p->second );
-}
-
-
-template<class T>
-bool ConfigFile::readInto( T& var, const string& key ) const
-{
-    // Get the value corresponding to key and store in var
-    // Return true if key is found
-    // Otherwise leave var untouched
-    mapci p = myContents.find(key);
-    bool found = ( p != myContents.end() );
-    if( found ) var = string_as_T<T>( p->second );
-    return found;
-}
-
-
-template<class T>
-bool ConfigFile::readInto( T& var, const string& key, const T& value ) const
-{
-    // Get the value corresponding to key and store in var
-    // Return true if key is found
-    // Otherwise set var to given default
-    mapci p = myContents.find(key);
-    bool found = ( p != myContents.end() );
-    if( found )
-        var = string_as_T<T>( p->second );
-    else
-        var = value;
-    return found;
-}
-
-
-template<class T>
-void ConfigFile::add( string key, const T& value )
-{
-    // Add a key with given value
-    string v = T_as_string( value );
-    trim(key);
-    trim(v);
-    mapci p = myContents.find(key);
-    if (p == myContents.end()) {
-        myLineNumbers[key] = myLines.size();
-        // we need to be sure that we have a line availiable to add key
-        myLines.push_back("");
+template <typename T>
+std::string ConfigFile::toText(const T &value) {
+    if constexpr (std::is_same_v<T, bool>) {
+        return value ? "true" : "false";
+    } else if constexpr (std::is_same_v<T, std::string>) {
+        return value;
+    } else {
+        std::ostringstream out;
+        out << value;
+        return out.str();
     }
-    myLines[myLineNumbers[key]] = key + " " + myDelimiter + " " + v;
-    myContents[key] = v;
-    return;
 }
 
-#endif  // CONFIGFILE_H
 
-// Release notes:
-// v1.0  21 May 1999
-//   + First release
-//   + Template read() access only through non-member readConfigFile()
-//   + ConfigurationFileBool is only built-in helper class
-//
-// v2.0  3 May 2002
-//   + Shortened name from ConfigurationFile to ConfigFile
-//   + Implemented template member functions
-//   + Changed default comment separator from % to #
-//   + Enabled reading of multiple-line values
-//
-// v2.1  24 May 2004
-//   + Made template specializations inline to avoid compiler-dependent linkage
-//   + Allowed comments within multiple-line values
-//   + Enabled blank line termination for multiple-line values
-//   + Added optional sentry to detect end of configuration file
-//   + Rewrote messy trimWhitespace() function as elegant trim()
+template <typename T>
+T ConfigFile::fromText(const std::string &text) {
+    if constexpr (std::is_same_v<T, std::string>) {
+        return text;
+    } else if constexpr (std::is_same_v<T, bool>) {
+        // Truthy unless explicitly one of the false spellings.
+        std::string lower;
+        lower.reserve(text.size());
+        for (char c : text) {
+            lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        }
+        return !(lower.empty() || lower == "false" || lower == "f" ||
+                 lower == "no" || lower == "n" || lower == "0" || lower == "none");
+    } else if constexpr (std::is_floating_point_v<T>) {
+        return static_cast<T>(std::stod(text));
+    } else if constexpr (std::is_signed_v<T>) {
+        return static_cast<T>(std::stoll(text));
+    } else {
+        return static_cast<T>(std::stoull(text));
+    }
+}
+
+#endif // FS_UTILS_IO_CONFIGFILE_H

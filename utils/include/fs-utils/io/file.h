@@ -84,7 +84,7 @@ namespace fs_utl {
         static const char *originalDataVersionLabel(OriginalDataVersion version);
 
         //*************************************
-        // Freesynd files apis
+        // Revolt files apis
         //*************************************
         //! Returns the full path of the given resource using the current root path.
         static std::string getRevoltDataFullPath(const std::string& filename);
