@@ -121,6 +121,31 @@ TEST_CASE( "PedAction", "[kernel][ped]" ) {
     }
 }
 
+TEST_CASE( "Scripted mission end commands", "[kernel][ped]" ) {
+    fs_knl::PedInstance cut(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
+    cut.setStartHealth(10);
+    cut.goToState(fs_knl::kPedActionStateStanding);
+    fs_knl::Mission mission;
+
+    // Original scenario type 11 -> fn_S_PERSON_NEXT_COMMAND command 0x0B
+    SECTION( "MissionCompleteAction completes the mission") {
+        cut.addMovementAction(new fs_knl::MissionCompleteAction(), false);
+
+        cut.executeAction(100, &mission);
+
+        REQUIRE( mission.completed() );
+    }
+
+    // Original scenario type 7 -> fn_S_PERSON_NEXT_COMMAND command 0x07
+    SECTION( "MissionFailedAction fails the mission") {
+        cut.addMovementAction(new fs_knl::MissionFailedAction(), false);
+
+        cut.executeAction(100, &mission);
+
+        REQUIRE( mission.failed() );
+    }
+}
+
 TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     fs_eng::AppContext appCtx;
     SilentSoundManager soundMgr;

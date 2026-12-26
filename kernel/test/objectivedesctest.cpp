@@ -49,6 +49,35 @@ private:
     bool objectiveEndedCalled_;
 };
 
+//! Objective that always fails when evaluated.
+class FailingObjective : public fs_knl::ObjectiveDesc {
+protected:
+    void doEvaluate(fs_knl::Mission *) override { endObjective(false); }
+};
+
+//! Objective that stays active forever (never completes).
+class PendingObjective : public fs_knl::ObjectiveDesc {
+protected:
+    void doEvaluate(fs_knl::Mission *) override {}
+};
+
+//! Completes on the given evaluation, and records whether handleStart() ran.
+class DelayedObjective : public fs_knl::ObjectiveDesc {
+public:
+    explicit DelayedObjective(int succeedsOnEvaluation) : threshold_(succeedsOnEvaluation) {}
+    bool startNotified = false;
+protected:
+    void handleStart() override { startNotified = true; }
+    void doEvaluate(fs_knl::Mission *) override {
+        if (++evaluations_ >= threshold_) {
+            endObjective(true);
+        }
+    }
+private:
+    int threshold_;
+    int evaluations_ = 0;
+};
+
 TEST_CASE( "ObjectiveDesc", "[kernel][objectivedesc]" ) {
 
     fs_eng::AppContext appCtx;
@@ -110,6 +139,94 @@ TEST_CASE( "ObjectiveDesc", "[kernel][objectivedesc]" ) {
 
             REQUIRE( cut.status == fs_knl::kFailed );
         }
+    }
+
+    SECTION( "Mission::checkObjectives evaluates every objective slot") {
+        mission.addObjective(new ObjectiveDescImpl());
+        mission.addObjective(new ObjectiveDescImpl());
+
+        mission.checkObjectives();
+
+        // Both objectives complete -> mission succeeds.
+        REQUIRE( mission.completed() );
+    }
+
+    SECTION( "Mission::checkObjectives fails on a non-current objective") {
+        // Objective 0 is the current one and succeeds; objective 1 (started
+        // silently) fails. The original fails the mission on any failing slot.
+        mission.addObjective(new ObjectiveDescImpl());
+        mission.addObjective(new FailingObjective());
+
+        mission.checkObjectives();
+
+        REQUIRE( mission.failed() );
+    }
+
+    SECTION( "Mission::checkObjectives stays running while an objective is active") {
+        mission.addObjective(new PendingObjective());
+        mission.addObjective(new ObjectiveDescImpl());
+
+        mission.checkObjectives();
+
+        REQUIRE( mission.isRunning() );
+    }
+
+    SECTION( "A silently armed objective signals when it becomes current") {
+        auto *first = new DelayedObjective(2);
+        auto *second = new DelayedObjective(3);
+        mission.addObjective(first);
+        mission.addObjective(second);
+
+        // First tick: objective 1 is armed silently, no HUD signal.
+        mission.checkObjectives();
+        REQUIRE_FALSE( second->startNotified );
+
+        // Second tick: objective 0 completes, objective 1 is still not current.
+        mission.checkObjectives();
+        REQUIRE_FALSE( second->startNotified );
+
+        // Third tick: objective 1 becomes current -> its start event fires.
+        mission.checkObjectives();
+        REQUIRE( second->startNotified );
+        REQUIRE( mission.completed() );
+    }
+
+    SECTION( "Mission fails when the whole squad is dead, with no objective") {
+        agent1.setHealth(0);
+        agent2.setHealth(0);
+        agent3.setHealth(0);
+
+        mission.checkObjectives();
+
+        REQUIRE( mission.failed() );
+    }
+
+    SECTION( "ObjTakeWeapon without a target stays active") {
+        // Original type 0x05 (`func_108b8`) has no death check: a destroyed or
+        // missing target just leaves the objective active.
+        mission.addObjective(new fs_knl::ObjTakeWeapon(nullptr));
+
+        mission.checkObjectives();
+
+        REQUIRE( mission.isRunning() );
+    }
+
+    SECTION( "ObjProtect is a fail-only constraint") {
+        // Original type 0x03 (`func_10889`) never completes the slot; the win
+        // comes from the scripted mission-complete command. It only fails when
+        // the protected ped dies.
+        fs_knl::PedInstance target(7, nullptr, fs_knl::PedInstance::kPedTypeCivilian, false, 128);
+        target.setHealth(10);
+        auto *pObj = new fs_knl::ObjProtect(&target);
+        mission.addObjective(pObj);
+
+        mission.checkObjectives();
+        REQUIRE( pObj->status == fs_knl::kStarted );
+        REQUIRE( mission.isRunning() );
+
+        target.setHealth(0);
+        mission.checkObjectives();
+        REQUIRE( mission.failed() );
     }
 
     SECTION( "ObjEvacuate") {

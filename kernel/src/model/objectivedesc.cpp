@@ -32,9 +32,25 @@
 namespace fs_knl {
 
 void ObjectiveDesc::start() {
-    LOG(Log::k_FLG_GAME, "ObjectiveDesc","start", ("Objective has started"))
-    status = kStarted;
-    handleStart();
+    startObjective(true);
+}
+
+void ObjectiveDesc::startSilently() {
+    startObjective(false);
+}
+
+void ObjectiveDesc::startObjective(bool fireEvents) {
+    if (status == kNotStarted) {
+        LOG(Log::k_FLG_GAME, "ObjectiveDesc","start", ("Objective has started"))
+        status = kStarted;
+    }
+    // Emit the start event at most once. An objective armed with
+    // startSilently() still emits it the first time it becomes the signalled
+    // objective (Mission::cur_objective_).
+    if (fireEvents && !notified_) {
+        notified_ = true;
+        handleStart();
+    }
 }
 /*!
  * Evaluate the objective. By default, only started objectives can
@@ -69,7 +85,9 @@ void ObjectiveDesc::endObjective(bool succeeded) {
  * All targeted objectives sets the current target to the objective target.
  */
 void TargetObjective::handleStart() {
-    EventManager::fire<TargetObjectiveStartedEvent>(p_target_);
+    if (p_target_ != nullptr) {
+        EventManager::fire<TargetObjectiveStartedEvent>(p_target_);
+    }
 }
 
 ObjPersuade::ObjPersuade(MapObject * pMapObject) : TargetObjective(pMapObject) {
@@ -122,12 +140,15 @@ ObjProtect::ObjProtect(MapObject * pMapObject) : TargetObjective(pMapObject) {
  */
 void ObjProtect::doEvaluate([[maybe_unused]] Mission *pMission) {
     auto p = static_cast<PedInstance *>(p_target_);
+    if (p == nullptr) {
+        return;
+    }
     if (p->isDead()) {
-        // Target is dead -> objective is failed
+        // Target is dead -> objective is failed. Original type 0x03
+        // (`func_10889`) only ever fails here; it never sets the slot's status
+        // word. The mission is won by the scripted "protected target reached
+        // destination" command (scenario type 11 -> MissionCompleteAction).
         endObjective(false);
-    } else if(p->currentAction() == nullptr) {
-        // Ped has finished all his actions
-        endObjective(true);
     }
 }
 
@@ -194,15 +215,17 @@ ObjTakeWeapon::ObjTakeWeapon(MapObject * pWeapon) : TargetObjective(pWeapon) {
  */
 void ObjTakeWeapon::doEvaluate([[maybe_unused]] Mission *pMission) {
     auto pWeapon = static_cast<WeaponInstance *>(p_target_);
+    // The original type 0x05 (`func_108b8`) has no death check: if the weapon
+    // is destroyed the objective simply never completes. `onTargetRemoved()`
+    // clears the reference when the mission frees the destroyed weapon, so a
+    // null target just leaves the objective active.
+    if (pWeapon == nullptr) {
+        return;
+    }
 
-    if (pWeapon->isDead()) {
-        endObjective(false);
-    } else {
-        PedInstance *owner = pWeapon->owner();
-        if (owner && owner->isOurAgent())
-        {
-            endObjective(true);
-        }
+    PedInstance *owner = pWeapon->owner();
+    if (owner && owner->isOurAgent()) {
+        endObjective(true);
     }
 }
 

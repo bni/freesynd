@@ -940,6 +940,11 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
         } else if (sc.type == LevelData::kScenarioTypeEscape) {
             LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Escape"))
             pPed->addToDefaultActions(new EscapeAction());
+            // Original scenario type 7 issues `fn_S_PERSON_NEXT_COMMAND` command
+            // 0x07, which calls level_failed directly, independently of any
+            // objective. Add the explicit failure so non-assassinate scripts
+            // behave faithfully too.
+            pPed->addToDefaultActions(new MissionFailedAction());
         } else if (sc.type == LevelData::kScenarioTypeReset) {
             LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Reset actions"))
             pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
@@ -950,6 +955,12 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
                 // on the last action, add a reset
                 pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
             }
+        } else if (sc.type == 11) {
+            // Original scenario type 11 emits `fn_S_PERSON_NEXT_COMMAND` command
+            // 0x0B, which calls level_complete: the protected target reached
+            // its destination, the mission is won.
+            LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" scenario type 11 (protected target reached destination)"))
+            pPed->addToDefaultActions(new MissionCompleteAction());
         } else {
             LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - unknown type %d", sc.type))
         }

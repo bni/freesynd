@@ -484,6 +484,32 @@ protected:
 };
 
 /*!
+ * Ports the scripted "mission complete" command (original command type 0x0B of
+ * `fn_S_PERSON_NEXT_COMMAND`, `vtable_31f8c` index 0xA -> `level_complete`).
+ * It is emitted by scenario type 11 (protected target reached destination).
+ */
+class MissionCompleteAction : public MovementAction {
+public:
+    MissionCompleteAction():
+        MovementAction(kActTypeUndefined, false, true) {}
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * Ports the scripted "mission failed" command (original command type 0x07 of
+ * `fn_S_PERSON_NEXT_COMMAND`, `vtable_31f8c` index 0x6 -> `level_failed`).
+ * It is emitted by scenario type 7 (assassinate target escaped).
+ */
+class MissionFailedAction : public MovementAction {
+public:
+    MissionFailedAction():
+        MovementAction(kActTypeUndefined, false, true) {}
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
  * This action does nothing but its presence makes all scripted to start again
  * and potentially change source of actions.
  */

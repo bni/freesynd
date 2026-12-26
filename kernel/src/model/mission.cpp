@@ -374,6 +374,11 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
         pWeapon->animate(diff);
         if (pWeapon->health() <= 0) {
             // Destroyed by damage (or a spent time bomb): remove and free it.
+            // Tell any objective targeting it first (the original keeps the
+            // thing record and only observes its state).
+            for (ObjectiveDesc *pObjective : objectives_) {
+                pObjective->onTargetRemoved(pWeapon);
+            }
             delete pWeapon;
             it = weaponsOnGround_.erase(it);
         } else {
@@ -401,35 +406,76 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
 /*!
  * Checks if objectives are completed or failed and updates
  * mission status.
+ *
+ * Faithful port of the objective pass of the original `check_end_level`
+ * (0x105e0) / `vtable_10550`: every objective slot is evaluated each frame,
+ * independently of the player's progress order. Any failing objective fails
+ * the mission immediately, and the mission succeeds once every slot is
+ * completed. The original latches each slot's status word (0 = active,
+ * 1 = completed); the port keeps the same idea with EObjectiveStatus.
  */
 void Mission::checkObjectives() {
-    // We only check the current objective
-    if (cur_objective_ < objectives_.size()) {
-        ObjectiveDesc * pObj = objectives_[cur_objective_];
+    if (status_ != kMissionStatusRunning) {
+        // The original stops running the objective pass once the mission has
+        // been marked complete/failed by `level_complete`/`level_failed`.
+        return;
+    }
 
-        // If it's the first time the objective is checked,
-        // declares it started
-        if (pObj->status == kNotStarted) {
-            LOG(Log::k_FLG_GAME, "Mission", "checkObjectives()", ("Start objective : %d", cur_objective_));
-            // An objective has just started, warn all listeners
+    // Original check_end_level top: once no agent slot is left active the
+    // mission fails, independently of the objective list. The raw test is
+    // `deadCount == activeCount` where `person[0x1d]&0x04` marks an occupied
+    // agent slot, which reduces to "all squad slots are dead".
+    if (squad_->isAllDead()) {
+        endWithStatus(kMissionStatusFailed);
+        return;
+    }
+
+    if (objectives_.empty()) {
+        return;
+    }
+
+    bool anyFailed = false;
+    bool allCompleted = true;
+
+    for (size_t i = 0; i < objectives_.size(); i++) {
+        ObjectiveDesc *pObj = objectives_[i];
+
+        // Arm the objective for evaluation. Only the objective currently
+        // signalled on the HUD emits its start event, and it does so the first
+        // time it becomes current even if it was armed silently earlier.
+        if (i == cur_objective_) {
             pObj->start();
+        } else if (pObj->status == kNotStarted) {
+            pObj->startSilently();
         }
 
-        // Checks if the objective is completed
         pObj->evaluate(this);
 
-        if (pObj->isTerminated()) {
-            if (pObj->status == kFailed) {
-                endWithStatus(kMissionStatusFailed);
-            } else {
-                // Objective is completed -> go to next one
-                cur_objective_++;
-                if (cur_objective_ >= objectives_.size()) {
-                    // the last objective has been completed : mission succeeded
-                    endWithStatus(kMissionStatusCompleted);
-                }
-            }
+        if (pObj->status == kFailed) {
+            anyFailed = true;
+            break;
         }
+        if (pObj->status != kCompleted) {
+            allCompleted = false;
+        }
+    }
+
+    if (anyFailed) {
+        endWithStatus(kMissionStatusFailed);
+        return;
+    }
+
+    if (allCompleted) {
+        endWithStatus(kMissionStatusCompleted);
+        return;
+    }
+
+    // Move the HUD signal pointer to the first objective still to do. This is
+    // port-only bookkeeping: the original objective panel lists every active
+    // slot, but the port's minimap can only signal one at a time.
+    while (cur_objective_ < objectives_.size() &&
+           objectives_[cur_objective_]->isTerminated()) {
+        cur_objective_++;
     }
 }
 

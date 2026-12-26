@@ -85,10 +85,20 @@ public:
     /*!
      * This method declares the objective as 'started'.
      * Then calls handleStart() to give the class the ability
-     * to customize the start phase.
+     * to customize the start phase. The handleStart() event is emitted at most
+     * once, even if start() is called again after an earlier startSilently().
      * Only start objectives can be evaluated.
      */
     void start();
+
+    /*!
+     * Same as start() but does not call handleStart(), so the objective is
+     * armed for evaluation without emitting its HUD signal event. The original
+     * `check_end_level` (0x105e0) evaluates every objective slot each frame;
+     * the port keeps `Mission::cur_objective_` only to decide which slot owns
+     * the (single) minimap signal, which is emitted later by start().
+     */
+    void startSilently();
 
     /*!
      * @brief This method is called to evaluate the status of the objective in the
@@ -101,7 +111,22 @@ public:
         endObjective(false);
     }
 
+    /*!
+     * Called when a map object that may be this objective's target is removed
+     * from the mission (e.g. a destroyed ground weapon). The original keeps the
+     * object record alive and only observes its state, so an objective whose
+     * target is gone stays active; subclasses clear their reference to stay
+     * memory-safe.
+     */
+    virtual void onTargetRemoved([[maybe_unused]] MapObject *pObject) {}
+
 protected:
+    /*!
+     * Shared implementation of start()/startSilently().
+     * \param fireEvents When true, handleStart() is called (once).
+     */
+    void startObjective(bool fireEvents);
+
     /*!
      * Subclasses should implements this method to do specific tasks on starting.
      */
@@ -119,6 +144,9 @@ protected:
      * \param succeeded True means objective is completed with success.
      */
     void endObjective(bool succeeded);
+
+    //! True once handleStart() has been emitted for this objective.
+    bool notified_ = false;
 };
 
 /** \brief Event sent when an objective has ended.
@@ -174,12 +202,18 @@ public:
     }
 
     MapObject * target() { return p_target_; }
+
+    void onTargetRemoved(MapObject *pObject) override {
+        if (p_target_ == pObject) {
+            p_target_ = nullptr;
+        }
+    }
 protected:
     /*!
      * All targeted objectives sends the same event to indicate
      * the target to the user (signal on the map).
      */
-    void handleStart();
+    void handleStart() override;
 
 
     MapObject *p_target_;

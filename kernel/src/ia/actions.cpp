@@ -681,6 +681,22 @@ bool EscapeAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMissio
     return true;
 }
 
+bool MissionCompleteAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
+    setSucceeded();
+    if (pMission->isRunning()) {
+        pMission->endWithStatus(Mission::kMissionStatusCompleted);
+    }
+    return true;
+}
+
+bool MissionFailedAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
+    setSucceeded();
+    if (pMission->isRunning()) {
+        pMission->endWithStatus(Mission::kMissionStatusFailed);
+    }
+    return true;
+}
+
 /*!
  * Class constructor.
  * \param pTarget The ped to follow.
