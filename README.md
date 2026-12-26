@@ -13,19 +13,17 @@ Make it playable with modern controls and high-resolution screens.
 - Smooth panning with WASD keys.
 - High framerate. If you have a 144 Hz monitor scrolling is 144 fps (for example).
 - Faster menu transitions.
-- Press key 1-4 to select agent. Double press key 1-4 to center on agent.
-- Syndicate Plus data files supported. Data files from [GOG](https://www.gog.com/en/game/syndicate) works.
-- Accurate game logic verified against the original (In Progress)
+- Double press key 1-4 to center on agent.
+- Data files from [GOG](https://www.gog.com/en/game/syndicate) works.
+- Accurate game logic verified against the original (In Progress).
+
+## License
+Revolt is released under the GNU General Public License, version 3.
 
 ## Credits
 This project is a fork of [FreeSynd](https://freesynd.sourceforge.io).
 
 The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used as reference.
-
-## License
-Revolt is released under the GNU General Public License, version 3.
-See [COPYING](COPYING) for the full license text. It is a fork of
-[FreeSynd](https://freesynd.sourceforge.io), which is also GPLv3.
 
 Parts of the code derive from other GPLv3 projects:
 - Preliminary work on the level files by Tomasz Lis.
@@ -33,53 +31,45 @@ Parts of the code derive from other GPLv3 projects:
 
 ## Controls
 
-### Menus
+### World map
  * Left / Right : Move the mission selector on the map screen.
- * Up / Down   : Increase / decrease the tax rate of the selected country by 1%.
+ * Up / Down : Increase / decrease the tax rate of the selected country by 1%.
    Holding Control while clicking the on-screen button changes the rate by 10%.
    Rates above 30% make the population rebellious (the mission must be played
    again); rates below 30% upgrade the population status to "very happy".
- * Page Up / Page Down : Increase / decrease the tax rate by 10%.
 
-### Agent Selection Menu
+### Agent equipment
  * Right click on an agent number : (de-)activates the agent.
  * Right click and drag a weapon onto an agent number : exchange the weapon.
 
 ### In game
- * F1 - F8 : select/deselect an inventory item. Holding Control when selecting
-   a Medikit applies it to all selected agents that own one; the same works for
-   an Energy Shield.
- * 1 - 4 : select the corresponding agent. Press the same key again quickly to
+ * 1 - 4: select the corresponding agent. Press the same key again quickly to
    center the view on that agent; hold Control to add/remove the agent from the
    current selection.
- * 0 : select all agents, or only the leader.
- * Arrow keys or W A S D : scroll the map.
- * Hold Tab (or the middle mouse button) and move the mouse : pan the view.
- * P : pause the game.
- * Ctrl + D : self-destruct the selected agent(s). A Mod Chest v2/v3 will
+ * 0: select all agents, or only the leader.
+ * Arrow keys or W A S D: scroll the map.
+ * Hold Tab (or the middle mouse button) and move the mouse: pan the view.
+ * P: pause the game.
+ * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
    explode and damage everything nearby.
- * Left click an inventory item : (de-)select or activate it. Ctrl + left click
+ * F1 - F8: select/deselect an inventory item. Holding Control when selecting
+   a Medikit applies it to all selected agents that own one; the same works for
+   an Energy Shield.
+ * Left click an inventory item: (de-)select or activate it. Ctrl + left click
    a Medikit to apply it to all selected agents that own one.
- * Right click an inventory item : drop it on the ground.
- * Left click an item on the map : order the agent(s) to pick it up.
- * Left click a vehicle : order the agent(s) to enter or leave it.
- * Space : continue after a mission succeeds or fails.
- * Escape : abort the current mission.
-
-The following experimental commands are added to the execution queue:
- * Ctrl + Left click  : set a waypoint for the selected agents.
- * Ctrl + Right click : set a target to shoot for the selected agents.
-
-Debug builds only:
- * F11 : instantly complete the mission.
- * F12 : instantly fail the mission.
+ * Right click an inventory item: drop it on the ground.
+ * Left click an item on the map: order the agent(s) to pick it up.
+ * Left click a vehicle: order the agent(s) to enter or leave it.
+ * Space: continue after a mission succeeds or fails.
+ * Escape: abort the current mission.
 
 ## Data files
 Original game data files are needed and is not included here.
 
 ### User data files info
 macOS: Put data files in ~/Library/Application Support/Syndicate/DATA
-Windows: Should find GOG install. You can also put them in install folder in DATA sub-folder.
+
+Windows: Should find GOG install. You can also put them in Revolt folder in DATA sub-folder.
 
 ### Developer data files info
 

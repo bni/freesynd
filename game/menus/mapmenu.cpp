@@ -474,18 +474,6 @@ bool MapMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
                 break;
             }
         }
-    } else if (key.keyCode == fs_eng::kKeyCode_PageUp) {
-        // Pressing PageUp increase tax of 10 percents
-        Block blk = g_Session.getBlock(g_Session.getSelectedBlockId());
-        if (blk.status == BLK_FINISHED) {
-            consumed = g_Session.addToTaxRate(10);
-        }
-    } else if ( key.keyCode == fs_eng::kKeyCode_PageDown ) {
-        // Pressing PageDown decrease tax of 10 percents
-        Block blk = g_Session.getBlock(g_Session.getSelectedBlockId());
-        if (blk.status == BLK_FINISHED) {
-            consumed = g_Session.addToTaxRate(-10);
-        }
     }
 
     handleBlockSelected();

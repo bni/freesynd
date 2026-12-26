@@ -63,7 +63,7 @@ protected:
     //! Applies an IPA bar amount to the agent, or to the whole selection if that agent is selected
     void applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
     //! Handles the user's click on the map
-    void handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget, int button, bool ctrl);
+    void handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget, int button);
     //! Handles a mouse button pressed on the map, detecting Panic Mode
     void handleMouseDownOnMap(Point2D point, int button);
     //! Executes the pending map click if any
@@ -233,8 +233,6 @@ protected:
         fs_knl::ShootableMapObject *pTarget;
         //! The button that was pressed
         int button;
-        //! True if control key was pressed
-        bool ctrl;
         //! Time in millisecond since the button was pressed
         uint32_t elapsed;
     } pendingMapClick_;

@@ -207,17 +207,15 @@ void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelect
  * Choose the first agent who has free space in his inventory and send
  * him pickup weapon.
  * \param pWeapon The weapon to pickup
- * \param addAction True to add the action at the end of the list of action,
- * false to set as the only action.
  */
-void SquadSelection::pickupWeapon(fs_knl::WeaponInstance *pWeapon, bool addAction) {
+void SquadSelection::pickupWeapon(fs_knl::WeaponInstance *pWeapon) {
     for (Iterator it = begin(); it != end(); ++it)
     {
         fs_knl::PedInstance *pAgent = *it;
         // Agent has space in inventory
         if (pAgent->numWeapons() < fs_knl::WeaponHolder::kMaxHoldedWeapons) {
             fs_knl::MovementAction * pActions = pAgent->createActionPickup(pWeapon);
-            pAgent->addMovementAction(pActions, addAction);
+            pAgent->addMovementAction(pActions, false);
 
             break;
         }
@@ -245,10 +243,8 @@ void SquadSelection::followPed(fs_knl::PedInstance *pPed) {
  *    with cars : Trains automatically drop their passengers.
  * - else he gets in the given vehicle.
  * \param pVehicle The vehicle
- * \param addAction True to add the action at the end of the list of action,
- * false to set as the only action.
  */
-void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addAction) {
+void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle) {
     for (Iterator it = begin(); it != end(); ++it)
     {
         fs_knl::PedInstance *pAgent = *it;
@@ -268,7 +264,7 @@ void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addActi
             // Agent is out
             fs_knl::MovementAction *pAction =
                 pAgent->createActionEnterVehicle(pVehicle);
-            pAgent->addMovementAction(pAction, addAction);
+            pAgent->addMovementAction(pAction, false);
             pAgent->informPersuadedToEnterVehicle(pVehicle);
         }
     }
@@ -278,10 +274,8 @@ void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addActi
  * Tells every agents in the selection to go to the given point.
  * Agents in a drivable vehicle will use vehicle and other will walk.
  * \param mapPt The destination point
- * \param addAction True to add the action at the end of the list of action,
- * false to set as the only action.
  */
-void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt, bool addAction) {
+void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt) {
     size_t i=0;
     for (Iterator it = begin(); it != end(); ++it, i++) {
         fs_knl::PedInstance *pAgent = *it;
@@ -293,7 +287,7 @@ void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt, bool addAction) {
                 fs_knl::TilePoint finalDest = mapPt;
                 
                 if (pCar->isDriver(pAgent) && pAgent->map()->adjustClickOnRoad(finalDest)) {
-                    pAgent->addActionDriveVehicle(pCar, finalDest, addAction);
+                    pAgent->addActionDriveVehicle(pCar, finalDest, false);
                 }
             }
         } else {
@@ -303,7 +297,7 @@ void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt, bool addAction) {
                 pSquad_->getPositionInSquadFormation(i, &tmpPosT);
             }
 
-            pAgent->addActionWalk(tmpPosT, addAction);
+            pAgent->addActionWalk(tmpPosT, false);
         }
     } // end of for
 }

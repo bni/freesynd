@@ -168,13 +168,13 @@ class SquadSelection {
     //! Select a weapon for the leader and for all selected agents
     void selectWeaponFromLeader(uint8_t weapon_idx, bool apply_to_all);
     //! Go and pick up weapon
-    void pickupWeapon(fs_knl::WeaponInstance *pWeapon, bool addAction);
+    void pickupWeapon(fs_knl::WeaponInstance *pWeapon);
     //! Follow Ped
     void followPed(fs_knl::PedInstance *pPed);
     //! Enter or leave the vehicle : do the same as leader
-    void enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle, bool addAction);
+    void enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle);
     //! Move selected agents to the given point
-    void moveTo(const fs_knl::TilePoint &mapPt, bool addAction);
+    void moveTo(const fs_knl::TilePoint &mapPt);
     //! Every selected armed agent shoot at location
     void shootAt(const fs_knl::WorldPoint &aimedLocW);
     //! Every selected agent gets its IPA amounts pushed to the maximum

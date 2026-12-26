@@ -615,10 +615,9 @@ void GameplayMenu::updateIPALevelMeters(uint32_t elapsed) {
  * @param mapPt Where the player clicked on the map
  * @param pTarget The object under the cursor when he clicked (may be null)
  * @param button The mouse button he clicked
- * @param ctrl True if control key was pressed when he clicked
  */
 void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget,
-        int button, bool ctrl) {
+        int button) {
 
 #ifdef _DEBUG
     if (g_System.isKeyModStatePressed(fs_eng::KMD_ALT)) {
@@ -641,19 +640,19 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
         if (pTarget) {
             switch (pTarget->nature()) {
             case fs_knl::MapObject::kNatureWeapon:
-                selection_.pickupWeapon(dynamic_cast<fs_knl::WeaponInstance *>(pTarget), ctrl);
+                selection_.pickupWeapon(dynamic_cast<fs_knl::WeaponInstance *>(pTarget));
                 break;
             case fs_knl::MapObject::kNaturePed:
                 selection_.followPed(dynamic_cast<fs_knl::PedInstance *>(pTarget));
                 break;
             case fs_knl::MapObject::kNatureVehicle:
-                selection_.enterOrLeaveVehicle(dynamic_cast<fs_knl::Vehicle *>(pTarget), ctrl);
+                selection_.enterOrLeaveVehicle(dynamic_cast<fs_knl::Vehicle *>(pTarget));
                 break;
             default:
                 break;
             }
         } else if (mission_->findReachableTileFromBase(mapPt)) {
-            selection_.moveTo(mapPt, ctrl);
+            selection_.moveTo(mapPt);
         }
     } else if (button == kMouseRightButton) {
         if (getAimedAt(mapPt, pTarget)) {
@@ -691,7 +690,6 @@ void GameplayMenu::handleMouseDownOnMap(Point2D point, int button) {
     pendingMapClick_.mapPt = map_renderer_.getTilePointFromMouse(point);
     pendingMapClick_.pTarget = target_;
     pendingMapClick_.button = button;
-    pendingMapClick_.ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
     pendingMapClick_.elapsed = 0;
 }
 
@@ -702,7 +700,7 @@ void GameplayMenu::flushPendingMapClick() {
     if (pendingMapClick_.active) {
         pendingMapClick_.active = false;
         handleClickOnMap(pendingMapClick_.mapPt, pendingMapClick_.pTarget,
-            pendingMapClick_.button, pendingMapClick_.ctrl);
+            pendingMapClick_.button);
     }
 }
 
@@ -720,7 +718,7 @@ void GameplayMenu::handleClickOnMinimap(Point2D point) {
     if (mission_->getWalkableClosestByZ(pt))
     {
         // Destination is walkable so go
-        selection_.moveTo(pt, false);
+        selection_.moveTo(pt);
      }
 }
 
@@ -890,15 +888,6 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         
     }
 
-#ifdef _DEBUG
-    else if (key.keyCode == fs_eng::kKeyCode_F11) {
-        mission_->endWithStatus(fs_knl::Mission::kMissionStatusCompleted);
-        return true;
-    } else if (key.keyCode == fs_eng::kKeyCode_F12) {
-        mission_->endWithStatus(fs_knl::Mission::kMissionStatusFailed);
-        return true;
-    }
-#endif
     else if (key.keyCode >= fs_eng::kKeyCode_F1 && key.keyCode <= fs_eng::kKeyCode_F8) {
         // Those keys are direct access to inventory
         uint8_t weapon_idx = (uint8_t) key.keyCode - (uint8_t) fs_eng::kKeyCode_F1;
