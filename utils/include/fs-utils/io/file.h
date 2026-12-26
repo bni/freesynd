@@ -35,6 +35,23 @@
 namespace fs = std::filesystem;
 
 namespace fs_utl {
+
+    /*!
+    * Identifies the original Syndicate data set present at runtime.
+    * The version is detected by matching the data files against the CRC
+    * lists bundled in "ref/", so the same binary works with any release.
+    */
+    enum class OriginalDataVersion {
+        //! No data set matched (or detection has not run yet).
+        k_Unknown = 0,
+        //! Syndicate original release (floppy).
+        k_Floppy,
+        //! Syndicate Plus.
+        k_Plus,
+        //! Syndicate: American Revolt.
+        k_Revolt,
+    };
+
     /*!
     * File class gives a list of convenient methods to retrieve
     * files and directories important for the application.
@@ -59,8 +76,12 @@ namespace fs_utl {
         static uint8_t *loadOriginalFile(const std::string& filename, size_t &filesize);
         static FILE *openOriginalFile(const std::string& filename);
 
-        //! Tests Syndicate original data for existence and correctness
+        //! Detects the original data set and tests it for existence and correctness.
         static bool testOriginalData();
+        //! Returns the data set detected by the last testOriginalData() call.
+        static OriginalDataVersion getOriginalDataVersion() { return data_version_; }
+        //! Returns a human readable name for the given data set.
+        static const char *originalDataVersionLabel(OriginalDataVersion version);
 
         //*************************************
         // Freesynd files apis
@@ -91,6 +112,8 @@ namespace fs_utl {
         static fs::path userConfFolderPath_;
         /*! The path to the save directory.*/
         static fs::path savePath_;
+        /*! The original data set detected by testOriginalData().*/
+        static OriginalDataVersion data_version_;
     };
 };
 

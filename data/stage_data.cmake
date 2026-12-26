@@ -30,7 +30,6 @@
 #   FS_SOURCE_DATA_DIR          FreeSynd's own data directory (data/)
 #   FS_ORIGINAL_DATA_PATH       selected original data directory
 #   FS_ORIGINAL_DATA_AVAILABLE  TRUE if the original data directory exists
-#   FS_ORIGINAL_DATA_CRC        selected CRC list (may be empty)
 # ------------------------------------------------------------------
 
 file(REMOVE_RECURSE "${FS_DATA_STAGE}")
@@ -39,20 +38,18 @@ file(MAKE_DIRECTORY "${FS_DATA_STAGE}")
 file(COPY "${FS_SOURCE_DATA_DIR}/cursors/" DESTINATION "${FS_DATA_STAGE}/cursors")
 file(COPY "${FS_SOURCE_DATA_DIR}/lang/" DESTINATION "${FS_DATA_STAGE}/lang")
 
-# FreeSynd's own reference data, but excluding the per-version CRC lists: only
-# the selected list is staged below as ref/original_data.crc.
-file(COPY "${FS_SOURCE_DATA_DIR}/ref/" DESTINATION "${FS_DATA_STAGE}/ref"
-     PATTERN "*.crc" EXCLUDE)
+# FreeSynd's own reference data, including every per-version CRC list
+# (data_floppy.crc, data_plus.crc, data_revolt.crc). The runtime selects the
+# one matching the original data actually present.
+file(COPY "${FS_SOURCE_DATA_DIR}/ref/" DESTINATION "${FS_DATA_STAGE}/ref")
 
 if (FS_ORIGINAL_DATA_AVAILABLE)
     file(COPY "${FS_ORIGINAL_DATA_PATH}/" DESTINATION "${FS_DATA_STAGE}/data")
 endif ()
 
-if (FS_ORIGINAL_DATA_CRC)
-    file(COPY "${FS_ORIGINAL_DATA_CRC}" DESTINATION "${FS_DATA_STAGE}/ref")
-    get_filename_component(_crc_name "${FS_ORIGINAL_DATA_CRC}" NAME)
-    if (NOT _crc_name STREQUAL "original_data.crc")
-        file(RENAME "${FS_DATA_STAGE}/ref/${_crc_name}"
-                    "${FS_DATA_STAGE}/ref/original_data.crc")
-    endif ()
+# Original data provided as an absolute path may ship its own checksum list.
+# Stage it so the runtime can verify it as an extra candidate.
+if (EXISTS "${FS_ORIGINAL_DATA_PATH}/original_data.crc")
+    file(COPY "${FS_ORIGINAL_DATA_PATH}/original_data.crc"
+         DESTINATION "${FS_DATA_STAGE}/ref")
 endif ()

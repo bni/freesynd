@@ -37,7 +37,6 @@ add_custom_target(freesynd-data ALL
             "-DFS_SOURCE_DATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             "-DFS_ORIGINAL_DATA_PATH=${FS_ORIGINAL_DATA_PATH}"
             "-DFS_ORIGINAL_DATA_AVAILABLE=${FS_ORIGINAL_DATA_AVAILABLE}"
-            "-DFS_ORIGINAL_DATA_CRC=${FS_ORIGINAL_DATA_CRC}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_data.cmake"
     COMMENT "Staging FreeSynd data (original data set: ${FS_ORIGINAL_DATA})"
     VERBATIM)

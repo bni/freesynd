@@ -25,6 +25,12 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
 ## Data files
 Original game data files are needed and is not included here.
 
+### User data fiels info
+macOS: Put data files in ~/Library/Application Support/Syndicate/DATA
+Windows: Should find GOG install. You can also put them in install folder in DATA sub-folder.
+
+### Developer data files info
+
 Put each data set in the repository root and select the one to bundle with `FS_ORIGINAL_DATA`:
 
 ```
@@ -65,8 +71,8 @@ cmake --build build --target all -j 6
 ./FreeSynd -m 18 -c "STACKED"
 
 ## TODO
-* Runtime detection of game data file version without recompile.
 * Rename the project to make it distinct from FreeSynd, still a fork but goals are different.
+* New high res icon for current Mac/Windows/Linux. .svg, .icns, .png, .ico
 * Fix build warnings. Use CLion MCP to fix static anlysis warnings.
 * American Revolt support.
 
@@ -75,4 +81,3 @@ cmake --build build --target all -j 6
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
-

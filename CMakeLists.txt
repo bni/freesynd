@@ -160,35 +160,11 @@ else ()
         "Place the original data in '${CMAKE_SOURCE_DIR}/${FS_ORIGINAL_DATA}' (or pass an absolute path) and reconfigure.")
 endif ()
 
-# Human readable name of the selected data set, used in log messages.
-if (FS_ORIGINAL_DATA STREQUAL "data_floppy")
-    set(FS_ORIGINAL_DATA_LABEL "Syndicate")
-elseif (FS_ORIGINAL_DATA STREQUAL "data_plus")
-    set(FS_ORIGINAL_DATA_LABEL "Syndicate Plus")
-elseif (FS_ORIGINAL_DATA STREQUAL "data_revolt")
-    set(FS_ORIGINAL_DATA_LABEL "Syndicate: American Revolt")
-else ()
-    set(FS_ORIGINAL_DATA_LABEL "${FS_ORIGINAL_DATA}")
-endif ()
-
-# The CRC file matching the selected data set is staged as ref/original_data.crc.
-set(FS_ORIGINAL_DATA_CRC "" CACHE FILEPATH
-    "CRC list for the selected original data (auto-detected if empty)")
-if (NOT FS_ORIGINAL_DATA_CRC)
-    foreach (_crc_candidate
-            "${FS_ORIGINAL_DATA_PATH}/original_data.crc"
-            "${CMAKE_SOURCE_DIR}/data/ref/${FS_ORIGINAL_DATA}.crc")
-        if (EXISTS "${_crc_candidate}")
-            set(FS_ORIGINAL_DATA_CRC "${_crc_candidate}")
-            break()
-        endif ()
-    endforeach ()
-endif ()
-if (FS_ORIGINAL_DATA_CRC)
-    message(STATUS "Original data: ${FS_ORIGINAL_DATA} (CRC: ${FS_ORIGINAL_DATA_CRC})")
-else ()
-    message(WARNING "No CRC file found for original data '${FS_ORIGINAL_DATA}'; the runtime data test will fail.")
-endif ()
+# The data set bundled at build time is only used to decide which folder is
+# staged as "data/". The actual version (floppy/plus/revolt) is detected at
+# runtime by comparing the data directory against every CRC list shipped in
+# data/ref, so no version information is compiled into the binary.
+message(STATUS "Original data bundled from: ${FS_ORIGINAL_DATA} (${FS_ORIGINAL_DATA_PATH})")
 
 # Single build-tree staging directory for all runtime data.
 set(FS_DATA_STAGE "${CMAKE_BINARY_DIR}/data")

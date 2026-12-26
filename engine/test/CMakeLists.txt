@@ -19,7 +19,8 @@
 
 add_executable(test-engine
     testcase.cpp
-    animationplayertest.cpp)
+    animationplayertest.cpp
+    dataversiontest.cpp)
 
 target_link_libraries(test-engine PRIVATE Catch2::Catch2WithMain Freesynd::Utils Freesynd::Engine)
 

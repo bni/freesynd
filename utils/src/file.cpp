@@ -56,17 +56,14 @@
 #include "fs-utils/io/portablefile.h"
 #include "fs-utils/io/formatversion.h"
 
-// Name of the original data set bundled at build time.
-#ifndef FS_ORIGINAL_DATA_LABEL
-#define FS_ORIGINAL_DATA_LABEL "unknown"
-#endif
-
 namespace fs_utl {
 
     fs::path File::dataPath_ = "./data/";
     fs::path File::ourDataPath_ = "./data/";
     fs::path File::savePath_ = ".";
     fs::path File::userConfFolderPath_ = "";
+    /*! The original data set detected by the last testOriginalData() call.*/
+    OriginalDataVersion File::data_version_ = OriginalDataVersion::k_Unknown;
 
 #ifdef _WIN32
 static std::string exeFolder() {
@@ -536,54 +533,197 @@ static bool getResourcePath(fs::path& resourcePath) {
         }
     }
 
-    bool File::testOriginalData() {
+    // ------------------------------------------------------------------
+    // Runtime detection and verification of the original data set
+    // ------------------------------------------------------------------
 
-        FSINFO(Log::k_FLG_IO, "File", "testOriginalData", ("Testing original Syndicate data (%s)...", FS_ORIGINAL_DATA_LABEL));
+    //! A single "filename crc32" entry from a .crc list.
+    struct CrcEntry {
+        std::string name;
+        uint32_t crc32;
+    };
 
-        std::string crcflname = File::getFreesyndDataFullPath("ref/original_data.crc");
-        std::ifstream od(crcflname.c_str());
-        if (od.fail()) {
-            FSERR(Log::k_FLG_IO, "File", "testOriginalData",
-                ("Checksums file for original data is not found. Look at INSTALL/README file for possible solutions."));
+    //! Maps a bundled CRC list to the data set it describes.
+    struct CrcListInfo {
+        const char *file;                   //!< file name under ref/
+        OriginalDataVersion version;
+        const char *label;
+    };
+
+    //! Every original data set FreeSynd knows how to verify.
+    static const CrcListInfo kOriginalDataCrcLists[] = {
+        { "data_floppy.crc", OriginalDataVersion::k_Floppy, "Syndicate" },
+        { "data_plus.crc",   OriginalDataVersion::k_Plus,   "Syndicate Plus" },
+        { "data_revolt.crc", OriginalDataVersion::k_Revolt, "Syndicate: American Revolt" },
+    };
+
+    //! Result of checking a data directory against one CRC list.
+    struct CrcVerifyResult {
+        size_t total = 0;
+        size_t missing = 0;
+        size_t mismatched = 0;
+        //! Names of the failing files (capped) to build a diagnostic.
+        std::vector<std::string> failures;
+
+        bool passed() const { return total > 0 && missing == 0 && mismatched == 0; }
+    };
+
+    //! Parses a ".crc" list (one "<file> <crc32 hex>" entry per line).
+    static bool readCrcList(const std::string &path, std::vector<CrcEntry> &entries) {
+        std::ifstream in(path.c_str());
+        if (in.fail()) {
             return false;
         }
 
-        bool rsp = true;
-        while (od) {
-            std::string line;
-            std::getline(od, line);
-            if (line.size() > 0) {
-                std::string::size_type pos = line.find(' ');
-                if (pos != std::string::npos) {
-                    // skipping commented
-                    if (line[0] == '#' || line[0] == ';')
-                        continue;
-                    std::string flname = line.substr(0, pos);
-                    std::string str_crc32 = line.substr(pos+1);
-                    uint64_t ui_crc32 = std::stoul(str_crc32, nullptr, 16);
-                    size_t sz;
-                    uint8_t *data = File::loadOriginalFileToMem(flname, sz);
-                    if (!data) {
-                        FSERR(Log::k_FLG_IO, "App", "testOriginalData", ("file not found \"%s\" \"%s\"\nLook at INSTALL/README file for possible solutions.", getOriginalDataFullPath(flname, false).c_str(), flname.c_str()));
-                        rsp = false;
-                        continue;
-                    }
-                    if (ui_crc32 != CRC::Calculate(data, sz, CRC::CRC_32())) {
-                        rsp = false;
-                        FSERR(Log::k_FLG_IO, "App", "testOriginalData", ("file test failed \"%s\"", flname.c_str()));
-                    }
-                    delete[] data;
+        entries.clear();
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            if (line.empty() || line[0] == '#' || line[0] == ';') {
+                continue;
+            }
+
+            std::string::size_type pos = line.find(' ');
+            if (pos == std::string::npos) {
+                continue;
+            }
+
+            CrcEntry entry;
+            entry.name = line.substr(0, pos);
+            try {
+                entry.crc32 = static_cast<uint32_t>(std::stoul(line.substr(pos + 1), nullptr, 16));
+            } catch (...) {
+                continue;
+            }
+            entries.push_back(entry);
+        }
+        return true;
+    }
+
+    /*!
+    * Checks every entry of a parsed CRC list against the original data.
+    * \param entries The parsed CRC list.
+    * \return Counts of missing/mismatching files plus a few failed names.
+    */
+    static CrcVerifyResult verifyCrcList(const std::vector<CrcEntry> &entries) {
+        CrcVerifyResult result;
+        result.total = entries.size();
+
+        for (const CrcEntry &entry : entries) {
+            size_t size = 0;
+            uint8_t *data = File::loadOriginalFileToMem(entry.name, size);
+
+            if (!data) {
+                ++result.missing;
+                if (result.failures.size() < 20) {
+                    result.failures.push_back(entry.name + " (not found)");
+                }
+                continue;
+            }
+
+            if (entry.crc32 != CRC::Calculate(data, size, CRC::CRC_32())) {
+                ++result.mismatched;
+                if (result.failures.size() < 20) {
+                    result.failures.push_back(entry.name + " (bad CRC)");
                 }
             }
+            delete[] data;
         }
-        if (rsp) {
-            FSINFO(Log::k_FLG_IO, "App", "testOriginalData", ("Test passed. CRC32 for data is correct."));
-        } else {
-            FSERR(Log::k_FLG_IO, "File", "testOriginalData", ("failed to test original Syndicate data..."))
-        }
-        od.close();
+        return result;
+    }
 
-        return rsp;
+    const char *File::originalDataVersionLabel(OriginalDataVersion version) {
+        switch (version) {
+            case OriginalDataVersion::k_Floppy: return "Syndicate";
+            case OriginalDataVersion::k_Plus:   return "Syndicate Plus";
+            case OriginalDataVersion::k_Revolt: return "Syndicate: American Revolt";
+            case OriginalDataVersion::k_Unknown:
+            default: return "Unknown";
+        }
+    }
+
+    /*!
+    * Detects which original data set is present by comparing the data files
+    * against every bundled CRC list, then verifies the matching list.
+    * A list is accepted only if all its files exist and their CRC32 match.
+    * When several lists match (one can be a subset of another), the most
+    * complete one wins.
+    */
+    bool File::testOriginalData() {
+        FSINFO(Log::k_FLG_IO, "File", "testOriginalData", ("Detecting original Syndicate data..."))
+
+        data_version_ = OriginalDataVersion::k_Unknown;
+
+        struct Candidate {
+            OriginalDataVersion version;
+            std::string label;
+            size_t count;
+            CrcVerifyResult result;
+        };
+        std::vector<Candidate> candidates;
+
+        for (const CrcListInfo &info : kOriginalDataCrcLists) {
+            std::vector<CrcEntry> entries;
+            std::string crcflname = File::getFreesyndDataFullPath(std::string("ref/") + info.file);
+            if (!readCrcList(crcflname, entries) || entries.empty()) {
+                continue;
+            }
+
+            Candidate candidate;
+            candidate.version = info.version;
+            candidate.label = info.label;
+            candidate.count = entries.size();
+            candidate.result = verifyCrcList(entries);
+            candidates.push_back(candidate);
+        }
+
+        // Custom original data may ship its own checksum list.
+        {
+            std::vector<CrcEntry> entries;
+            if (readCrcList(File::getFreesyndDataFullPath("ref/original_data.crc"), entries) && !entries.empty()) {
+                Candidate candidate;
+                candidate.version = OriginalDataVersion::k_Unknown;
+                candidate.label = "Custom data (original_data.crc)";
+                candidate.count = entries.size();
+                candidate.result = verifyCrcList(entries);
+                candidates.push_back(candidate);
+            }
+        }
+
+        if (candidates.empty()) {
+            FSERR(Log::k_FLG_IO, "File", "testOriginalData",
+                ("Checksums file for original data is not found. Look at INSTALL/README file for possible solutions."))
+            return false;
+        }
+
+        const Candidate *best = nullptr;
+        for (const Candidate &candidate : candidates) {
+            if (candidate.result.passed() && (best == nullptr || candidate.count > best->count)) {
+                best = &candidate;
+            }
+        }
+
+        if (best != nullptr) {
+            data_version_ = best->version;
+            FSINFO(Log::k_FLG_IO, "File", "testOriginalData",
+                ("Original data detected: %s. CRC32 for data is correct.", best->label.c_str()))
+            return true;
+        }
+
+        FSERR(Log::k_FLG_IO, "File", "testOriginalData",
+            ("No supported original Syndicate data set matched.\nLook at INSTALL/README file for possible solutions."))
+        for (const Candidate &candidate : candidates) {
+            FSERR(Log::k_FLG_IO, "File", "testOriginalData",
+                ("  %s: %zu missing, %zu with bad CRC (of %zu entries)",
+                 candidate.label.c_str(), candidate.result.missing,
+                 candidate.result.mismatched, candidate.count))
+            for (const std::string &failure : candidate.result.failures) {
+                FSERR(Log::k_FLG_IO, "File", "testOriginalData", ("    %s", failure.c_str()))
+            }
+        }
+        return false;
     }
 
 };
