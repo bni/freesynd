@@ -201,7 +201,7 @@ class GaussGunShot: public ProjectileShot {
     void inflictDamage(Mission *pMission) override;
  protected:
     //! Update projectile position
-    void drawTrace(Mission *pMission);
+    void drawTrace(Mission *pMission) override;
  protected:
     /*! Position of the last trace animation.*/
     double lastAnimDist_;
@@ -218,7 +218,7 @@ class FlamerShot: public ProjectileShot {
     void inflictDamage(Mission *pMission) override;
 
  protected:
-    void drawTrace(Mission *pMission);
+    void drawTrace(Mission *pMission) override;
  protected:
     //! The flame that represents the shot
     SFXObject *pFlame_;

@@ -183,7 +183,7 @@ int dump_fonts() {
         screen_height = sprites.sprite(s)->height();
         if (screen_width != 0 && screen_height != 0) {
           char dest[100];
-          sprintf(dest, "fonts/%i.png", s);
+          snprintf(dest, sizeof(dest), "fonts/%i.png", s);
           write_png(dest);
         }
         screen_width = tw;
@@ -208,7 +208,7 @@ int dump_fonts() {
         screen_height = sprites.sprite(s)->height();
         if (screen_width != 0 && screen_height != 0) {
           char dest[100];
-          sprintf(dest, "intro_font/%i.png", s);
+          snprintf(dest, sizeof(dest), "intro_font/%i.png", s);
           write_png(dest);
         }
         screen_width = tw;
@@ -263,7 +263,7 @@ int dump_anims() {
         screen_height = sprites.sprite(s)->height();
         if (screen_width != 0 && screen_height != 0) {
             char dest[100];
-            sprintf(dest, "sprites/%i.png", s);
+            snprintf(dest, sizeof(dest), "sprites/%i.png", s);
             write_png(dest);
         }
         screen_width = tw;
@@ -275,7 +275,7 @@ int dump_anims() {
             clear_screen();
             sprites.drawFrame(a, f, margin, margin);
             char dest[100];
-            sprintf(dest, "anims/%04i%04i.png", a, f);
+            snprintf(dest, sizeof(dest), "anims/%04i%04i.png", a, f);
             write_png(dest);
 
             if (sprites.lastFrame(a, f))
@@ -324,7 +324,7 @@ int dump_maps() {
 
     for (int i = 1; i < 100; i++) {
         char tmp[100];
-        sprintf(tmp, "data/map%02d.dat", i);
+        snprintf(tmp, sizeof(tmp), "data/map%02d.dat", i);
         FILE *f = fopen(tmp, "r");
 
         if (f == NULL)
@@ -340,7 +340,7 @@ int dump_maps() {
         printf("drawing map %i\n", i);
         p_map->draw(screen_width / 2, screen_height / 2, &helper);
         char dest[100];
-        sprintf(dest, "maps/map%i.png", i);
+        snprintf(dest, sizeof(dest), "maps/map%i.png", i);
         write_png(dest);
     }
 

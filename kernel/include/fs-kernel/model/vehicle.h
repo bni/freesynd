@@ -128,9 +128,9 @@ public:
     bool doMove(uint32_t elapsed) override;
 
     //! Adds the given ped to the list of passengers
-    void addPassenger(PedInstance *p);
+    void addPassenger(PedInstance *p) override;
     //! Removes the passenger from the vehicle
-    void dropPassenger(PedInstance *p);
+    void dropPassenger(PedInstance *p) override;
 
     PedInstance *getDriver(void) {
         return pDriver_;
@@ -146,7 +146,7 @@ public:
         return (pPed != NULL && pDriver_ == pPed);
     }
 
-    void handleHit(DamageToInflict &d);
+    void handleHit(DamageToInflict &d) override;
 
     // Intra-tile lane offsets (ox/oy range 0-255)
     static const int kLaneOffsetLow  = 32;  ///< Position on the low side of the lane

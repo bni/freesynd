@@ -46,6 +46,13 @@ endif ()
 # ------------------------------------------------------------------
 include(FetchContent)
 
+# Some fetched dependencies still declare cmake_minimum_required(VERSION 3.5),
+# which modern CMake reports as deprecated (< 3.10). We patch that declaration
+# in the fetched copy instead of disabling deprecation warnings globally, so
+# warnings from Revolt's own CMake code remain visible.
+set(FS_PATCH_DEPRECATED_MIN
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_deprecated_minimum.cmake")
+
 # --- libpng -------------------------------------------------------
 find_package(PNG REQUIRED)
 
@@ -54,6 +61,7 @@ FetchContent_Declare(
     cli11
     GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
     GIT_TAG        v2.4.2
+    PATCH_COMMAND  "${CMAKE_COMMAND}" -DFILE=CMakeLists.txt -P "${FS_PATCH_DEPRECATED_MIN}"
 )
 FetchContent_MakeAvailable(cli11)
 
@@ -82,6 +90,7 @@ FetchContent_Declare(
     crccpp
     GIT_REPOSITORY https://github.com/d-bahr/CRCpp.git
     GIT_TAG        release-1.2.0.0
+    PATCH_COMMAND  "${CMAKE_COMMAND}" -DFILE=CMakeLists.txt -P "${FS_PATCH_DEPRECATED_MIN}"
 )
 FetchContent_MakeAvailable(crccpp)
 
@@ -122,6 +131,13 @@ if (MSVC)
 	set (CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} /O2 /Oi /Ot /GL")
 	set (CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Oi /Ot /GL")
 	set (CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /LTCG")
+endif ()
+
+if (APPLE)
+	# The Xcode linker warns when a static library appears more than once on the
+	# link line. CMake deliberately repeats static libraries to preserve their
+	# link order, so silence this harmless warning.
+	add_link_options("-Wl,-no_warn_duplicate_libraries")
 endif ()
 
 #################################

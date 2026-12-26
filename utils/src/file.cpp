@@ -97,19 +97,16 @@ static bool getResourcePath(fs::path& resourcePath) {
         FSERR(Log::k_FLG_GFX, "File", "getResourcePath", ("Unable to locate resources.\n"))
         return false;
     }
-    FSRef fs;
-    if (!CFURLGetFSRef(url, &fs)) {
+    char buf[1024];
+    if (!CFURLGetFileSystemRepresentation(url, true, (UInt8 *)buf, sizeof(buf))) {
         // this shouldn't happen.
         FSERR(Log::k_FLG_GFX, "File", "getResourcePath", ("Unable to translate URL.\n"))
+        CFRelease(url);
         return false;
     }
-
-    char *buf = (char *)malloc(1024);
-    FSRefMakePath(&fs, (UInt8 *)buf, 1024);
     CFRelease(url);
 
     resourcePath.assign(buf);
-    free(buf);
     return true;
 }
 #endif

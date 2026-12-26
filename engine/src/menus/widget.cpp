@@ -137,7 +137,7 @@ void MenuText::setTextFormated(const char * format, ...) {
     }
 
     va_start(list, format);
-    vsprintf(tmp, lbl.c_str(), list);
+    vsnprintf(tmp, sizeof(tmp), lbl.c_str(), list);
     va_end(list);
 
     setText(tmp, false);
@@ -451,7 +451,7 @@ void TeamListBox::draw() {
                  for (int ln=0; ln<4; ln++) {
                      if (squadLines_[ln] ==  i) {
                         char tmp[5];
-                        sprintf(tmp, "%d", ln+1);
+                        snprintf(tmp, sizeof(tmp), "%d", ln+1);
                         pFont_->drawText(getX(), yOrigin_ + i * 12, tmp, focusedLine_ == i);
                         break;
                      }

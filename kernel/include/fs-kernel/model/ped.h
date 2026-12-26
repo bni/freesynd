@@ -766,9 +766,9 @@ protected:
      * Called when a weapon has been deselected.
      * \param wi The deselected weapon
      */
-    void handleWeaponDeselected(WeaponInstance * wi);
+    void handleWeaponDeselected(WeaponInstance * wi) override;
     //! See WeaponHolder::handleWeaponSelected()
-    void handleWeaponSelected(WeaponInstance * wi, WeaponInstance * previousWeapon);
+    void handleWeaponSelected(WeaponInstance * wi, WeaponInstance * previousWeapon) override;
     //! See ModOwner::handleModAdded()
     void handleModAdded(Mod *pNewMod) override;
     //! See ModOwner::handleModsCleared()

@@ -18,7 +18,7 @@ Make it playable with modern controls and high-resolution screens.
 - Accurate game logic verified against the original (In Progress)
 
 ## Credits
-This project is a fork of FreeSynd [FreeSynd](https://freesynd.sourceforge.io).
+This project is a fork of [FreeSynd](https://freesynd.sourceforge.io).
 
 The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used as reference.
 
@@ -148,6 +148,7 @@ cmake --build build --target all -j 6
 
 ## TODO
 * Fix build warnings. Use CLion MCP to fix static anlysis warnings.
+* Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 
 ## Wild ideas

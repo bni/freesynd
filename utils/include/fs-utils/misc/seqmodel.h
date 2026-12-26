@@ -144,14 +144,14 @@ public:
     /*!
      * Returns the element at given position.
      */
-    void * getElement(unsigned int i) {
+    void * getElement(unsigned int i) override {
         return get(i);
     }
 
     /*! 
      * Returns the line number for the given element or -1 if not found.
      */
-    int getLineForElement(void *pElement) {
+    int getLineForElement(void *pElement) override {
         int i=0;
         typename std::vector < T >::iterator it;
         for (it = elements_.begin();
@@ -186,7 +186,7 @@ public:
      * Fills the given list with a string for each element of the collection.
      * Calls T::getName() to obtain the string.
      */
-    void getLabels(std::list<std::string> &labels) {
+    void getLabels(std::list<std::string> &labels) override {
         typename std::vector < T >::iterator it;
         for (it = elements_.begin();
          it != elements_.end(); it++) {
@@ -201,7 +201,7 @@ public:
     /*!
      * Removes all elements from the collection.
      */
-    void clear() {
+    void clear() override {
         elements_.clear();
         fireModelChanged();
     }

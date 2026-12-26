@@ -65,7 +65,7 @@ public:
     bool handleBeforeShow() override;
     void handleRender() override;
     void handleAction(const ActionDesc &action) override;
-    bool handleUnMappedKey(const fs_eng::FS_Key key);
+    bool handleUnMappedKey(const fs_eng::FS_Key key) override;
 
 protected:
     void initPedTypeListAndWidget();

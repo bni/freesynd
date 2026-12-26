@@ -184,7 +184,7 @@ void MapMenu::handleBlockSelected() {
     char tmp[100];
 
     // Population
-    sprintf(tmp, "%i", blk.population);
+    snprintf(tmp, sizeof(tmp), "%i", blk.population);
     getStatic(txtPopId_)->setText(tmp);
 
     // Mission is finished
@@ -214,12 +214,12 @@ void MapMenu::handleBlockSelected() {
 
         // Tax
         int tax = blk.tax + blk.addToTax;
-        sprintf(tmp, "%i", g_Session.getTaxRevenue(blk.population, tax));
+        snprintf(tmp, sizeof(tmp), "%i", g_Session.getTaxRevenue(blk.population, tax));
         getStatic(txtTaxValueId_)->setText(tmp);
 
         getOption(decrTaxButId_)->setVisible(true);
         getOption(incrTaxButId_)->setVisible(true);
-        sprintf(tmp, "@   %d%%", tax);
+        snprintf(tmp, sizeof(tmp), "@   %d%%", tax);
         getStatic(txtTaxPctId_)->setText(tmp);
 
     } else {
@@ -230,7 +230,7 @@ void MapMenu::handleBlockSelected() {
         // Tax
         if (blk.status == BLK_REBEL) {
             getStatic(txtTaxValueId_)->setText("#MAP_STAT_REBEL");
-            sprintf(tmp, "@   %d%%", tax);
+            snprintf(tmp, sizeof(tmp), "@   %d%%", tax);
             getStatic(txtTaxPctId_)->setText(tmp);
         } else {
             getStatic(txtTaxValueId_)->setText("#MAP_TAX_UNKWN");

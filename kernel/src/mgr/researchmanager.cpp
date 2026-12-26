@@ -77,12 +77,12 @@ Research *ResearchManager::loadResearch(Weapon::WeaponType wt) {
             char tmp[25];
             const char *pattern = "res.weap.%d.%s";
 
-            sprintf(tmp, pattern, wt, "name");
+            snprintf(tmp, sizeof(tmp), pattern, wt, "name");
             conf.readInto(name, tmp);
             g_Ctx.getMessage(name, name);
-            sprintf(tmp, pattern, wt, "minFund");
+            snprintf(tmp, sizeof(tmp), pattern, wt, "minFund");
             conf.readInto(fund, tmp);
-            sprintf(tmp, pattern, wt, "next");
+            snprintf(tmp, sizeof(tmp), pattern, wt, "next");
             conf.readInto(next, tmp);
 
             // Convert file constants to game constants
@@ -137,10 +137,10 @@ Research *ResearchManager::loadResearch(Mod::EModType mt, Mod::EModVersion versi
         char tmp[25];
         const char *pattern = "res.mod.%d.%d.%s";
 
-        sprintf(tmp, pattern, mt, version, "name");
+        snprintf(tmp, sizeof(tmp), pattern, mt, version, "name");
         conf.readInto(name, tmp);
         g_Ctx.getMessage(name, name);
-        sprintf(tmp, pattern, mt, version, "minFund");
+        snprintf(tmp, sizeof(tmp), pattern, mt, version, "minFund");
         conf.readInto(min, tmp, 0);
 
         if (min == 0 || name.size() == 0) {

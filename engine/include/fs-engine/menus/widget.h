@@ -146,7 +146,7 @@ public:
     //! Draw the widget on screen
     void draw() override;
 
-    void setLocation(int x, int y);
+    void setLocation(int x, int y) override;
 
     void setText(const char * text, bool resolve = true);
     void setTextFormated(const char * format, ...);
@@ -236,8 +236,8 @@ public:
 
     void handleMouseDown(Point2D point, int button) override;
 
-    void handleFocusGained();
-    void handleFocusLost();
+    void handleFocusGained() override;
+    void handleFocusLost() override;
 
     //! Runs the action for this widget
     virtual void executeAction();
@@ -299,7 +299,7 @@ public:
 
     void executeAction() override;
 
-    void handleFocusLost();
+    void handleFocusLost() override;
 
     void handleSelectionLost();
 
@@ -327,16 +327,16 @@ public:
     virtual ~ListBox();
 
     //! Draw the widget on screen
-    void draw();
+    void draw() override;
 
     //! Callback method to respond to mouse motion event
     void handleMouseMotion(Point2D point, uint32_t state) override;
     //! Callback method to respond to mouse down event
     void handleMouseDown(Point2D point, int button) override;
-    void handleFocusLost();
+    void handleFocusLost() override;
 
     void setModel(SequenceModel *pModel);
-    void handleModelChanged();
+    void handleModelChanged() override;
 
 protected:
     /*! Lines displayed in the list box.*/
@@ -362,7 +362,7 @@ public:
     ~TeamListBox();
 
     //! Draw the widget on screen
-    void draw();
+    void draw() override;
 
     //! Callback method to respond to mouse motion event
     void handleMouseMotion(Point2D point, uint32_t state) override;
@@ -408,7 +408,7 @@ public:
     bool isHighlighted() { return text_.isHighlighted(); }
 
     //! Draw the widget on screen
-    void draw();
+    void draw() override;
 
     void handleMouseDown(Point2D point, int button) override;
 

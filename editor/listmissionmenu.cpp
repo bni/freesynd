@@ -52,9 +52,9 @@ ListMissionMenu::ListMissionMenu(MenuManager * m):
              char label[50];
 
              if (missionId < 10) {
-                sprintf(label, "#CNTRY_0%d", missionId);
+                snprintf(label, sizeof(label), "#CNTRY_0%d", missionId);
              } else {
-                sprintf(label, "#CNTRY_%d", missionId);
+                snprintf(label, sizeof(label), "#CNTRY_%d", missionId);
              }
 
              if (nbRes % 10 == 0) {

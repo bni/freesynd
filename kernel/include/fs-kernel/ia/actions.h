@@ -271,11 +271,11 @@ public:
     //! Set the destination as the location of the given object
     void setDestination(ShootableMapObject *smo);
     //! Suspend action
-    bool suspend(PedInstance *pPed);
+    bool suspend(PedInstance *pPed) override;
     //! Resume action
     void resume(Mission *pMission, PedInstance *pPed) override;
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! Where to walk to.*/
@@ -299,9 +299,9 @@ public:
 
     void setMaxDistanceToWalk(int distance) { maxDistanceToWalk_ = distance; }
     //! Suspend action
-    bool suspend(PedInstance *pPed);
+    bool suspend(PedInstance *pPed) override;
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! Where to walk to.*/
@@ -537,7 +537,7 @@ public:
     PedInstance *target() const { return pTarget_; }
 
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
     //! Update the target's last position
@@ -564,7 +564,7 @@ public:
     FollowToShootAction(PedInstance *pTarget);
     void setTarget(PedInstance *pTarget) { pTarget_ = pTarget; }
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
     void updateLastTargetPos();
@@ -588,7 +588,7 @@ public:
     PutdownWeaponAction(uint8_t weaponIdx);
 
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! Index of the weapon to drop in the ped's inventory.*/
@@ -606,7 +606,7 @@ public:
 
     void setWeapon(WeaponInstance *pWeapon) { pWeapon_ = pWeapon; }
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! The weapon to pick up.*/
@@ -621,7 +621,7 @@ public:
     EnterVehicleAction(Vehicle *pVehicle);
 
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! The vehicle to enter.*/
@@ -636,7 +636,7 @@ public:
     DriveVehicleAction(GenericCar *pVehicle, const TilePoint &dest);
 
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! Vehicle to drive.*/
@@ -653,7 +653,7 @@ public:
     DriveTrainAction(TrainHead *pTrain, const TilePoint &dest);
 
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
     void dropAgents(const Mission &mission);
@@ -681,7 +681,7 @@ public:
     WaitAction(WaitEnum waitFor);
 
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
 protected:
@@ -702,7 +702,7 @@ public:
 
     void setTarget(PedInstance *pPed) { pTarget_ = pPed; }
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
 protected:
@@ -801,7 +801,7 @@ public:
      */
     void stopBurst(PedInstance *pPed);
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 protected:
     /*! Minimum duration (ms) of a single automatic-shooting burst.*/
@@ -831,7 +831,7 @@ public:
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
     //! HitAction cannot be suspended
-    bool suspend([[maybe_unused]] PedInstance *pPed) { return false; }
+    bool suspend([[maybe_unused]] PedInstance *pPed) override { return false; }
 protected:
     //! Stores the damage received
     DamageToInflict damage_;
@@ -857,7 +857,7 @@ public:
     //!
     RecoilHitAction(DamageToInflict &d);
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
 protected:
@@ -879,7 +879,7 @@ public:
     //!
     LaserHitAction(DamageToInflict &d);
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 };
 
@@ -892,7 +892,7 @@ public:
     //!
     WalkBurnHitAction(DamageToInflict &d);
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
 protected:
@@ -928,7 +928,7 @@ public:
     //!
     PersuadedHitAction(DamageToInflict &d);
 protected:
-    void doStart(Mission *pMission, PedInstance *pPed);
+    void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 };
 
@@ -1063,7 +1063,7 @@ public:
 
     //! Entry point to execute the action
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-    void stop();
+    void stop() override;
 protected:
 
 };

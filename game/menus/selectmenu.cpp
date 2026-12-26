@@ -283,14 +283,14 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     const int shifted_x = x + 52;
     getMenuFont(FontManager::SIZE_1)->drawText(x, y, pSelectedWeap_->getName(), true);
     y += 12;
-    sprintf(tmp, ":%d", pSelectedWeap_->cost());
+    snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->cost());
     getMenuFont(FontManager::SIZE_1)->drawText(x, y,
         getMessage("SELECT_WPN_COST").c_str(), true);
     getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
     y += 12;
 
     if (pSelectedWeap_->usesAmmo()) {
-        sprintf(tmp, ":%d", pSelectedWeap_->ammoCapacity());
+        snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->ammoCapacity());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
             getMessage("SELECT_WPN_AMMO").c_str(), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
@@ -298,7 +298,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     }
 
     if (pSelectedWeap_->range() > 0) {
-        sprintf(tmp, ":%d", pSelectedWeap_->range());
+        snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->range());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
             getMessage("SELECT_WPN_RANGE").c_str(), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
@@ -306,7 +306,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     }
 
     if (pSelectedWeap_->usesAmmo()) {
-        sprintf(tmp, ":%d", pSelectedWeap_->ammoCost());
+        snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->ammoCost());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
             getMessage("SELECT_WPN_SHOT").c_str(), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
@@ -317,7 +317,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
         if (pSelectedWInstance_->needsReloading()) {
             int rldCost = pSelectedWeap_->calculateReloadingCost(pSelectedWInstance_->ammoRemaining());
 
-            sprintf(tmp, ":%d", rldCost);
+            snprintf(tmp, sizeof(tmp), ":%d", rldCost);
             getMenuFont(FontManager::SIZE_1)->drawText(x, y,
                 getMessage("SELECT_WPN_RELOAD").c_str(), true);
             getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
@@ -335,7 +335,7 @@ void SelectMenu::drawSelectedModInfos(int x, int y)
 
     getMenuFont(FontManager::SIZE_1)->drawText(x, y, pSelectedMod_->getName(), true);
     char tmp[100];
-    sprintf(tmp, "COST   :%d", pSelectedMod_->cost());
+    snprintf(tmp, sizeof(tmp), "COST   :%d", pSelectedMod_->cost());
     getMenuFont(FontManager::SIZE_1)->drawText(504, y + 14, tmp, true);
     getMenuFont(FontManager::SIZE_1)->drawText(504, y + 28, pSelectedMod_->desc(), true);
 }

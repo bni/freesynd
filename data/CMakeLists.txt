@@ -37,7 +37,7 @@ add_custom_target(revolt-data ALL
             "-DFS_SOURCE_DATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             "-DFS_ORIGINAL_DATA_PATH=${FS_ORIGINAL_DATA_PATH}"
             "-DFS_ORIGINAL_DATA_AVAILABLE=${FS_ORIGINAL_DATA_AVAILABLE}"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_data.cmake"
+            -P "${CMAKE_SOURCE_DIR}/cmake/stage_data.cmake"
     COMMENT "Staging Revolt data (original data set: ${FS_ORIGINAL_DATA})"
     VERBATIM)
 

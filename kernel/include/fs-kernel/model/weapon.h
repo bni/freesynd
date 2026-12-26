@@ -396,7 +396,7 @@ public:
     void activate();
     void deactivate();
 
-    void handleHit(DamageToInflict & d);
+    void handleHit(DamageToInflict & d) override;
 
     //! Use weapon
     void fire(Mission *pMission, DamageToInflict &dmg, uint32_t elapsed);
