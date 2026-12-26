@@ -737,15 +737,6 @@ public:
     int getScanInterval() const;
 
     /*!
-     * @brief Returns the time this ped takes to aim before firing on its own.
-     * For agents, it is the Arms baseline moved by the Adrenaline intensity toward
-     * a common ceiling or toward twice the baseline. Guards and other non-agent
-     * peds have a fixed value.
-     * @return The aiming delay in milliseconds, before the factor of the weapon's handling class
-     */
-    int getAimingDelay() const;
-
-    /*!
      * @brief Returns the reaction part of the delay between two shots fired on its own.
      * Original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0):
      * `50 - get_person_adrenlin(50)` ticks, independent of the Brain mod. Guards
@@ -891,11 +882,6 @@ private:
     void updateMaxSpeed();
     //! Applies the inventory weight penalty to a speed.
     float applyLoadPenalty(float speed);
-    /*!
-     * @brief Moves a Reactivity delay by the Adrenaline level (get_person_*).
-     * @param baseline The delay given by the Arms mod, in milliseconds
-     */
-    int applyAdrenalineToDelay(float baseline) const;
 
     //! set animation based on current state
     void synchDrawnAnimWithActionState();

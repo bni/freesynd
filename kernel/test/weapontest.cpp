@@ -131,12 +131,6 @@ TEST_CASE( "Weapon handling class", "[kernel][weapon]" ) {
         REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Persuadatron, refConfig).handlingClass() == fs_knl::Weapon::kHandlingNone );
     }
 
-    SECTION( "Should give the aiming factor of each handling class" ) {
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Pistol, refConfig).aimingFactor() == 1.0f );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Shotgun, refConfig).aimingFactor() == 1.5f );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Minigun, refConfig).aimingFactor() == 2.0f );
-    }
-
     SECTION( "Should take the handling class from the weapon data, whatever the weapon type" ) {
         ConfigFile config;
         initWeaponConfigFile(config);
@@ -145,6 +139,5 @@ TEST_CASE( "Weapon handling class", "[kernel][weapon]" ) {
         fs_knl::Weapon pistol(fs_knl::Weapon::Pistol, config);
 
         REQUIRE( pistol.handlingClass() == fs_knl::Weapon::kHandlingHeavy );
-        REQUIRE( pistol.aimingFactor() == 2.0f );
     }
 }

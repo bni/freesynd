@@ -277,14 +277,17 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
     SECTION( "persuaded enemy agents are engaged by guards and enemy agents; unpersuaded police and civilians are not") {
         PedInstance *pAgent = scenario.addPlayerAgent(2, 30);
         PedInstance *pPersuadedAgent = scenario.addPersuadedPed(PedInstance::kPedTypeAgent, 3, 30, pAgent);
+        // Survive the immediate fire of the guard and the enemy agent
+        pPersuadedAgent->setStartHealth(100000, true);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 20, 10);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 20, 13);
-        // The Uzi's faithful detection range (1537) covers the 1145 to the threat.
+        // The Uzi's faithful detection range (1537) covers the 923 to the threat.
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Uzi);
         scenario.addPed(PedInstance::kPedTypePolice, 21, 11);
         scenario.addPed(PedInstance::kPedTypeCivilian, 21, 12);
-        pPersuadedAgent->setPosition(TilePoint(24, 11, MissionScenario::kWalkLevel));
+        // 810 units from the guard: within its 1024 pistol detection range
+        pPersuadedAgent->setPosition(TilePoint(23, 11, MissionScenario::kWalkLevel));
 
         scenario.advance(320);
 
@@ -551,25 +554,10 @@ static uint32_t advanceUntilShot(MissionScenario &scenario, PedInstance *pShoote
 
 /*!
  * Absolute timing slack. The action chain that starts the next step takes a few
- * simulation ticks, so the tolerances are expressed in ticks (the historical 3-
- * and 7-tick margins) scaled by the current simulation step.
+ * simulation ticks, so the tolerance is expressed in ticks (the historical 7-tick
+ * margin) scaled by the current simulation step.
  */
-static constexpr uint32_t kDelaySlackMs = 3 * MissionScenario::kTickDuration;
 static constexpr uint32_t kShotSlackMs = 7 * MissionScenario::kTickDuration;
-
-/*!
- * @brief Checks that a measured delay is the expected one, give or take the game loops
- * that the chain of actions takes to start the next step.
- * @param measured Measured delay in milliseconds
- * @param expected Expected delay in milliseconds
- */
-static void requireDelay(uint32_t measured, uint32_t expected) {
-    INFO( "measured " << measured << " ms, expected " << expected << " ms" );
-    // Allow up to one tick of undershoot: an event is only observed at the next
-    // sample, so a step finer than the expected delay can measure just below it.
-    REQUIRE( measured + MissionScenario::kTickDuration >= expected );
-    REQUIRE( measured <= expected + kDelaySlackMs );
-}
 
 /*!
  * @brief Checks that the time between two shots on the same target is the expected
@@ -646,28 +634,32 @@ TEST_CASE( "A dead ped stays down", "[kernel][scenario][engagement]" ) {
     REQUIRE_FALSE( pPed->isState(fs_knl::kPedActionStateStanding) );
 }
 
-TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engagement]" ) {
+TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
-    SECTION( "an enemy agent with Arms V3 and no drug aims for 800 ms with a pistol") {
+    SECTION( "an enemy agent fires its pistol as soon as it spots its target (FOLLOW_AND_ATTACK has no aiming delay)") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
 
         advanceUntilEngaged(scenario, pEnemyAgent, pAgent);
 
-        requireDelay(advanceUntilShot(scenario, pEnemyAgent), 800);
+        // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0) calls person_use_weapon
+        // (0x31ec0) on the tick the target is spotted: only the action chain and
+        // the fire animation take a couple of game loops.
+        REQUIRE( advanceUntilShot(scenario, pEnemyAgent) <= 3 * MissionScenario::kTickDuration );
     }
 
-    SECTION( "an enemy agent with Arms V3 and no drug aims for 1600 ms with a Gauss gun") {
+    SECTION( "a heavy weapon adds no aiming delay either: an enemy agent fires a Gauss gun as soon as it spots its target") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 14, 10);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::GaussGun);
 
         advanceUntilEngaged(scenario, pEnemyAgent, pAgent);
 
-        // A heavy weapon doubles the aiming delay
-        requireDelay(advanceUntilShot(scenario, pEnemyAgent), 1600);
+        // There is no Arms-aim function in the original, so the handling class
+        // of the weapon does not delay the first shot.
+        REQUIRE( advanceUntilShot(scenario, pEnemyAgent) <= 3 * MissionScenario::kTickDuration );
     }
 
     SECTION( "a guard with a pistol fires as soon as it spots its target (GUARD_AREA has no aiming delay)") {
@@ -794,8 +786,7 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
 }
 
 /*!
- * @brief Places one of the player's agents with Arms V3, that survives the shots it receives.
- * Its aiming delay is 800 ms with a pistol.
+ * @brief Places one of the player's agents with a Brain mod, that survives the shots it receives.
  * @param scenario The scenario where the agent is placed
  * @param tx Tile coordinate on the X axis
  * @param ty Tile coordinate on the Y axis
@@ -805,7 +796,6 @@ TEST_CASE( "Aiming delay and autonomous fire rate", "[kernel][scenario][engageme
 static PedInstance *addAgentWithBrain(MissionScenario &scenario, int tx, int ty,
         fs_knl::Mod::EModVersion brain) {
     PedInstance *pAgent = addSturdyPlayerAgent(scenario, tx, ty);
-    pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3));
     pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_BRAIN, brain));
     // The faithful reaction gate is get_person_intelligence(p, 100) > 0; a plain
     // player agent (a passive target in most tests) keeps a neutral Intelligence.
@@ -857,7 +847,7 @@ static PedInstance *agentTargetOf(PedInstance *pAgent) {
 TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
-    SECTION( "an agent holding a loaded pistol fires back at a guard that hit it within pistol range, after its aiming delay") {
+    SECTION( "an agent holding a loaded pistol fires back at a guard that hit it within pistol range, as soon as the recoil is over") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         REQUIRE( pAgent->reactsToThreats() );
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
@@ -868,8 +858,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         hitThenDisarm(scenario, pAgent, pGuard);
         advanceThroughRecoil(scenario, pAgent);
 
-        // The aim starts once the recoil is over: 800 ms with Arms V3 and a pistol
-        requireDelay(advanceUntilShot(scenario, pAgent), 800);
+        // No aiming delay: the agent fires as soon as the recoil is over.
+        REQUIRE( advanceUntilShot(scenario, pAgent) <= 3 * MissionScenario::kTickDuration );
     }
 
     SECTION( "an agent with no Intelligence boost hit by a guard never fires back on its own") {
@@ -935,7 +925,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pGuard );
     }
 
-    SECTION( "an agent under a move order does not stop to fire back, but still tracks threats; once it arrives, it fires back after an aiming delay") {
+    SECTION( "an agent under a move order does not stop to fire back, but still tracks threats; once it arrives, it fires back at once") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
@@ -960,7 +950,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->position().tx == 14 );
         REQUIRE( pAgent->trackedThreats().contains(pGuard) );
 
-        requireDelay(advanceUntilShot(scenario, pAgent), 800);
+        // No aiming delay: the agent fires as soon as it arrives.
+        REQUIRE( advanceUntilShot(scenario, pAgent) <= 3 * MissionScenario::kTickDuration );
     }
 
     SECTION( "a player's order to fire interrupts the agent's autonomous fire immediately") {
@@ -987,8 +978,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         // The shot fired on its own becomes an ordered one: the next shot comes after the
         // ordered state timer, not a reload term
         requireTimeBetweenShots(elapsed, autonomousDelay);
-        // Once the player stops, resuming autonomous fire needs a new aim
-        requireTimeBetweenShots(advanceUntilShot(scenario, pAgent), autonomousDelay + 800);
+        // Once the player stops, resuming autonomous fire does not need a new aim
+        requireTimeBetweenShots(advanceUntilShot(scenario, pAgent), autonomousDelay);
     }
 
     SECTION( "ordered shots keep firing with no aim and the ordered reaction delay") {
@@ -1398,7 +1389,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
 
         const uint32_t autonomousDelay =
             static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
-        // The agent aims for 800 ms, then fires its pistol on the reaction timer
+        // The agent fires as soon as it engages, then on the reaction timer
         const std::vector<std::vector<uint32_t>> shots =
             recordShots(scenario, {pAgent, pCivilian}, 2 * autonomousDelay);
 
@@ -1593,7 +1584,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         REQUIRE_FALSE( isNetworkMember(scenario, pEnemyAgent) );
     }
 
-    SECTION( "when a member is hit, another member targets the aggressor at once, without waiting for its scan, and fires after its aiming delay") {
+    SECTION( "when a member is hit, another member targets the aggressor at once, without waiting for its scan, and fires at once") {
         PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
         PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
@@ -1607,7 +1598,7 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
 
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
         REQUIRE( agentTargetOf(pMember) == pAggressor );
-        requireDelay(advanceUntilShot(scenario, pMember), 800);
+        REQUIRE( advanceUntilShot(scenario, pMember) <= 3 * MissionScenario::kTickDuration );
         REQUIRE( agentTargetOf(pMember) == pAggressor );
     }
 

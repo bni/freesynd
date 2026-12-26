@@ -152,12 +152,6 @@ public:
      * @return kHandlingNone if the weapon does not shoot
      */
     HandlingClass handlingClass() { return handlingClass_; }
-    /*!
-     * @brief Return the factor applied to the shooter's aiming delay for this weapon.
-     * @return 1 for a light weapon, 1.5 for a medium one, 2 for a heavy one
-     * and 1 for a weapon that does not shoot
-     */
-    float aimingFactor();
 
     fs_eng::InGameSample getSound() { return sample_; }
 

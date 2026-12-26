@@ -717,13 +717,11 @@ protected:
 /*!
  * This action is the aiming step before an autonomous shot.
  * The ped stops, draws its best loaded weapon if it has none in hand and turns
- * toward its target during the aiming delay: the shooter's aiming delay
- * multiplied by the aiming factor of its weapon.
+ * toward its target. The original has no Arms-aim delay (fn_S_PERSON_GUARD_AREA
+ * 0x33120 and fn_S_PERSON_FOLLOW_AND_ATTACK 0x337b0 set the heading then call
+ * person_use_weapon 0x31ec0 on the same tick), so the aim is taken at once.
  * Once the aim is taken, the action succeeds at once each time the chain of
  * actions comes back to it, until the target changes or the ped loses its aim.
- * The time of the aim is not advanced by the execution of the action but by
- * elapse(), that the ped's behaviour calls at every game loop: the aim keeps
- * running while a hit suspends the action.
  * The action is not exclusive: the delay before the next shot of a previous
  * shot keeps running during the aim.
  */
@@ -752,8 +750,9 @@ public:
      */
     bool isAiming();
     /*!
-     * @brief Advances the time of an aim in progress. The aim is taken as soon as
-     * its time runs out, even while a hit suspends the action.
+     * @brief Takes the aim as soon as the action has started. The original has no
+     * aiming delay, but the shot must not leave on the same game loop as the
+     * engagement, so the aim is taken at the next one.
      * @param elapsed Time in milliseconds since the last game loop
      */
     void elapse(uint32_t elapsed);
@@ -767,10 +766,6 @@ protected:
     PedInstance *pTarget_;
     /*! True when the aim on the target is taken.*/
     bool aimTaken_;
-    /*! Duration of the current aim in milliseconds.*/
-    uint32_t aimingDelay_;
-    /*! Time spent aiming in milliseconds.*/
-    uint32_t aimingTime_;
 };
 
 /*!

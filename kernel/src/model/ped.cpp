@@ -1035,11 +1035,6 @@ int PedInstance::getTimeBetweenAutonomousShots([[maybe_unused]] WeaponInstance *
     return getAutonomousReactionDelay();
 }
 
-int PedInstance::applyAdrenalineToDelay(float baseline) const {
-    // Faithful get_person_*: an Adrenaline boost reduces the delay.
-    return applyIPA(static_cast<int>(baseline), adrenaline_, false);
-}
-
 /*!
  * Forces an agent to commit suicide.
  * If he's equiped with the good version of Mod Chest, he will
@@ -2034,19 +2029,6 @@ int PedInstance::getScanInterval() const {
     // The original's `person_intel` sensor runs every tick (there is no
     // per-agent scan interval). 0 means "scan on every update".
     return 0;
-}
-
-int PedInstance::getAimingDelay() const {
-    if (type_ != kPedTypeAgent) {
-        // Original fn_S_PERSON_GUARD_AREA (0x33120) fires through
-        // person_use_weapon (0x31ec0) as soon as an enemy is in the arc: the
-        // heading is set and the state goes straight to USE_WEAPON (0x2b),
-        // with no aiming delay. The shot cadence is the weapon fire animation.
-        return 0;
-    }
-
-    // Adrenaline moves the Arms baseline toward a ceiling common to all agents
-    return applyAdrenalineToDelay(getArmsAimingDelay());
 }
 
 int PedInstance::getAutonomousReactionDelay() const {

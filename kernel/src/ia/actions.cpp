@@ -1012,8 +1012,7 @@ bool WaitBeforeShootingAction::doExecute(uint32_t elapsed, [[maybe_unused]] Miss
 }
 
 AimAction::AimAction(PedInstance *pTarget) :
-        MovementAction(kActTypeAim), pTarget_(pTarget), aimTaken_(false),
-        aimingDelay_(0), aimingTime_(0) {}
+        MovementAction(kActTypeAim), pTarget_(pTarget), aimTaken_(false) {}
 
 void AimAction::setTarget(PedInstance *pTarget) {
     pTarget_ = pTarget;
@@ -1030,12 +1029,9 @@ bool AimAction::isAiming() {
     return !aimTaken_ && (status_ == kActStatusRunning || status_ == kActStatusSuspended);
 }
 
-void AimAction::elapse(uint32_t elapsed) {
+void AimAction::elapse([[maybe_unused]] uint32_t elapsed) {
     if (isAiming()) {
-        aimingTime_ += elapsed;
-        if (aimingTime_ >= aimingDelay_) {
-            aimTaken_ = true;
-        }
+        aimTaken_ = true;
     }
 }
 
@@ -1053,9 +1049,6 @@ void AimAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
             setFailed();
             return;
         }
-        aimingDelay_ = static_cast<uint32_t>(std::lround(
-            static_cast<float>(pPed->getAimingDelay()) * pWeapon->getClass()->aimingFactor()));
-        aimingTime_ = 0;
     }
 }
 

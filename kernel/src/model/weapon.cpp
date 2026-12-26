@@ -279,19 +279,6 @@ Weapon::HandlingClass Weapon::parseHandlingClass(const std::string &value) {
     return kHandlingNone;
 }
 
-float Weapon::aimingFactor() {
-    switch (handlingClass_) {
-        case kHandlingMedium:
-            return 1.5f;
-        case kHandlingHeavy:
-            return 2.0f;
-        case kHandlingNone:
-        case kHandlingLight:
-            return 1.0f;
-    }
-    return 1.0f;
-}
-
 int Weapon::calculateReloadingCost(int remaingAmmo) {
     return (ammoCapacity_ - remaingAmmo) * ammo_cost_;
 }

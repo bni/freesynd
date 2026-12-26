@@ -115,14 +115,6 @@ public:
     }
 
     /*!
-     * @brief Returns the aiming delay baseline given by the Arms mod.
-     * @return The delay in milliseconds before the IPA intensity is applied
-     */
-    float getArmsAimingDelay() const {
-        return baselineFor(Mod::MOD_ARMS, capability::kArmsAimingDelays);
-    }
-
-    /*!
      * Returns the chest armour level (0 to 3) from the Chest mod version.
      * @return 0 with no Chest mod, else 1, 2 or 3 for versions V1, V2 and V3.
      */

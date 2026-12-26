@@ -53,9 +53,6 @@ static_assert(Mod::MOD_V1 == 0 && Mod::MOD_V3 + 2 == kModTableSize);
 //! Speed baseline for each Legs mod, as a factor of the agent base max speed
 constexpr std::array<float, kModTableSize> kLegsSpeedFactors = {1.0f, 1.25f, 1.5f, 1.75f};
 
-//! Baseline aiming delay in milliseconds for each Arms mod
-constexpr std::array<float, kModTableSize> kArmsAimingDelays = {2000.0f, 1600.0f, 1200.0f, 800.0f};
-
 /*!
  * @brief Returns the index of a mod in a table indexed by mod.
  * @param pMod The mod in the slot, or nullptr when the slot is empty
